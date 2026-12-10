@@ -1,0 +1,369 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { db, schema } from "@/db";
+import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
+import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
+import { slugify } from "@/lib/loyalty";
+import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
+import { applyPoints, upsertCustomer } from "@/server/customers";
+import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
+import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
+import type { SegmentRules } from "@/db/schema";
+
+// ---------- Orders ----------
+
+export async function updateOrderStatus(fd: FormData) {
+  const auth = await requireAuth();
+  const status = str(fd, "status") as OrderStatus;
+  try {
+    const [o] = await db
+      .select({ locationId: schema.orders.locationId })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.id, str(fd, "orderId")), eq(schema.orders.orgId, auth.org.id)));
+    if (!o) throw new Error("Order not found");
+    assertLocationAccess(auth, o.locationId);
+    await setOrderStatus(auth.org.id, str(fd, "orderId"), status);
+  } catch (e) {
+    back("/dashboard/orders", errMsg(e), "error");
+  }
+  back("/dashboard/orders", `Order marked ${status}`);
+}
+
+export async function inStoreSale(fd: FormData) {
+  const auth = await requireAuth();
+  const locationId = str(fd, "locationId");
+  let msg = "";
+  try {
+    assertLocationAccess(auth, locationId);
+    const amount = cents(fd, "amount");
+    const r = await recordInStoreSale({
+      orgId: auth.org.id,
+      locationId,
+      amountCents: amount ?? 0,
+      customer: { phone: optStr(fd, "phone"), email: optStr(fd, "email"), name: optStr(fd, "name"), marketingOptIn: bool(fd, "optIn") },
+    });
+    msg = `${r.points} points added for ${r.customer.name ?? r.customer.phone ?? r.customer.email}. New balance: ${r.customer.pointsBalance + r.points}.`;
+  } catch (e) {
+    back("/dashboard/orders", errMsg(e), "error");
+  }
+  back("/dashboard/orders", msg);
+}
+
+// ---------- Menu ----------
+
+export async function saveMenuItem(fd: FormData) {
+  const auth = await requireAuth("manager");
+  const id = optStr(fd, "id");
+  const price = cents(fd, "price");
+  if (!str(fd, "name") || price == null || price < 0) back("/dashboard/menu", "Name and a valid price are required", "error");
+  let categoryId = optStr(fd, "categoryId");
+  const newCat = optStr(fd, "newCategory");
+  if (newCat) {
+    const [cat] = await db.insert(schema.menuCategories).values({ orgId: auth.org.id, name: newCat }).returning();
+    categoryId = cat.id;
+  }
+  const values = {
+    name: str(fd, "name"),
+    description: optStr(fd, "description"),
+    priceCents: price!,
+    categoryId,
+    active: id ? bool(fd, "active") : true,
+  };
+  if (id) {
+    await db
+      .update(schema.menuItems)
+      .set(values)
+      .where(and(eq(schema.menuItems.id, id), eq(schema.menuItems.orgId, auth.org.id)));
+  } else {
+    await db.insert(schema.menuItems).values({ ...values, orgId: auth.org.id });
+  }
+  back("/dashboard/menu", id ? "Item updated" : "Item added");
+}
+
+// ---------- Customers ----------
+
+export async function addCustomer(fd: FormData) {
+  const auth = await requireAuth();
+  let id = "";
+  try {
+    const c = await upsertCustomer(db, auth.org.id, {
+      name: optStr(fd, "name"),
+      phone: optStr(fd, "phone"),
+      email: optStr(fd, "email"),
+      birthday: optStr(fd, "birthday"),
+      marketingOptIn: bool(fd, "optIn"),
+      homeLocationId: auth.locationScope,
+    });
+    id = c.id;
+  } catch (e) {
+    back("/dashboard/customers", errMsg(e), "error");
+  }
+  redirect(`/dashboard/customers/${id}?msg=Saved`);
+}
+
+export async function updateCustomer(fd: FormData) {
+  const auth = await requireAuth();
+  const id = str(fd, "id");
+  const tags = str(fd, "tags")
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  try {
+    await db
+      .update(schema.customers)
+      .set({
+        name: optStr(fd, "name"),
+        birthday: optStr(fd, "birthday"),
+        tags,
+        marketingOptIn: bool(fd, "optIn"),
+      })
+      .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
+  } catch (e) {
+    back(`/dashboard/customers/${id}`, errMsg(e), "error");
+  }
+  back(`/dashboard/customers/${id}`, "Customer updated");
+}
+
+export async function adjustPoints(fd: FormData) {
+  const auth = await requireAuth("manager");
+  const id = str(fd, "id");
+  const pts = int(fd, "points");
+  try {
+    if (!pts) throw new Error("Enter a points amount (use a minus sign to remove)");
+    await db.transaction((tx) =>
+      applyPoints(tx, { orgId: auth.org.id, customerId: id, points: pts, type: "adjust", note: optStr(fd, "note") ?? `By ${auth.user.name}` }),
+    );
+  } catch (e) {
+    back(`/dashboard/customers/${id}`, errMsg(e), "error");
+  }
+  back(`/dashboard/customers/${id}`, "Points updated");
+}
+
+export async function redeemReward(fd: FormData) {
+  const auth = await requireAuth();
+  const id = str(fd, "id");
+  const locationId = str(fd, "locationId");
+  try {
+    assertLocationAccess(auth, locationId);
+    await redeemRewardInStore({ orgId: auth.org.id, locationId, customerId: id });
+  } catch (e) {
+    back(`/dashboard/customers/${id}`, errMsg(e), "error");
+  }
+  back(`/dashboard/customers/${id}`, "Reward redeemed");
+}
+
+export async function requestReview(fd: FormData) {
+  const auth = await requireAuth();
+  const id = str(fd, "id");
+  try {
+    await sendReviewRequest({ orgId: auth.org.id, customerId: id });
+  } catch (e) {
+    back(`/dashboard/customers/${id}`, errMsg(e), "error");
+  }
+  back(`/dashboard/customers/${id}`, "Review request queued");
+}
+
+// ---------- Segments ----------
+
+export async function saveSegment(fd: FormData) {
+  const auth = await requireAuth("manager");
+  const rules: SegmentRules = {};
+  const n = (k: keyof SegmentRules) => {
+    const v = int(fd, k);
+    if (v != null) (rules as Record<string, unknown>)[k] = v;
+  };
+  n("minVisits");
+  n("maxVisits");
+  n("inactiveDays");
+  n("activeWithinDays");
+  n("birthdayMonth");
+  n("minPoints");
+  const spent = cents(fd, "minSpent");
+  if (spent != null) rules.minSpentCents = spent;
+  if (optStr(fd, "tag")) rules.tag = str(fd, "tag").toLowerCase();
+  if (optStr(fd, "locationId")) rules.locationId = str(fd, "locationId");
+  if (bool(fd, "marketingOptInOnly")) rules.marketingOptInOnly = true;
+  const name = str(fd, "name");
+  if (!name) back("/dashboard/segments", "Give the segment a name", "error");
+  await db.insert(schema.segments).values({ orgId: auth.org.id, name, rules });
+  back("/dashboard/segments", `Segment "${name}" saved`);
+}
+
+export async function deleteSegment(fd: FormData) {
+  const auth = await requireAuth("manager");
+  await db.delete(schema.segments).where(and(eq(schema.segments.id, str(fd, "id")), eq(schema.segments.orgId, auth.org.id)));
+  back("/dashboard/segments", "Segment deleted");
+}
+
+// ---------- Reviews ----------
+
+export async function addReview(fd: FormData) {
+  const auth = await requireAuth();
+  const rating = int(fd, "rating");
+  if (!rating || rating < 1 || rating > 5) back("/dashboard/reviews", "Pick a rating from 1 to 5", "error");
+  const [r] = await db
+    .insert(schema.reviews)
+    .values({
+      orgId: auth.org.id,
+      locationId: optStr(fd, "locationId"),
+      source: (str(fd, "source") || "google") as "google" | "other",
+      rating: rating!,
+      authorName: optStr(fd, "authorName"),
+      body: optStr(fd, "body"),
+    })
+    .returning();
+  await draftReplyForReview(auth.org.id, r.id);
+  back("/dashboard/reviews", "Review added and a reply drafted");
+}
+
+export async function draftReply(fd: FormData) {
+  const auth = await requireAuth();
+  let source = "";
+  try {
+    source = (await draftReplyForReview(auth.org.id, str(fd, "id"))).source;
+  } catch (e) {
+    back("/dashboard/reviews", errMsg(e), "error");
+  }
+  back("/dashboard/reviews", source === "ai" ? "AI reply drafted" : "Reply drafted from template (add an Anthropic API key for AI replies)");
+}
+
+export async function saveReply(fd: FormData) {
+  const auth = await requireAuth();
+  const text = str(fd, "reply");
+  if (!text) back("/dashboard/reviews", "Reply is empty", "error");
+  await db
+    .update(schema.reviews)
+    .set({ replyText: text, replyDraft: text, status: "replied" })
+    .where(and(eq(schema.reviews.id, str(fd, "id")), eq(schema.reviews.orgId, auth.org.id)));
+  back("/dashboard/reviews", "Reply saved. Copy it to Google if this is a Google review.");
+}
+
+// ---------- Automations ----------
+
+export async function saveAutomation(fd: FormData) {
+  const auth = await requireAuth("manager");
+  const type = str(fd, "type") as AutomationType;
+  if (!(type in AUTOMATION_DEFAULTS)) back("/dashboard/automations", "Unknown automation", "error");
+  const config = {
+    ...AUTOMATION_DEFAULTS[type].config,
+    ...(int(fd, "inactiveDays") != null && { inactiveDays: int(fd, "inactiveDays")! }),
+    ...(int(fd, "bonusPoints") != null && { bonusPoints: int(fd, "bonusPoints")! }),
+    ...(int(fd, "delayHours") != null && { delayHours: int(fd, "delayHours")! }),
+    ...(optStr(fd, "subject") && { subject: str(fd, "subject") }),
+    ...(optStr(fd, "message") && { message: str(fd, "message") }),
+  };
+  await db
+    .insert(schema.automations)
+    .values({ orgId: auth.org.id, type, enabled: bool(fd, "enabled"), config })
+    .onConflictDoUpdate({
+      target: [schema.automations.orgId, schema.automations.type],
+      set: { enabled: bool(fd, "enabled"), config },
+    });
+  back("/dashboard/automations", `${AUTOMATION_DEFAULTS[type].title} saved`);
+}
+
+export async function runAutomationNow(fd: FormData) {
+  const auth = await requireAuth("manager");
+  const type = str(fd, "type") as AutomationType;
+  const n = await runAutomation(auth.org.id, type, { force: true });
+  back("/dashboard/automations", `${AUTOMATION_DEFAULTS[type].title}: ${n} message${n === 1 ? "" : "s"} queued`);
+}
+
+// ---------- Locations ----------
+
+export async function saveLocation(fd: FormData) {
+  const auth = await requireAuth("owner");
+  const id = optStr(fd, "id");
+  const name = str(fd, "name");
+  if (!name) back("/dashboard/locations", "Location name is required", "error");
+  const values = {
+    name,
+    address: optStr(fd, "address"),
+    phone: optStr(fd, "phone"),
+    googleReviewUrl: optStr(fd, "googleReviewUrl"),
+    acceptingOrders: id ? bool(fd, "acceptingOrders") : true,
+    isFranchise: bool(fd, "isFranchise"),
+  };
+  try {
+    if (id) {
+      await db
+        .update(schema.locations)
+        .set(values)
+        .where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)));
+    } else {
+      await db.insert(schema.locations).values({ ...values, orgId: auth.org.id, slug: slugify(name) });
+    }
+  } catch (e) {
+    back("/dashboard/locations", /unique/i.test(errMsg(e)) ? "A location with that name already exists" : errMsg(e), "error");
+  }
+  back("/dashboard/locations", id ? "Location updated" : "Location added");
+}
+
+// ---------- Team ----------
+
+export async function addTeamMember(fd: FormData) {
+  const auth = await requireAuth("owner");
+  const email = str(fd, "email").toLowerCase();
+  const password = str(fd, "password");
+  const role = str(fd, "role") as "owner" | "manager" | "staff";
+  try {
+    if (!email || password.length < 8) throw new Error("Email and a temporary password of 8+ characters are required");
+    if (!["owner", "manager", "staff"].includes(role)) throw new Error("Pick a role");
+    const locationId = optStr(fd, "locationId");
+    if (locationId) assertLocationAccess(auth, locationId);
+    await db.transaction(async (tx) => {
+      let [user] = await tx.select().from(schema.users).where(eq(schema.users.email, email));
+      if (user) {
+        const [m] = await tx.select().from(schema.memberships).where(eq(schema.memberships.userId, user.id));
+        if (m) throw new Error("That person already belongs to a business");
+      } else {
+        [user] = await tx
+          .insert(schema.users)
+          .values({ email, name: str(fd, "name") || email, passwordHash: await hashPassword(password) })
+          .returning();
+      }
+      await tx.insert(schema.memberships).values({ userId: user.id, orgId: auth.org.id, role, locationId });
+    });
+  } catch (e) {
+    back("/dashboard/team", errMsg(e), "error");
+  }
+  back("/dashboard/team", `${email} added. Share the temporary password with them.`);
+}
+
+export async function removeTeamMember(fd: FormData) {
+  const auth = await requireAuth("owner");
+  const id = str(fd, "membershipId");
+  const [m] = await db.select().from(schema.memberships).where(and(eq(schema.memberships.id, id), eq(schema.memberships.orgId, auth.org.id)));
+  if (!m) back("/dashboard/team", "Not found", "error");
+  if (m.userId === auth.user.id) back("/dashboard/team", "You can't remove yourself", "error");
+  await db.delete(schema.memberships).where(eq(schema.memberships.id, id));
+  back("/dashboard/team", "Team member removed");
+}
+
+// ---------- Settings ----------
+
+export async function saveSettings(fd: FormData) {
+  const auth = await requireAuth("owner");
+  const ppd = int(fd, "pointsPerDollar");
+  const threshold = int(fd, "rewardThreshold");
+  const reward = cents(fd, "rewardValue");
+  const tax = Number(str(fd, "taxRate") || "0");
+  if (!ppd || ppd < 0 || !threshold || threshold < 1 || reward == null || reward < 0 || !Number.isFinite(tax) || tax < 0 || tax > 30) {
+    back("/dashboard/settings", "Check the loyalty and tax numbers", "error");
+  }
+  await db
+    .update(schema.organizations)
+    .set({
+      name: str(fd, "name") || auth.org.name,
+      pointsPerDollar: ppd!,
+      rewardThreshold: threshold!,
+      rewardValueCents: reward!,
+      taxRateBps: Math.round(tax * 100),
+      googleReviewUrl: optStr(fd, "googleReviewUrl"),
+      brandVoice: str(fd, "brandVoice") || auth.org.brandVoice,
+    })
+    .where(eq(schema.organizations.id, auth.org.id));
+  back("/dashboard/settings", "Settings saved");
+}

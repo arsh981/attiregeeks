@@ -1,0 +1,100 @@
+/** Pure loyalty + pricing rules. No database access here so it is easy to test. */
+
+export type LoyaltyRules = {
+  pointsPerDollar: number;
+  rewardThreshold: number;
+  rewardValueCents: number;
+  taxRateBps: number;
+};
+
+export function pointsForSpend(spendCents: number, pointsPerDollar: number): number {
+  if (spendCents <= 0) return 0;
+  return Math.floor((spendCents * pointsPerDollar) / 100);
+}
+
+/** How many whole rewards a balance can pay for. */
+export function rewardsAvailable(balance: number, threshold: number): number {
+  if (threshold <= 0) return 0;
+  return Math.floor(Math.max(0, balance) / threshold);
+}
+
+export function pointsToNextReward(balance: number, threshold: number): number {
+  if (threshold <= 0) return 0;
+  const rem = Math.max(0, balance) % threshold;
+  return threshold - rem;
+}
+
+export type CartLine = { unitPriceCents: number; quantity: number };
+
+export type OrderTotals = {
+  subtotalCents: number;
+  discountCents: number;
+  taxCents: number;
+  totalCents: number;
+  pointsRedeemed: number;
+  pointsEarned: number;
+};
+
+/**
+ * Price an order. If redeemReward is true and the customer has enough points,
+ * one reward is applied (capped at the subtotal). Points are earned on what the
+ * customer actually pays before tax.
+ */
+export function priceOrder(
+  lines: CartLine[],
+  rules: LoyaltyRules,
+  opts: { redeemReward?: boolean; pointsBalance?: number } = {},
+): OrderTotals {
+  for (const l of lines) {
+    if (!Number.isInteger(l.quantity) || l.quantity <= 0) throw new Error("Quantity must be a positive whole number");
+    if (!Number.isInteger(l.unitPriceCents) || l.unitPriceCents < 0) throw new Error("Invalid price");
+  }
+  const subtotalCents = lines.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0);
+
+  let discountCents = 0;
+  let pointsRedeemed = 0;
+  const balance = opts.pointsBalance ?? 0;
+  if (opts.redeemReward && rewardsAvailable(balance, rules.rewardThreshold) >= 1) {
+    discountCents = Math.min(rules.rewardValueCents, subtotalCents);
+    pointsRedeemed = rules.rewardThreshold;
+  }
+
+  const taxable = subtotalCents - discountCents;
+  const taxCents = Math.round((taxable * rules.taxRateBps) / 10000);
+  const totalCents = taxable + taxCents;
+  const pointsEarned = pointsForSpend(taxable, rules.pointsPerDollar);
+
+  return { subtotalCents, discountCents, taxCents, totalCents, pointsRedeemed, pointsEarned };
+}
+
+export function formatMoney(cents: number, currency = "USD"): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+}
+
+export function normalizePhone(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/[^\d+]/g, "");
+  if (!digits) return null;
+  if (digits.startsWith("+")) return digits;
+  if (digits.length === 10) return `+1${digits}`; // North America default (guess)
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  return `+${digits}`;
+}
+
+export function normalizeEmail(raw: string | null | undefined): string | null {
+  const e = raw?.trim().toLowerCase();
+  return e ? e : null;
+}
+
+export function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48) || "store";
+}
+
+/** Fill {placeholders} in an automation message. Unknown keys are left as-is. */
+export function renderTemplate(tpl: string, vars: Record<string, string | number>): string {
+  return tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+}

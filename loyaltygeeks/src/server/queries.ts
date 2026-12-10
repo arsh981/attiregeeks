@@ -1,0 +1,105 @@
+import "server-only";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import type { AuthContext } from "@/lib/auth";
+
+export async function getLocations(auth: AuthContext) {
+  const where = auth.locationScope
+    ? and(eq(schema.locations.orgId, auth.org.id), eq(schema.locations.id, auth.locationScope))
+    : eq(schema.locations.orgId, auth.org.id);
+  return db.select().from(schema.locations).where(where).orderBy(asc(schema.locations.createdAt));
+}
+
+export async function getMenu(orgId: string, activeOnly = false) {
+  const items = await db
+    .select()
+    .from(schema.menuItems)
+    .where(activeOnly ? and(eq(schema.menuItems.orgId, orgId), eq(schema.menuItems.active, true)) : eq(schema.menuItems.orgId, orgId))
+    .orderBy(asc(schema.menuItems.name));
+  const categories = await db
+    .select()
+    .from(schema.menuCategories)
+    .where(eq(schema.menuCategories.orgId, orgId))
+    .orderBy(asc(schema.menuCategories.sortOrder), asc(schema.menuCategories.name));
+  return { items, categories };
+}
+
+export async function getOverview(auth: AuthContext) {
+  const orgId = auth.org.id;
+  // Computed in SQL so the page doesn't read the clock during prerender.
+  // TODO: use each location's time zone for "today" (server time for now).
+  const startOfDay = sql`date_trunc('day', now())`;
+  const weekAgo = sql`now() - interval '7 days'`;
+  const monthAgo = sql`now() - interval '30 days'`;
+  const scope = auth.locationScope ? eq(schema.orders.locationId, auth.locationScope) : undefined;
+
+  const [today] = await db
+    .select({ n: sql<number>`count(*)::int`, revenue: sql<number>`coalesce(sum(${schema.orders.totalCents}),0)::int` })
+    .from(schema.orders)
+    .where(and(eq(schema.orders.orgId, orgId), sql`${schema.orders.createdAt} >= ${startOfDay}`, sql`${schema.orders.status} <> 'cancelled'`, scope));
+
+  const [cust] = await db
+    .select({
+      total: sql<number>`count(*)::int`,
+      newThisWeek: sql<number>`count(*) filter (where ${schema.customers.createdAt} >= ${weekAgo})::int`,
+      outstanding: sql<number>`coalesce(sum(${schema.customers.pointsBalance}),0)::int`,
+      optedIn: sql<number>`count(*) filter (where ${schema.customers.marketingOptIn})::int`,
+    })
+    .from(schema.customers)
+    .where(eq(schema.customers.orgId, orgId));
+
+  const [rev] = await db
+    .select({
+      avg: sql<number | null>`round(avg(${schema.reviews.rating})::numeric, 1)::float`,
+      n: sql<number>`count(*)::int`,
+      needsReply: sql<number>`count(*) filter (where ${schema.reviews.status} <> 'replied')::int`,
+    })
+    .from(schema.reviews)
+    .where(and(eq(schema.reviews.orgId, orgId), sql`${schema.reviews.createdAt} >= ${monthAgo}`));
+
+  const byLocation = await db
+    .select({
+      id: schema.locations.id,
+      name: schema.locations.name,
+      orders: sql<number>`count(${schema.orders.id})::int`,
+      revenue: sql<number>`coalesce(sum(${schema.orders.totalCents}),0)::int`,
+      online: sql<number>`count(${schema.orders.id}) filter (where ${schema.orders.channel} = 'online')::int`,
+    })
+    .from(schema.locations)
+    .leftJoin(
+      schema.orders,
+      and(
+        eq(schema.orders.locationId, schema.locations.id),
+        sql`${schema.orders.createdAt} >= ${weekAgo}`,
+        sql`${schema.orders.status} <> 'cancelled'`,
+      ),
+    )
+    .where(and(eq(schema.locations.orgId, orgId), auth.locationScope ? eq(schema.locations.id, auth.locationScope) : undefined))
+    .groupBy(schema.locations.id)
+    .orderBy(desc(sql`coalesce(sum(${schema.orders.totalCents}),0)`));
+
+  return { today, cust, rev, byLocation };
+}
+
+export async function getOrders(auth: AuthContext, opts: { locationId?: string; active?: boolean; limit?: number } = {}) {
+  const locationId = auth.locationScope ?? opts.locationId;
+  const rows = await db
+    .select({ order: schema.orders, location: schema.locations.name, customer: schema.customers })
+    .from(schema.orders)
+    .innerJoin(schema.locations, eq(schema.locations.id, schema.orders.locationId))
+    .leftJoin(schema.customers, eq(schema.customers.id, schema.orders.customerId))
+    .where(
+      and(
+        eq(schema.orders.orgId, auth.org.id),
+        locationId ? eq(schema.orders.locationId, locationId) : undefined,
+        opts.active ? sql`${schema.orders.status} in ('received','preparing','ready')` : undefined,
+      ),
+    )
+    .orderBy(desc(schema.orders.createdAt))
+    .limit(opts.limit ?? 50);
+  const ids = rows.map((r) => r.order.id);
+  const items = ids.length
+    ? await db.select().from(schema.orderItems).where(sql`${schema.orderItems.orderId} in ${ids}`)
+    : [];
+  return rows.map((r) => ({ ...r, items: items.filter((i) => i.orderId === r.order.id) }));
+}

@@ -1,0 +1,190 @@
+import "server-only";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { priceOrder, pointsForSpend } from "@/lib/loyalty";
+import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
+
+export type PlaceOrderInput = {
+  orgId: string;
+  locationId: string;
+  channel: "online" | "in_store";
+  items: { menuItemId: string; quantity: number }[];
+  customer: ContactInput;
+  redeemReward?: boolean;
+  notes?: string | null;
+};
+
+/**
+ * Create a pickup order: links or creates the CRM contact, applies a reward if
+ * asked, earns points on what was paid, and logs every points change.
+ */
+export async function placeOrder(input: PlaceOrderInput) {
+  if (!input.items.length) throw new Error("Your cart is empty");
+  return db.transaction(async (tx) => {
+    const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
+    const [loc] = await tx
+      .select()
+      .from(schema.locations)
+      .where(and(eq(schema.locations.id, input.locationId), eq(schema.locations.orgId, input.orgId)));
+    if (!org || !loc) throw new Error("Store not found");
+    if (input.channel === "online" && !loc.acceptingOrders) throw new Error("This location isn't taking online orders right now");
+
+    const ids = [...new Set(input.items.map((i) => i.menuItemId))];
+    const menu = await tx
+      .select()
+      .from(schema.menuItems)
+      .where(and(eq(schema.menuItems.orgId, org.id), inArray(schema.menuItems.id, ids), eq(schema.menuItems.active, true)));
+    const byId = new Map(menu.map((m) => [m.id, m]));
+    const lines = input.items.map((i) => {
+      const m = byId.get(i.menuItemId);
+      if (!m) throw new Error("An item in your cart is no longer available");
+      return { item: m, unitPriceCents: m.priceCents, quantity: i.quantity };
+    });
+
+    const customer = await upsertCustomer(tx, org.id, { ...input.customer, homeLocationId: loc.id });
+    const totals = priceOrder(lines, org, {
+      redeemReward: input.redeemReward,
+      pointsBalance: customer.pointsBalance,
+    });
+
+    const [order] = await tx
+      .insert(schema.orders)
+      .values({
+        orgId: org.id,
+        locationId: loc.id,
+        customerId: customer.id,
+        channel: input.channel,
+        pickupName: input.customer.name ?? customer.name,
+        notes: input.notes ?? null,
+        ...totals,
+      })
+      .returning();
+
+    await tx.insert(schema.orderItems).values(
+      lines.map((l) => ({
+        orderId: order.id,
+        menuItemId: l.item.id,
+        name: l.item.name,
+        unitPriceCents: l.unitPriceCents,
+        quantity: l.quantity,
+      })),
+    );
+
+    if (totals.pointsRedeemed) {
+      await applyPoints(tx, {
+        orgId: org.id,
+        customerId: customer.id,
+        points: -totals.pointsRedeemed,
+        type: "redeem",
+        locationId: loc.id,
+        orderId: order.id,
+        note: "Reward applied to order",
+      });
+    }
+    await applyPoints(tx, {
+      orgId: org.id,
+      customerId: customer.id,
+      points: totals.pointsEarned,
+      type: "earn",
+      locationId: loc.id,
+      orderId: order.id,
+    });
+    await recordVisit(tx, customer.id, totals.totalCents);
+    return order;
+  });
+}
+
+/** Staff rings up a sale on their own POS and awards points by phone or email. */
+export async function recordInStoreSale(input: {
+  orgId: string;
+  locationId: string;
+  amountCents: number;
+  customer: ContactInput;
+}) {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error("Enter the sale amount");
+  return db.transaction(async (tx) => {
+    const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
+    if (!org) throw new Error("Business not found");
+    const customer = await upsertCustomer(tx, org.id, { ...input.customer, homeLocationId: input.locationId });
+    const points = pointsForSpend(input.amountCents, org.pointsPerDollar);
+    const [order] = await tx
+      .insert(schema.orders)
+      .values({
+        orgId: org.id,
+        locationId: input.locationId,
+        customerId: customer.id,
+        channel: "in_store",
+        status: "completed",
+        subtotalCents: input.amountCents,
+        totalCents: input.amountCents,
+        pointsEarned: points,
+        pickupName: customer.name,
+      })
+      .returning();
+    await applyPoints(tx, {
+      orgId: org.id,
+      customerId: customer.id,
+      points,
+      type: "earn",
+      locationId: input.locationId,
+      orderId: order.id,
+      note: "In-store purchase",
+    });
+    await recordVisit(tx, customer.id, input.amountCents);
+    return { order, customer, points };
+  });
+}
+
+/** Redeem one reward at the counter without an online order. */
+export async function redeemRewardInStore(input: { orgId: string; locationId: string; customerId: string }) {
+  return db.transaction(async (tx) => {
+    const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
+    if (!org) throw new Error("Business not found");
+    await applyPoints(tx, {
+      orgId: org.id,
+      customerId: input.customerId,
+      points: -org.rewardThreshold,
+      type: "redeem",
+      locationId: input.locationId,
+      note: "Reward redeemed in store",
+    });
+  });
+}
+
+export const ORDER_FLOW = ["received", "preparing", "ready", "completed"] as const;
+export type OrderStatus = (typeof ORDER_FLOW)[number] | "cancelled";
+
+export async function setOrderStatus(orgId: string, orderId: string, status: OrderStatus) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select()
+      .from(schema.orders)
+      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.orgId, orgId)))
+      .for("update");
+    if (!before) throw new Error("Order not found");
+    if (before.status === "cancelled") throw new Error("This order was already cancelled");
+
+    const [o] = await tx.update(schema.orders).set({ status }).where(eq(schema.orders.id, orderId)).returning();
+
+    // Cancelling gives back any reward used and takes back points earned.
+    if (status === "cancelled" && before.customerId) {
+      const net = before.pointsRedeemed - before.pointsEarned;
+      if (net !== 0) {
+        await tx
+          .update(schema.customers)
+          .set({ pointsBalance: sql`greatest(0, ${schema.customers.pointsBalance} + ${net})` })
+          .where(eq(schema.customers.id, before.customerId));
+        await tx.insert(schema.pointsTransactions).values({
+          orgId,
+          customerId: before.customerId,
+          locationId: before.locationId,
+          orderId,
+          type: "adjust",
+          points: net,
+          note: `Order #${before.number} cancelled`,
+        });
+      }
+    }
+    return o;
+  });
+}

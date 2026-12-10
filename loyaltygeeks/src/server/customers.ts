@@ -1,0 +1,113 @@
+import "server-only";
+import { and, eq, or, sql } from "drizzle-orm";
+import { schema, type Tx, db } from "@/db";
+import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
+
+export type ContactInput = {
+  name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  birthday?: string | null; // YYYY-MM-DD
+  marketingOptIn?: boolean;
+  homeLocationId?: string | null;
+};
+
+/**
+ * Find a CRM contact by phone or email inside one organization, or create it.
+ * New details fill in blanks; existing details are not overwritten with empty values.
+ */
+export async function upsertCustomer(tx: Tx | typeof db, orgId: string, input: ContactInput) {
+  const phone = normalizePhone(input.phone);
+  const email = normalizeEmail(input.email);
+  if (!phone && !email) throw new Error("A phone number or email is needed");
+
+  const matchers = [];
+  if (phone) matchers.push(eq(schema.customers.phone, phone));
+  if (email) matchers.push(eq(schema.customers.email, email));
+  const [existing] = await tx
+    .select()
+    .from(schema.customers)
+    .where(and(eq(schema.customers.orgId, orgId), or(...matchers)))
+    .limit(1);
+
+  if (existing) {
+    const patch: Partial<typeof schema.customers.$inferInsert> = {};
+    if (input.name && !existing.name) patch.name = input.name.trim();
+    if (phone && !existing.phone) patch.phone = phone;
+    if (email && !existing.email) patch.email = email;
+    if (input.birthday && !existing.birthday) patch.birthday = input.birthday;
+    if (input.marketingOptIn && !existing.marketingOptIn) patch.marketingOptIn = true;
+    if (Object.keys(patch).length) {
+      const [updated] = await tx
+        .update(schema.customers)
+        .set(patch)
+        .where(eq(schema.customers.id, existing.id))
+        .returning();
+      return updated;
+    }
+    return existing;
+  }
+
+  const [created] = await tx
+    .insert(schema.customers)
+    .values({
+      orgId,
+      name: input.name?.trim() || null,
+      phone,
+      email,
+      birthday: input.birthday || null,
+      marketingOptIn: !!input.marketingOptIn,
+      homeLocationId: input.homeLocationId ?? null,
+    })
+    .returning();
+  return created;
+}
+
+/** Change a balance and write the ledger row in the same transaction. */
+export async function applyPoints(
+  tx: Tx,
+  args: {
+    orgId: string;
+    customerId: string;
+    points: number;
+    type: "earn" | "redeem" | "bonus" | "adjust";
+    locationId?: string | null;
+    orderId?: string | null;
+    note?: string | null;
+  },
+) {
+  if (args.points === 0) return;
+  const [row] = await tx
+    .update(schema.customers)
+    .set({
+      pointsBalance: sql`${schema.customers.pointsBalance} + ${args.points}`,
+      lifetimePoints:
+        args.points > 0
+          ? sql`${schema.customers.lifetimePoints} + ${args.points}`
+          : schema.customers.lifetimePoints,
+    })
+    .where(and(eq(schema.customers.id, args.customerId), eq(schema.customers.orgId, args.orgId)))
+    .returning({ balance: schema.customers.pointsBalance });
+  if (!row) throw new Error("Customer not found");
+  if (row.balance < 0) throw new Error("Not enough points");
+  await tx.insert(schema.pointsTransactions).values({
+    orgId: args.orgId,
+    customerId: args.customerId,
+    locationId: args.locationId ?? null,
+    orderId: args.orderId ?? null,
+    type: args.type,
+    points: args.points,
+    note: args.note ?? null,
+  });
+}
+
+export async function recordVisit(tx: Tx, customerId: string, spentCents: number) {
+  await tx
+    .update(schema.customers)
+    .set({
+      visitCount: sql`${schema.customers.visitCount} + 1`,
+      totalSpentCents: sql`${schema.customers.totalSpentCents} + ${spentCents}`,
+      lastVisitAt: new Date(),
+    })
+    .where(eq(schema.customers.id, customerId));
+}

@@ -1,0 +1,175 @@
+import { notFound } from "next/navigation";
+import { and, desc, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { requireAuth } from "@/lib/auth";
+import { flashFrom } from "@/lib/forms";
+import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
+import { getLocations } from "@/server/queries";
+import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, Stat, Table, Td } from "@/components/ui";
+import { adjustPoints, redeemReward, requestReview, updateCustomer } from "../../actions";
+import { StatusBadge } from "../../orders/status";
+
+export default async function CustomerPage({ params, searchParams }: PageProps<"/dashboard/customers/[id]">) {
+  const auth = await requireAuth();
+  const { id } = await params;
+  const flash = flashFrom(await searchParams);
+  const [c] = await db
+    .select()
+    .from(schema.customers)
+    .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
+  if (!c) notFound();
+
+  const [ledger, orders, reviews, msgs, locations] = await Promise.all([
+    db
+      .select({ t: schema.pointsTransactions, location: schema.locations.name })
+      .from(schema.pointsTransactions)
+      .leftJoin(schema.locations, eq(schema.locations.id, schema.pointsTransactions.locationId))
+      .where(eq(schema.pointsTransactions.customerId, id))
+      .orderBy(desc(schema.pointsTransactions.createdAt))
+      .limit(50),
+    db
+      .select({ o: schema.orders, location: schema.locations.name })
+      .from(schema.orders)
+      .innerJoin(schema.locations, eq(schema.locations.id, schema.orders.locationId))
+      .where(eq(schema.orders.customerId, id))
+      .orderBy(desc(schema.orders.createdAt))
+      .limit(20),
+    db.select().from(schema.reviews).where(eq(schema.reviews.customerId, id)).orderBy(desc(schema.reviews.createdAt)),
+    db.select().from(schema.messages).where(eq(schema.messages.customerId, id)).orderBy(desc(schema.messages.createdAt)).limit(20),
+    getLocations(auth),
+  ]);
+  const org = auth.org;
+  const canRedeem = rewardsAvailable(c.pointsBalance, org.rewardThreshold) > 0;
+
+  return (
+    <>
+      <PageHeader title={c.name ?? "Unnamed customer"} subtitle={[c.phone, c.email].filter(Boolean).join(" · ")} />
+      <Flash {...flash} />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat
+          label="Points"
+          value={c.pointsBalance.toLocaleString()}
+          hint={canRedeem ? `${rewardsAvailable(c.pointsBalance, org.rewardThreshold)} reward(s) ready` : `${pointsToNextReward(c.pointsBalance, org.rewardThreshold)} to next reward`}
+        />
+        <Stat label="Visits" value={c.visitCount} hint={c.lastVisitAt ? `Last ${c.lastVisitAt.toLocaleDateString()}` : "No visits yet"} />
+        <Stat label="Lifetime spend" value={formatMoney(c.totalSpentCents)} />
+        <Stat label="Lifetime points" value={c.lifetimePoints.toLocaleString()} />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Card title="Orders">
+            <Table head={["#", "Location", "Channel", "Status", "Total", "Points"]}>
+              {orders.map(({ o, location }) => (
+                <tr key={o.id}>
+                  <Td>{o.number}</Td>
+                  <Td>{location}</Td>
+                  <Td>{o.channel === "online" ? "Online" : "In store"}</Td>
+                  <Td>
+                    <StatusBadge status={o.status} />
+                  </Td>
+                  <Td>{formatMoney(o.totalCents)}</Td>
+                  <Td>+{o.pointsEarned}</Td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+          <Card title="Points history">
+            <Table head={["Date", "Type", "Points", "Where / note"]}>
+              {ledger.map(({ t, location }) => (
+                <tr key={t.id}>
+                  <Td>{t.createdAt.toLocaleDateString()}</Td>
+                  <Td>
+                    <Badge tone={t.points > 0 ? "green" : "amber"}>{t.type}</Badge>
+                  </Td>
+                  <Td className={t.points > 0 ? "text-emerald-700" : "text-amber-700"}>{t.points > 0 ? `+${t.points}` : t.points}</Td>
+                  <Td>{[location, t.note].filter(Boolean).join(" · ")}</Td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+          {reviews.length > 0 && (
+            <Card title="Reviews">
+              {reviews.map((r) => (
+                <div key={r.id} className="border-b border-slate-100 py-2 last:border-0">
+                  <Stars n={r.rating} /> <span className="text-sm text-slate-600">{r.body}</span>
+                </div>
+              ))}
+            </Card>
+          )}
+          <Card title="Messages sent">
+            {msgs.length === 0 ? (
+              <p className="text-sm text-slate-500">None yet.</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {msgs.map((m) => (
+                  <li key={m.id}>
+                    <span className="text-slate-400">{m.createdAt.toLocaleDateString()}</span> <Badge>{m.automationType ?? m.channel}</Badge> {m.body}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card title="Rewards">
+            <form action={redeemReward} className="space-y-3">
+              <input type="hidden" name="id" value={c.id} />
+              <Select name="locationId">
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+              <Button className="w-full" disabled={!canRedeem}>
+                Redeem {formatMoney(org.rewardValueCents)} reward ({org.rewardThreshold} pts)
+              </Button>
+            </form>
+            {auth.role !== "staff" && (
+              <form action={adjustPoints} className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+                <input type="hidden" name="id" value={c.id} />
+                <Field label="Adjust points" hint="Use a minus sign to remove points.">
+                  <Input name="points" inputMode="numeric" placeholder="100" />
+                </Field>
+                <Input name="note" placeholder="Reason (optional)" />
+                <Button variant="secondary" className="w-full">
+                  Apply
+                </Button>
+              </form>
+            )}
+          </Card>
+          <Card title="Profile">
+            <form action={updateCustomer} className="space-y-3">
+              <input type="hidden" name="id" value={c.id} />
+              <Field label="Name">
+                <Input name="name" defaultValue={c.name ?? ""} />
+              </Field>
+              <Field label="Birthday">
+                <Input name="birthday" type="date" defaultValue={c.birthday ?? ""} />
+              </Field>
+              <Field label="Tags" hint="Comma separated, e.g. vip, catering">
+                <Input name="tags" defaultValue={c.tags.join(", ")} />
+              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="optIn" defaultChecked={c.marketingOptIn} /> Agreed to receive offers
+              </label>
+              <Button variant="secondary" className="w-full">
+                Save profile
+              </Button>
+            </form>
+          </Card>
+          <Card title="Ask for a review">
+            <form action={requestReview}>
+              <input type="hidden" name="id" value={c.id} />
+              <Button variant="secondary" className="w-full">
+                Send review request
+              </Button>
+            </form>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}
