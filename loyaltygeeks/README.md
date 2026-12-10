@@ -29,7 +29,7 @@ npm run db:seed               # demo café: owner@demo.test / demo1234, franchis
 npm run dev                   # http://localhost:3000
 ```
 
-Demo ordering page: http://localhost:3000/s/sunny-side-cafe
+Demo ordering page: http://localhost:3000/s/sunny-side-cafe (set `BASE_PATH=/loyalty` to try the production path locally)
 
 AI review replies: set `ANTHROPIC_API_KEY` in `.env` (or run `ant auth login`). Without it, replies come from a template.
 
@@ -45,13 +45,32 @@ Without these keys the app still runs: messages wait in the outbox as "queued" a
 
 Automations run when something calls `POST /api/cron/automations` with `Authorization: Bearer $CRON_SECRET` (hourly is plenty), or from **Run now** on the Automations page.
 
-## Deploy (Vercel)
+## Deploy (Vercel, at hub.attiregeeks.com/loyalty)
 
-1. Import this GitHub repo in Vercel and set **Root Directory** to `loyaltygeeks`.
-2. Add a Postgres database from Vercel's Storage tab (e.g. Neon) so `DATABASE_URL` is set (use the pooled connection string).
-3. Add the other variables from `.env.example`. At minimum `APP_URL` (e.g. `https://loyalty.attiregeeks.com`) and `CRON_SECRET`.
+The app runs as its own Vercel project, and the hub project at `hub.attiregeeks.com` forwards `/loyalty` to it (Next.js multi-zones).
+
+1. Import this GitHub repo in Vercel as a new project and set **Root Directory** to `loyaltygeeks`.
+2. Add a Postgres database from the project's **Storage** tab (e.g. Neon) so `DATABASE_URL` is set. Use the pooled connection string.
+3. Environment variables:
+   - `BASE_PATH` = `/loyalty`
+   - `APP_URL` = `https://hub.attiregeeks.com/loyalty`
+   - `ALLOWED_ORIGINS` = `hub.attiregeeks.com`
+   - `CRON_SECRET` = a long random string
+   - plus the email, text and Stripe keys from `.env.example` when you have them.
 4. Deploy. `vercel-build` runs database migrations, then builds. `vercel.json` runs automations daily at 17:00 UTC (Vercel's free plan allows daily crons; on Pro, change it to hourly).
-5. Custom domain: add `loyalty.attiregeeks.com` in Vercel, then add the CNAME record Vercel shows in Shopify admin under **Settings > Domains > attiregeeks.com > Domain settings > Edit DNS settings**.
+5. In the **hub** project's `vercel.json` (or `next.config` rewrites), forward the path to this project:
+
+   ```json
+   {
+     "rewrites": [
+       { "source": "/loyalty", "destination": "https://<this-project>.vercel.app/loyalty" },
+       { "source": "/loyalty/:path*", "destination": "https://<this-project>.vercel.app/loyalty/:path*" }
+     ]
+   }
+   ```
+
+   Signage can be added the same way at `/signage`.
+6. Webhook URLs then become `https://hub.attiregeeks.com/loyalty/api/stripe/webhook` and `https://hub.attiregeeks.com/loyalty/api/twilio/inbound`.
 
 ## Tests
 

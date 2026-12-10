@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { getLocations } from "@/server/queries";
@@ -30,9 +31,9 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                 </span>
               }
               actions={
-                <a href={`/s/${auth.org.slug}/${l.slug}`} target="_blank" className="text-sm text-indigo-600">
+                <Link href={`/s/${auth.org.slug}/${l.slug}`} target="_blank" className="text-sm text-indigo-600">
                   Ordering page ↗
-                </a>
+                </Link>
               }
             >
               <form action={saveLocation} className="grid gap-3 sm:grid-cols-2">
