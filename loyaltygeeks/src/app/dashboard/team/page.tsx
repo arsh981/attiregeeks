@@ -36,7 +36,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
                   <div className="text-xs text-slate-500">{u.email}</div>
                 </Td>
                 <Td>
-                  <Badge tone={m.role === "owner" ? "indigo" : m.role === "manager" ? "blue" : "gray"}>{m.role}</Badge>
+                  <Badge tone={m.role === "owner" ? "brand" : m.role === "manager" ? "blue" : "gray"}>{m.role}</Badge>
                 </Td>
                 <Td>{location ?? "All locations"}</Td>
                 <Td>

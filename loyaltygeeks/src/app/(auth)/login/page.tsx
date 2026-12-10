@@ -11,7 +11,8 @@ async function Error({ searchParams }: { searchParams: PageProps<"/login">["sear
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Log in</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Welcome back</h1>
+      <p className="mt-1 mb-6 text-sm text-slate-500">Log in to manage your business.</p>
       <Suspense>
         <Error searchParams={searchParams} />
       </Suspense>
@@ -22,11 +23,11 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         <Field label="Password">
           <Input name="password" type="password" required autoComplete="current-password" />
         </Field>
-        <Button className="w-full">Log in</Button>
+        <Button className="w-full py-2.5">Log in</Button>
       </form>
-      <p className="mt-4 text-center text-sm text-slate-500">
+      <p className="mt-6 text-center text-sm text-slate-500">
         New here?{" "}
-        <Link href="/signup" className="text-indigo-600 hover:underline">
+        <Link href="/signup" className="font-semibold text-brand-600 hover:underline">
           Create your business
         </Link>
       </p>

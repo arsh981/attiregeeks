@@ -11,8 +11,8 @@ async function Error({ searchParams }: { searchParams: PageProps<"/signup">["sea
 export default function SignupPage({ searchParams }: PageProps<"/signup">) {
   return (
     <>
-      <h1 className="mb-1 text-xl font-semibold">Create your business</h1>
-      <p className="mb-4 text-sm text-slate-500">Ordering, loyalty, CRM and reviews in one place.</p>
+      <h1 className="text-2xl font-bold tracking-tight">Create your business</h1>
+      <p className="mt-1 mb-6 text-sm text-slate-500">Free to start. Ordering, loyalty, CRM and reviews in one place.</p>
       <Suspense>
         <Error searchParams={searchParams} />
       </Suspense>
@@ -34,9 +34,9 @@ export default function SignupPage({ searchParams }: PageProps<"/signup">) {
         </Field>
         <Button className="w-full">Create account</Button>
       </form>
-      <p className="mt-4 text-center text-sm text-slate-500">
+      <p className="mt-6 text-center text-sm text-slate-500">
         Already have an account?{" "}
-        <Link href="/login" className="text-indigo-600 hover:underline">
+        <Link href="/login" className="font-semibold text-brand-600 hover:underline">
           Log in
         </Link>
       </p>

@@ -33,7 +33,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
           {org.name} · {loc.name}
         </p>
         <h1 className="mt-1 text-2xl font-bold">Order #{order.number}</h1>
-        <p className="mt-1 text-lg text-indigo-700">
+        <p className="mt-1 text-lg text-brand-700">
           {order.paymentStatus === "pending" && order.status !== "cancelled" ? "Waiting for payment" : LABEL[order.status]}
         </p>
         {order.paymentStatus === "pending" && order.status !== "cancelled" && (
@@ -47,13 +47,13 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
             </p>
             <input type="hidden" name="orderId" value={order.id} />
             <input type="hidden" name="orgSlug" value={org.slug} />
-            {sp.paid !== "1" && <button className="mt-2 rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white">Pay now</button>}
+            {sp.paid !== "1" && <button className="mt-2 rounded-lg bg-brand-600 px-4 py-2 font-medium text-white">Pay now</button>}
           </form>
         )}
         {order.status !== "cancelled" && (
           <div className="mt-4 flex gap-1">
             {STEPS.map((s, i) => (
-              <div key={s} className={`h-2 flex-1 rounded ${i <= step ? "bg-indigo-600" : "bg-slate-200"}`} />
+              <div key={s} className={`h-2 flex-1 rounded ${i <= step ? "bg-brand-600" : "bg-slate-200"}`} />
             ))}
           </div>
         )}
@@ -87,7 +87,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
           </li>
         </ul>
         {customer && order.paymentStatus !== "pending" && order.status !== "cancelled" && (
-          <div className="mt-6 rounded-xl bg-indigo-50 p-4 text-sm text-indigo-900">
+          <div className="mt-6 rounded-xl bg-brand-50 p-4 text-sm text-brand-900">
             <div className="font-semibold">+{order.pointsEarned} points earned</div>
             <div>
               Balance: {customer.pointsBalance.toLocaleString()} points.{" "}
@@ -99,7 +99,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
         )}
         {loc.address && <p className="mt-6 text-sm text-slate-500">Pickup at {loc.address}</p>}
       </div>
-      <Link href={`/s/${org.slug}/${loc.slug}`} className="mt-4 block text-center text-sm text-indigo-600">
+      <Link href={`/s/${org.slug}/${loc.slug}`} className="mt-4 block text-center text-sm text-brand-600">
         Order something else
       </Link>
     </div>

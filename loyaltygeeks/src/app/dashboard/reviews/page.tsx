@@ -30,7 +30,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/dashboar
         subtitle={
           <>
             Reply to every review in your brand voice. {aiEnabled() ? "AI drafts are on." : "AI is off (no API key), so drafts use a template."}{" "}
-            <a href={showAll ? "?" : "?all=1"} className="text-indigo-600">
+            <a href={showAll ? "?" : "?all=1"} className="text-brand-600">
               {showAll ? "Show only reviews needing a reply" : "Show all reviews"}
             </a>
           </>
