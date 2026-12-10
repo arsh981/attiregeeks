@@ -1,0 +1,100 @@
+# LoyaltyGeeks
+
+All-in-one platform for local businesses and franchises: online ordering, loyalty points, CRM, AI review replies and marketing automations.
+
+## What's in this first version
+
+| Area | What it does |
+| --- | --- |
+| Online ordering | Pickup ordering page per location (`/s/<business>/<location>`), live order board for staff, order status page for customers. |
+| Payments | Each business connects its own Stripe account (Connect, direct charges). Customers pay by card at checkout or at pickup; cancelling a paid order refunds it. Optional platform fee. |
+| Email & SMS | Resend for email, Twilio for texts. Every message is logged with its delivery status; unsubscribe link (plus one-click header) on emails, STOP on texts, and unsubscribed people are never messaged again. |
+| Loyalty | Points per $1, rewards at a threshold, earned and redeemed online **and** in store, shared across every location. Full points ledger; cancelling an order reverses points. |
+| CRM | One contact per person per business (matched by phone or email), tags, birthdays, opt-in, visit and spend history, rule-based segments. |
+| Reviews | Review requests by SMS/email, a feedback page that always offers the public Google link, AI-drafted replies in the brand voice (Claude), template fallback without an API key. |
+| Automations | Win-back (lapsed customers + bonus points), birthday treats, review requests after orders. Opt-in only, deduped so nobody gets the same message twice. |
+| Multi-location / franchise | Many locations per business, franchise flag, per-location Google link and order pause, staff roles (owner / manager / staff) and logins limited to one location. |
+
+## Stack
+
+Next.js 16 (App Router, server actions) · TypeScript · Tailwind CSS 4 · PostgreSQL + Drizzle ORM · Anthropic SDK (Claude Opus 5.5) · Vitest.
+
+## Run it locally
+
+```bash
+cp .env.example .env          # set DATABASE_URL (Postgres 14+)
+npm install
+npm run db:migrate
+npm run db:seed               # demo café: owner@demo.test / demo1234, franchisee kits@demo.test / demo1234
+npm run dev                   # http://localhost:3000
+```
+
+Demo ordering page: http://localhost:3000/s/sunny-side-cafe (set `BASE_PATH=/loyalty` to try the production path locally)
+
+AI review replies: set `ANTHROPIC_API_KEY` in `.env` (or run `ant auth login`). Without it, replies come from a template.
+
+### Email, texts and payments
+
+Fill in the matching block of `.env.example`:
+
+- **Email:** `RESEND_API_KEY` and an `EMAIL_FROM_ADDRESS` on a domain verified in Resend.
+- **Texts:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and a `TWILIO_MESSAGING_SERVICE_SID` (or `TWILIO_FROM_NUMBER`). Point the number's incoming-message webhook at `https://<your-app>/api/twilio/inbound` so STOP replies mark customers unsubscribed. US numbers need A2P 10DLC registration (or a toll-free number) before carriers deliver marketing texts.
+- **Payments:** `STRIPE_SECRET_KEY` for the LoyaltyGeeks platform account (with Connect enabled), and a Connect webhook ("events on connected accounts") to `https://<your-app>/api/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`; put its signing secret in `STRIPE_WEBHOOK_SECRET`. Businesses then click **Connect Stripe** in Settings.
+
+Without these keys the app still runs: messages wait in the outbox as "queued" and orders are pay-at-pickup.
+
+Automations run when something calls `POST /api/cron/automations` with `Authorization: Bearer $CRON_SECRET` (hourly is plenty), or from **Run now** on the Automations page.
+
+## Deploy (Vercel, at hub.attiregeeks.com/loyalty)
+
+The app runs as its own Vercel project, and the hub project at `hub.attiregeeks.com` forwards `/loyalty` to it (Next.js multi-zones).
+
+1. Import this GitHub repo in Vercel as a new project and set **Root Directory** to `loyaltygeeks`.
+2. Add a Postgres database from the project's **Storage** tab (e.g. Neon) so `DATABASE_URL` is set. Use the pooled connection string.
+3. Environment variables:
+   - `BASE_PATH` = `/loyalty`
+   - `APP_URL` = `https://hub.attiregeeks.com/loyalty`
+   - `ALLOWED_ORIGINS` = `hub.attiregeeks.com`
+   - `CRON_SECRET` = a long random string
+   - plus the email, text and Stripe keys from `.env.example` when you have them.
+4. Deploy. `vercel-build` runs database migrations, then builds. `vercel.json` runs automations daily at 17:00 UTC (Vercel's free plan allows daily crons; on Pro, change it to hourly).
+5. In the **hub** project's `vercel.json` (or `next.config` rewrites), forward the path to this project:
+
+   ```json
+   {
+     "rewrites": [
+       { "source": "/loyalty", "destination": "https://<this-project>.vercel.app/loyalty" },
+       { "source": "/loyalty/:path*", "destination": "https://<this-project>.vercel.app/loyalty/:path*" }
+     ]
+   }
+   ```
+
+   Signage can be added the same way at `/signage`.
+6. Webhook URLs then become `https://hub.attiregeeks.com/loyalty/api/stripe/webhook` and `https://hub.attiregeeks.com/loyalty/api/twilio/inbound`.
+
+## Tests
+
+```bash
+createdb loyaltygeeks_test     # once
+npm test                       # unit + database tests (uses TEST_DATABASE_URL or loyaltygeeks_test)
+```
+
+## Not built yet
+
+- Tips, Apple Pay / Google Pay buttons on the menu page (Stripe Checkout already offers wallets), and paying for in-store sales.
+- Per-business sending domains and phone numbers (all businesses share the platform's sender for now).
+- **Google reviews import / posting.** Reviews are pasted in; replies are copied back to Google by hand.
+- **POS integrations.** Counter sales are entered on the Orders & POS page.
+- Per-location time zones, per-location menus and prices, delivery, customer self-serve rewards page, billing for your own customers.
+
+## Layout
+
+```
+src/db/schema.ts        database tables
+src/lib/loyalty.ts      pricing + points rules (pure, unit tested)
+src/server/*            orders, customers, segments, reviews, AI, automations, messaging
+src/app/dashboard/*     owner/staff dashboard
+src/app/s/*             customer ordering pages
+src/app/r/[token]       review request landing page
+tests/                  Vitest tests
+```

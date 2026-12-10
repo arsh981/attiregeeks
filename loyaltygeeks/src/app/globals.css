@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Star picker on the review page. DOM order is 5..1, shown reversed. */
+.stars label { color: #cbd5e1; cursor: pointer; }
+.stars:not(:hover) label:has(input:checked),
+.stars:not(:hover) label:has(input:checked) ~ label,
+.stars label:hover,
+.stars label:hover ~ label { color: #f59e0b; }

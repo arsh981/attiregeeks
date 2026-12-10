@@ -1,0 +1,281 @@
+import {
+  pgTable,
+  pgEnum,
+  text,
+  integer,
+  boolean,
+  timestamp,
+  date,
+  jsonb,
+  uuid,
+  uniqueIndex,
+  index,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const roleEnum = pgEnum("role", ["owner", "manager", "staff"]);
+export const orderStatusEnum = pgEnum("order_status", [
+  "received",
+  "preparing",
+  "ready",
+  "completed",
+  "cancelled",
+]);
+export const orderChannelEnum = pgEnum("order_channel", ["online", "in_store"]);
+export const pointsTypeEnum = pgEnum("points_type", ["earn", "redeem", "bonus", "adjust"]);
+export const reviewSourceEnum = pgEnum("review_source", ["google", "private", "other"]);
+export const reviewStatusEnum = pgEnum("review_status", ["new", "drafted", "replied"]);
+export const automationTypeEnum = pgEnum("automation_type", ["win_back", "birthday", "review_request"]);
+export const messageChannelEnum = pgEnum("message_channel", ["email", "sms"]);
+export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "failed", "skipped"]);
+export const paymentMethodEnum = pgEnum("payment_method", ["pay_at_pickup", "card"]);
+export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded", "failed"]);
+
+/** A business (brand). A franchise is one organization with many locations. */
+export const organizations = pgTable("organizations", {
+  id: id(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  // Loyalty rules (org-wide so points work across every location)
+  pointsPerDollar: integer("points_per_dollar").notNull().default(10),
+  rewardThreshold: integer("reward_threshold").notNull().default(1000),
+  rewardValueCents: integer("reward_value_cents").notNull().default(1000),
+  taxRateBps: integer("tax_rate_bps").notNull().default(0), // 500 = 5%
+  // Reviews
+  googleReviewUrl: text("google_review_url"),
+  brandVoice: text("brand_voice").notNull().default("Warm, friendly and brief."),
+  // Payments (Stripe Connect, direct charges on the business's own account)
+  stripeAccountId: text("stripe_account_id"),
+  stripeCardPaymentsActive: boolean("stripe_card_payments_active").notNull().default(false),
+  allowPayAtPickup: boolean("allow_pay_at_pickup").notNull().default(true),
+  currency: text("currency").notNull().default("usd"),
+  createdAt: createdAt(),
+});
+
+export const locations = pgTable(
+  "locations",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    address: text("address"),
+    phone: text("phone"),
+    googleReviewUrl: text("google_review_url"), // overrides org-level link
+    acceptingOrders: boolean("accepting_orders").notNull().default(true),
+    isFranchise: boolean("is_franchise").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("locations_org_slug").on(t.orgId, t.slug)],
+);
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: createdAt(),
+});
+
+/** Staff access. locationId null = access to every location in the org. */
+export const memberships = pgTable(
+  "memberships",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").references(() => locations.id, { onDelete: "cascade" }),
+    role: roleEnum("role").notNull().default("staff"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("memberships_user_org").on(t.userId, t.orgId)],
+);
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(), // sha256 of the cookie token
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const menuCategories = pgTable("menu_categories", {
+  id: id(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export const menuItems = pgTable("menu_items", {
+  id: id(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  categoryId: uuid("category_id").references(() => menuCategories.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  priceCents: integer("price_cents").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** One CRM contact per person per organization, shared across locations. */
+export const customers = pgTable(
+  "customers",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    homeLocationId: uuid("home_location_id").references(() => locations.id, { onDelete: "set null" }),
+    name: text("name"),
+    email: text("email"),
+    phone: text("phone"),
+    birthday: date("birthday"),
+    tags: text("tags").array().notNull().default([]),
+    marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
+    pointsBalance: integer("points_balance").notNull().default(0),
+    lifetimePoints: integer("lifetime_points").notNull().default(0),
+    totalSpentCents: integer("total_spent_cents").notNull().default(0),
+    visitCount: integer("visit_count").notNull().default(0),
+    lastVisitAt: timestamp("last_visit_at", { withTimezone: true }),
+    // Set when the person unsubscribes (email link) or texts STOP. Blocks all messages.
+    unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("customers_org_phone").on(t.orgId, t.phone),
+    uniqueIndex("customers_org_email").on(t.orgId, t.email),
+  ],
+);
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: id(),
+    number: integer("number").generatedAlwaysAsIdentity(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    channel: orderChannelEnum("channel").notNull(),
+    status: orderStatusEnum("status").notNull().default("received"),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    discountCents: integer("discount_cents").notNull().default(0),
+    taxCents: integer("tax_cents").notNull().default(0),
+    totalCents: integer("total_cents").notNull(),
+    pointsEarned: integer("points_earned").notNull().default(0),
+    pointsRedeemed: integer("points_redeemed").notNull().default(0),
+    pickupName: text("pickup_name"),
+    notes: text("notes"),
+    paymentMethod: paymentMethodEnum("payment_method").notNull().default("pay_at_pickup"),
+    paymentStatus: paymentStatusEnum("payment_status").notNull().default("unpaid"),
+    stripeCheckoutSessionId: text("stripe_checkout_session_id"),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("orders_location_created").on(t.locationId, t.createdAt)],
+);
+
+export const orderItems = pgTable("order_items", {
+  id: id(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  menuItemId: uuid("menu_item_id").references(() => menuItems.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  unitPriceCents: integer("unit_price_cents").notNull(),
+  quantity: integer("quantity").notNull(),
+});
+
+export const pointsTransactions = pgTable("points_transactions", {
+  id: id(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+  type: pointsTypeEnum("type").notNull(),
+  points: integer("points").notNull(), // negative for redeem
+  note: text("note"),
+  createdAt: createdAt(),
+});
+
+export type SegmentRules = {
+  minVisits?: number;
+  maxVisits?: number;
+  minSpentCents?: number;
+  inactiveDays?: number; // last visit at least N days ago
+  activeWithinDays?: number; // last visit within N days
+  birthdayMonth?: number; // 1-12
+  tag?: string;
+  locationId?: string;
+  minPoints?: number;
+  marketingOptInOnly?: boolean;
+};
+
+export const segments = pgTable("segments", {
+  id: id(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  rules: jsonb("rules").$type<SegmentRules>().notNull().default({}),
+  createdAt: createdAt(),
+});
+
+export const reviews = pgTable("reviews", {
+  id: id(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  source: reviewSourceEnum("source").notNull(),
+  rating: integer("rating").notNull(),
+  authorName: text("author_name"),
+  body: text("body"),
+  replyDraft: text("reply_draft"),
+  replyText: text("reply_text"),
+  status: reviewStatusEnum("status").notNull().default("new"),
+  createdAt: createdAt(),
+});
+
+export const reviewRequests = pgTable("review_requests", {
+  id: id(),
+  token: text("token").notNull().unique(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+  customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+  respondedAt: timestamp("responded_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export type AutomationConfig = {
+  inactiveDays?: number; // win-back
+  bonusPoints?: number;
+  subject?: string;
+  message?: string; // supports {name}, {business}, {points}, {link}
+  delayHours?: number; // review request
+};
+
+export const automations = pgTable(
+  "automations",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    type: automationTypeEnum("type").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    config: jsonb("config").$type<AutomationConfig>().notNull().default({}),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("automations_org_type").on(t.orgId, t.type)],
+);
+
+/** Outbox of every message sent to a customer (email/SMS). */
+export const messages = pgTable("messages", {
+  id: id(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  automationType: automationTypeEnum("automation_type"),
+  channel: messageChannelEnum("channel").notNull(),
+  to: text("to").notNull(),
+  subject: text("subject"),
+  body: text("body").notNull(),
+  status: messageStatusEnum("status").notNull().default("queued"),
+  dedupeKey: text("dedupe_key").unique(), // stops double-sends, e.g. birthday:2026:<customer>
+  providerId: text("provider_id"), // Resend email id / Twilio message SID
+  error: text("error"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
