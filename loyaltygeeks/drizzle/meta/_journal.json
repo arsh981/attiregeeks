@@ -8,6 +8,13 @@
       "when": 1796935791559,
       "tag": "0000_rapid_anthem",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796937183966,
+      "tag": "0001_payments_and_delivery",
+      "breakpoints": true
     }
   ]
 }

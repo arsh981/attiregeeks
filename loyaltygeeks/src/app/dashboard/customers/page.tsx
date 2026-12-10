@@ -56,6 +56,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
                       <div className="text-xs text-slate-500">{c.phone ?? c.email}</div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {c.marketingOptIn && <Badge tone="green">opted in</Badge>}
+                        {c.unsubscribedAt && <Badge tone="red">unsubscribed</Badge>}
                         {c.tags.map((t) => (
                           <Badge key={t}>{t}</Badge>
                         ))}

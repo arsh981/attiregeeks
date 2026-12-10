@@ -6,7 +6,9 @@ All-in-one platform for local businesses and franchises: online ordering, loyalt
 
 | Area | What it does |
 | --- | --- |
-| Online ordering | Pickup ordering page per location (`/s/<business>/<location>`), pay at pickup, live order board for staff, order status page for customers. |
+| Online ordering | Pickup ordering page per location (`/s/<business>/<location>`), live order board for staff, order status page for customers. |
+| Payments | Each business connects its own Stripe account (Connect, direct charges). Customers pay by card at checkout or at pickup; cancelling a paid order refunds it. Optional platform fee. |
+| Email & SMS | Resend for email, Twilio for texts. Every message is logged with its delivery status; unsubscribe link (plus one-click header) on emails, STOP on texts, and unsubscribed people are never messaged again. |
 | Loyalty | Points per $1, rewards at a threshold, earned and redeemed online **and** in store, shared across every location. Full points ledger; cancelling an order reverses points. |
 | CRM | One contact per person per business (matched by phone or email), tags, birthdays, opt-in, visit and spend history, rule-based segments. |
 | Reviews | Review requests by SMS/email, a feedback page that always offers the public Google link, AI-drafted replies in the brand voice (Claude), template fallback without an API key. |
@@ -31,6 +33,16 @@ Demo ordering page: http://localhost:3000/s/sunny-side-cafe
 
 AI review replies: set `ANTHROPIC_API_KEY` in `.env` (or run `ant auth login`). Without it, replies come from a template.
 
+### Email, texts and payments
+
+Fill in the matching block of `.env.example`:
+
+- **Email:** `RESEND_API_KEY` and an `EMAIL_FROM_ADDRESS` on a domain verified in Resend.
+- **Texts:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and a `TWILIO_MESSAGING_SERVICE_SID` (or `TWILIO_FROM_NUMBER`). Point the number's incoming-message webhook at `https://<your-app>/api/twilio/inbound` so STOP replies mark customers unsubscribed. US numbers need A2P 10DLC registration (or a toll-free number) before carriers deliver marketing texts.
+- **Payments:** `STRIPE_SECRET_KEY` for the LoyaltyGeeks platform account (with Connect enabled), and a Connect webhook ("events on connected accounts") to `https://<your-app>/api/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`; put its signing secret in `STRIPE_WEBHOOK_SECRET`. Businesses then click **Connect Stripe** in Settings.
+
+Without these keys the app still runs: messages wait in the outbox as "queued" and orders are pay-at-pickup.
+
 Automations run when something calls `POST /api/cron/automations` with `Authorization: Bearer $CRON_SECRET` (hourly is plenty), or from **Run now** on the Automations page.
 
 ## Tests
@@ -42,8 +54,8 @@ npm test                       # unit + database tests (uses TEST_DATABASE_URL o
 
 ## Not built yet
 
-- **Message delivery.** Emails and texts are written to the outbox (Messages page) but not sent until an email/SMS provider is connected.
-- **Online payments.** Orders are pay-at-pickup. Card payments (e.g. Stripe) come next.
+- Tips, Apple Pay / Google Pay buttons on the menu page (Stripe Checkout already offers wallets), and paying for in-store sales.
+- Per-business sending domains and phone numbers (all businesses share the platform's sender for now).
 - **Google reviews import / posting.** Reviews are pasted in; replies are copied back to Google by hand.
 - **POS integrations.** Counter sales are entered on the Orders & POS page.
 - Per-location time zones, per-location menus and prices, delivery, customer self-serve rewards page, billing for your own customers.

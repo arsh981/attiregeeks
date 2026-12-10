@@ -93,6 +93,8 @@ export async function getOrders(auth: AuthContext, opts: { locationId?: string; 
         eq(schema.orders.orgId, auth.org.id),
         locationId ? eq(schema.orders.locationId, locationId) : undefined,
         opts.active ? sql`${schema.orders.status} in ('received','preparing','ready')` : undefined,
+        // Card orders show up once they're paid.
+        sql`${schema.orders.paymentStatus} <> 'pending'`,
       ),
     )
     .orderBy(desc(schema.orders.createdAt))

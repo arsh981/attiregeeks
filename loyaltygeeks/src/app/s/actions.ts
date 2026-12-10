@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { errMsg } from "@/lib/forms";
-import { placeOrder } from "@/server/orders";
+import { placeOrder, setOrderStatus } from "@/server/orders";
+import { canTakeCardPayments, createOrderCheckout } from "@/server/payments";
 
 const OrderInput = z.object({
   orgSlug: z.string(),
@@ -18,6 +19,7 @@ const OrderInput = z.object({
   optIn: z.boolean(),
   redeemReward: z.boolean(),
   notes: z.string().max(300).optional(),
+  paymentMethod: z.enum(["pay_at_pickup", "card"]),
 });
 
 export type CheckoutState = { error?: string };
@@ -36,6 +38,7 @@ export async function checkout(_prev: CheckoutState, fd: FormData): Promise<Chec
       optIn: fd.get("optIn") === "on",
       redeemReward: fd.get("redeemReward") === "on",
       notes: fd.get("notes") || undefined,
+      paymentMethod: fd.get("paymentMethod") || "pay_at_pickup",
     });
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your details" };
     const d = parsed.data;
@@ -47,19 +50,45 @@ export async function checkout(_prev: CheckoutState, fd: FormData): Promise<Chec
       .innerJoin(schema.organizations, eq(schema.organizations.id, schema.locations.orgId))
       .where(and(eq(schema.organizations.slug, d.orgSlug), eq(schema.locations.slug, d.locationSlug)));
     if (!row) return { error: "Store not found" };
+    if (d.paymentMethod === "card" && !canTakeCardPayments(row.org)) return { error: "Online payment isn't available right now" };
+    if (d.paymentMethod === "pay_at_pickup" && !row.org.allowPayAtPickup && canTakeCardPayments(row.org)) {
+      return { error: "Please pay online for this order" };
+    }
 
     const order = await placeOrder({
       orgId: row.org.id,
       locationId: row.loc.id,
       channel: "online",
       items: d.items,
-      customer: { name: d.name, phone: d.phone, email: d.email || null, birthday: d.birthday || null, marketingOptIn: d.optIn },
+      customer: { name: d.name, phone: d.phone, email: d.email || null, birthday: d.birthday || null, marketingOptIn: d.optIn, selfOptIn: d.optIn },
       redeemReward: d.redeemReward,
       notes: d.notes,
+      paymentMethod: d.paymentMethod,
     });
     path = `/s/${row.org.slug}/order/${order.id}`;
+    if (order.paymentStatus === "pending") {
+      try {
+        path = await createOrderCheckout(order.id);
+      } catch (e) {
+        // Don't leave a half-made order behind (this also returns any reward used).
+        await setOrderStatus(row.org.id, order.id, "cancelled");
+        throw e;
+      }
+    }
   } catch (e) {
     return { error: errMsg(e) };
   }
   redirect(path);
+}
+
+/** "Pay now" again from the order page after leaving Stripe Checkout. */
+export async function retryPayment(fd: FormData) {
+  const orderId = String(fd.get("orderId") ?? "");
+  let url = "";
+  try {
+    url = await createOrderCheckout(orderId);
+  } catch {
+    redirect(`/s/${String(fd.get("orgSlug") ?? "")}/order/${orderId}?payment=error`);
+  }
+  redirect(url);
 }

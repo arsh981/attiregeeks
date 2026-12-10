@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
@@ -9,6 +9,8 @@ import { slugify } from "@/lib/loyalty";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
+import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
+import { deliver } from "@/server/messaging";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
 import type { SegmentRules } from "@/db/schema";
 
@@ -17,6 +19,7 @@ import type { SegmentRules } from "@/db/schema";
 export async function updateOrderStatus(fd: FormData) {
   const auth = await requireAuth();
   const status = str(fd, "status") as OrderStatus;
+  let refunded = false;
   try {
     const [o] = await db
       .select({ locationId: schema.orders.locationId })
@@ -25,10 +28,11 @@ export async function updateOrderStatus(fd: FormData) {
     if (!o) throw new Error("Order not found");
     assertLocationAccess(auth, o.locationId);
     await setOrderStatus(auth.org.id, str(fd, "orderId"), status);
+    if (status === "cancelled" && (await refundOrder(str(fd, "orderId")))) refunded = true;
   } catch (e) {
     back("/dashboard/orders", errMsg(e), "error");
   }
-  back("/dashboard/orders", `Order marked ${status}`);
+  back("/dashboard/orders", refunded ? "Order cancelled and refunded to the customer's card" : `Order marked ${status}`);
 }
 
 export async function inStoreSale(fd: FormData) {
@@ -117,7 +121,8 @@ export async function updateCustomer(fd: FormData) {
         name: optStr(fd, "name"),
         birthday: optStr(fd, "birthday"),
         tags,
-        marketingOptIn: bool(fd, "optIn"),
+        // Someone who unsubscribed can only opt back in themselves.
+        marketingOptIn: bool(fd, "optIn") ? sql<boolean>`${schema.customers.unsubscribedAt} is null` : false,
       })
       .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
   } catch (e) {
@@ -157,12 +162,14 @@ export async function redeemReward(fd: FormData) {
 export async function requestReview(fd: FormData) {
   const auth = await requireAuth();
   const id = str(fd, "id");
+  let sent = false;
   try {
-    await sendReviewRequest({ orgId: auth.org.id, customerId: id });
+    sent = await sendReviewRequest({ orgId: auth.org.id, customerId: id });
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
   }
-  back(`/dashboard/customers/${id}`, "Review request queued");
+  if (!sent) back(`/dashboard/customers/${id}`, "Not sent: this customer unsubscribed from messages", "error");
+  back(`/dashboard/customers/${id}`, "Review request sent");
 }
 
 // ---------- Segments ----------
@@ -366,4 +373,50 @@ export async function saveSettings(fd: FormData) {
     })
     .where(eq(schema.organizations.id, auth.org.id));
   back("/dashboard/settings", "Settings saved");
+}
+
+// ---------- Payments ----------
+
+export async function connectStripe() {
+  const auth = await requireAuth("owner");
+  let url = "";
+  try {
+    url = await startStripeOnboarding(auth.org, auth.user.email);
+  } catch (e) {
+    back("/dashboard/settings", errMsg(e), "error");
+  }
+  redirect(url);
+}
+
+export async function checkStripe() {
+  const auth = await requireAuth("owner");
+  let active = false;
+  try {
+    active = await refreshStripeStatus(auth.org);
+  } catch (e) {
+    back("/dashboard/settings", errMsg(e), "error");
+  }
+  back("/dashboard/settings", active ? "Card payments are on" : "Stripe is still reviewing your account, or setup isn't finished");
+}
+
+export async function savePaymentSettings(fd: FormData) {
+  const auth = await requireAuth("owner");
+  await db
+    .update(schema.organizations)
+    .set({ allowPayAtPickup: bool(fd, "allowPayAtPickup") })
+    .where(eq(schema.organizations.id, auth.org.id));
+  back("/dashboard/settings", "Payment options saved");
+}
+
+// ---------- Messages ----------
+
+export async function retryMessage(fd: FormData) {
+  const auth = await requireAuth("manager");
+  const [m] = await db
+    .select()
+    .from(schema.messages)
+    .where(and(eq(schema.messages.id, str(fd, "id")), eq(schema.messages.orgId, auth.org.id)));
+  if (!m) back("/dashboard/messages", "Message not found", "error");
+  await deliver(m.id, auth.org.name);
+  back("/dashboard/messages", "Tried sending again");
 }

@@ -4,12 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { retryPayment } from "../../../actions";
 
 const STEPS = ["received", "preparing", "ready", "completed"] as const;
 const LABEL = { received: "Order received", preparing: "Being prepared", ready: "Ready for pickup", completed: "Picked up", cancelled: "Cancelled" };
 
-export default async function OrderStatus({ params }: PageProps<"/s/[org]/order/[id]">) {
+export default async function OrderStatus({ params, searchParams }: PageProps<"/s/[org]/order/[id]">) {
   const { org: slug, id } = await params;
+  const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [row] = await db
     .select({ order: schema.orders, org: schema.organizations, loc: schema.locations, customer: schema.customers })
@@ -31,7 +33,23 @@ export default async function OrderStatus({ params }: PageProps<"/s/[org]/order/
           {org.name} · {loc.name}
         </p>
         <h1 className="mt-1 text-2xl font-bold">Order #{order.number}</h1>
-        <p className="mt-1 text-lg text-indigo-700">{LABEL[order.status]}</p>
+        <p className="mt-1 text-lg text-indigo-700">
+          {order.paymentStatus === "pending" && order.status !== "cancelled" ? "Waiting for payment" : LABEL[order.status]}
+        </p>
+        {order.paymentStatus === "pending" && order.status !== "cancelled" && (
+          <form action={retryPayment} className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+            <p>
+              {sp.paid === "1"
+                ? "Confirming your payment…"
+                : sp.payment === "error"
+                  ? "We couldn't open the payment page. Please try again."
+                  : "Your order isn't paid yet. We'll hold it for 30 minutes."}
+            </p>
+            <input type="hidden" name="orderId" value={order.id} />
+            <input type="hidden" name="orgSlug" value={org.slug} />
+            {sp.paid !== "1" && <button className="mt-2 rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white">Pay now</button>}
+          </form>
+        )}
         {order.status !== "cancelled" && (
           <div className="mt-4 flex gap-1">
             {STEPS.map((s, i) => (
@@ -55,11 +73,20 @@ export default async function OrderStatus({ params }: PageProps<"/s/[org]/order/
             </li>
           )}
           <li className="flex justify-between border-t border-slate-100 pt-2 font-semibold">
-            <span>Total (pay at pickup)</span>
+            <span>
+              Total{" "}
+              {order.paymentStatus === "paid"
+                ? "(paid)"
+                : order.paymentStatus === "refunded"
+                  ? "(refunded)"
+                  : order.paymentMethod === "pay_at_pickup"
+                    ? "(pay at pickup)"
+                    : ""}
+            </span>
             <span>{formatMoney(order.totalCents)}</span>
           </li>
         </ul>
-        {customer && (
+        {customer && order.paymentStatus !== "pending" && order.status !== "cancelled" && (
           <div className="mt-6 rounded-xl bg-indigo-50 p-4 text-sm text-indigo-900">
             <div className="font-semibold">+{order.pointsEarned} points earned</div>
             <div>

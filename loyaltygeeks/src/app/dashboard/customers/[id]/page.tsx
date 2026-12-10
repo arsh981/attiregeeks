@@ -152,9 +152,15 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <Field label="Tags" hint="Comma separated, e.g. vip, catering">
                 <Input name="tags" defaultValue={c.tags.join(", ")} />
               </Field>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="optIn" defaultChecked={c.marketingOptIn} /> Agreed to receive offers
-              </label>
+              {c.unsubscribedAt ? (
+                <p className="rounded bg-red-50 p-2 text-xs text-red-700">
+                  Unsubscribed on {c.unsubscribedAt.toLocaleDateString()}. Only the customer can opt back in (at checkout).
+                </p>
+              ) : (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="optIn" defaultChecked={c.marketingOptIn} /> Agreed to receive offers
+                </label>
+              )}
               <Button variant="secondary" className="w-full">
                 Save profile
               </Button>

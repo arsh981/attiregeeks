@@ -1,4 +1,8 @@
 import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { Resend } from "resend";
+import twilio from "twilio";
 import { schema, db } from "@/db";
 
 export type OutgoingMessage = {
@@ -12,15 +16,130 @@ export type OutgoingMessage = {
   dedupeKey?: string | null;
 };
 
+export type DeliveryResult = { ok: true; providerId: string } | { ok: false; error: string; retryable?: boolean };
+
+export type Transport = {
+  email?: (m: { from: string; to: string; subject: string; text: string; headers: Record<string, string> }) => Promise<DeliveryResult>;
+  sms?: (m: { to: string; body: string }) => Promise<DeliveryResult>;
+};
+
+export function appUrl(path = "") {
+  return `${process.env.APP_URL ?? "http://localhost:3000"}${path}`;
+}
+
+// ---------- Providers ----------
+
+function resendTransport(): Transport["email"] {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return undefined;
+  const resend = new Resend(key);
+  return async (m) => {
+    const { data, error } = await resend.emails.send({
+      from: m.from,
+      to: m.to,
+      subject: m.subject,
+      text: m.text,
+      headers: m.headers,
+    });
+    if (error || !data) return { ok: false, error: error?.message ?? "Email provider error" };
+    return { ok: true, providerId: data.id };
+  };
+}
+
+function twilioTransport(): Transport["sms"] {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
+  const from = process.env.TWILIO_FROM_NUMBER;
+  if (!sid || !token || (!messagingServiceSid && !from)) return undefined;
+  const client = twilio(sid, token);
+  return async (m) => {
+    try {
+      const msg = await client.messages.create({
+        to: m.to,
+        body: m.body,
+        ...(messagingServiceSid ? { messagingServiceSid } : { from: from! }),
+      });
+      return { ok: true, providerId: msg.sid };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "SMS provider error" };
+    }
+  };
+}
+
+let override: Transport | null = null;
+/** Tests swap in a fake transport. */
+export function setTransportForTests(t: Transport | null) {
+  override = t;
+}
+function transport(): Transport {
+  return override ?? { email: resendTransport(), sms: twilioTransport() };
+}
+
+export function deliveryConfigured() {
+  const t = transport();
+  return { email: !!t.email, sms: !!t.sms };
+}
+
+// ---------- Unsubscribe links ----------
+
+function secret() {
+  return process.env.UNSUBSCRIBE_SECRET ?? process.env.CRON_SECRET ?? "dev-unsubscribe-secret";
+}
+export function unsubscribeToken(customerId: string) {
+  return createHmac("sha256", secret()).update(`unsub:${customerId}`).digest("base64url").slice(0, 32);
+}
+export function verifyUnsubscribeToken(customerId: string, token: string) {
+  const want = Buffer.from(unsubscribeToken(customerId));
+  const got = Buffer.from(token);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+export function unsubscribeUrl(customerId: string) {
+  return appUrl(`/u/${customerId}?t=${unsubscribeToken(customerId)}`);
+}
+
+/** Stop all messages to a customer (email link or SMS STOP). */
+export async function unsubscribeCustomer(customerId: string) {
+  await db
+    .update(schema.customers)
+    .set({ marketingOptIn: false, unsubscribedAt: new Date() })
+    .where(eq(schema.customers.id, customerId));
+}
+
+// ---------- Sending ----------
+
 /**
- * Every customer message goes through here and is written to the outbox first.
- * Delivery providers (e.g. an email API and an SMS API) plug in below; until
- * one is configured, messages stay in the outbox marked "queued" so nothing is
- * sent to real customers by accident.
+ * Every customer message goes through here. It's written to the outbox first
+ * (so there's a record and dedupe works), then handed to Resend (email) or
+ * Twilio (SMS). If a provider isn't set up yet, the message stays "queued".
  *
- * Returns false when the dedupe key was already used (message skipped).
+ * Returns false when the dedupe key was already used or the customer has
+ * unsubscribed (message not sent).
  */
 export async function sendMessage(msg: OutgoingMessage): Promise<boolean> {
+  let businessName = "";
+  if (msg.customerId) {
+    const [row] = await db
+      .select({ unsubscribedAt: schema.customers.unsubscribedAt, orgName: schema.organizations.name })
+      .from(schema.customers)
+      .innerJoin(schema.organizations, eq(schema.organizations.id, schema.customers.orgId))
+      .where(eq(schema.customers.id, msg.customerId));
+    if (row?.unsubscribedAt) return false;
+    businessName = row?.orgName ?? "";
+  }
+  if (!businessName) {
+    const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).where(eq(schema.organizations.id, msg.orgId));
+    businessName = org?.name ?? "LoyaltyGeeks";
+  }
+
+  // Compliance footers: opt-out on every SMS, unsubscribe link on every email.
+  const body =
+    msg.channel === "sms"
+      ? `${businessName}: ${msg.body} Reply STOP to opt out.`
+      : msg.customerId
+        ? `${msg.body}\n\n—\n${businessName}\nUnsubscribe: ${unsubscribeUrl(msg.customerId)}`
+        : msg.body;
+
   const inserted = await db
     .insert(schema.messages)
     .values({
@@ -29,17 +148,47 @@ export async function sendMessage(msg: OutgoingMessage): Promise<boolean> {
       channel: msg.channel,
       to: msg.to,
       subject: msg.subject ?? null,
-      body: msg.body,
+      body,
       automationType: msg.automationType ?? null,
       dedupeKey: msg.dedupeKey ?? null,
     })
     .onConflictDoNothing({ target: schema.messages.dedupeKey })
     .returning({ id: schema.messages.id });
   if (!inserted.length) return false;
-  // TODO(delivery): hand off to the email/SMS provider once Arsh picks one.
+  await deliver(inserted[0].id, businessName);
   return true;
 }
 
-export function appUrl(path = "") {
-  return `${process.env.APP_URL ?? "http://localhost:3000"}${path}`;
+/** Try to deliver one outbox message. Safe to call again for queued/failed ones. */
+export async function deliver(messageId: string, businessName?: string) {
+  const [m] = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId));
+  if (!m || m.status === "sent") return;
+  const t = transport();
+  let result: DeliveryResult;
+  if (m.channel === "email") {
+    if (!t.email) return void (await markQueued(m.id, "Email provider not set up (RESEND_API_KEY)"));
+    const fromAddress = process.env.EMAIL_FROM_ADDRESS ?? "hello@example.com";
+    const name = (businessName ?? "LoyaltyGeeks").replace(/[<>"]/g, "");
+    const headers: Record<string, string> = {};
+    if (m.customerId) {
+      headers["List-Unsubscribe"] = `<${appUrl(`/api/unsubscribe?c=${m.customerId}&t=${unsubscribeToken(m.customerId)}`)}>`;
+      headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+    }
+    result = await t.email({ from: `${name} <${fromAddress}>`, to: m.to, subject: m.subject ?? name, text: m.body, headers });
+  } else {
+    if (!t.sms) return void (await markQueued(m.id, "SMS provider not set up (TWILIO_*)"));
+    result = await t.sms({ to: m.to, body: m.body });
+  }
+  await db
+    .update(schema.messages)
+    .set(
+      result.ok
+        ? { status: "sent", providerId: result.providerId, sentAt: new Date(), error: null }
+        : { status: "failed", error: result.error.slice(0, 500) },
+    )
+    .where(eq(schema.messages.id, m.id));
+}
+
+async function markQueued(id: string, error: string) {
+  await db.update(schema.messages).set({ status: "queued", error }).where(eq(schema.messages.id, id));
 }

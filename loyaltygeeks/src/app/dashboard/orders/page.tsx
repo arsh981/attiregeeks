@@ -66,7 +66,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
                 </div>
                 <div className="text-right">
                   <div className="font-semibold">{formatMoney(order.totalCents)}</div>
-                  <div className="text-xs text-slate-500">Pay at pickup</div>
+                  <div className="text-xs text-slate-500">
+                    {order.paymentStatus === "paid" ? <Badge tone="green">Paid online</Badge> : "Pay at pickup"}
+                  </div>
                 </div>
               </div>
               <ul className="mt-3 text-sm">

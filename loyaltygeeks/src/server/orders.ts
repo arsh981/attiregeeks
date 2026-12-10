@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, schema } from "@/db";
+import { db, schema, type Tx } from "@/db";
 import { priceOrder, pointsForSpend } from "@/lib/loyalty";
 import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
 
@@ -12,6 +12,8 @@ export type PlaceOrderInput = {
   customer: ContactInput;
   redeemReward?: boolean;
   notes?: string | null;
+  /** "card" = pay online with Stripe. Points are earned once payment succeeds. */
+  paymentMethod?: "pay_at_pickup" | "card";
 };
 
 /**
@@ -42,6 +44,7 @@ export async function placeOrder(input: PlaceOrderInput) {
     });
 
     const customer = await upsertCustomer(tx, org.id, { ...input.customer, homeLocationId: loc.id });
+    const payByCard = input.paymentMethod === "card";
     const totals = priceOrder(lines, org, {
       redeemReward: input.redeemReward,
       pointsBalance: customer.pointsBalance,
@@ -54,6 +57,9 @@ export async function placeOrder(input: PlaceOrderInput) {
         locationId: loc.id,
         customerId: customer.id,
         channel: input.channel,
+        paymentMethod: payByCard ? "card" : "pay_at_pickup",
+        // A fully-covered order (reward >= total) has nothing to charge.
+        paymentStatus: payByCard ? (totals.totalCents > 0 ? "pending" : "paid") : "unpaid",
         pickupName: input.customer.name ?? customer.name,
         notes: input.notes ?? null,
         ...totals,
@@ -81,16 +87,43 @@ export async function placeOrder(input: PlaceOrderInput) {
         note: "Reward applied to order",
       });
     }
-    await applyPoints(tx, {
-      orgId: org.id,
-      customerId: customer.id,
-      points: totals.pointsEarned,
-      type: "earn",
-      locationId: loc.id,
-      orderId: order.id,
-    });
-    await recordVisit(tx, customer.id, totals.totalCents);
+    // Rewards are used up right away so they can't be spent twice. Earned
+    // points wait for payment on card orders.
+    if (order.paymentStatus !== "pending") await awardOrderPoints(tx, order);
     return order;
+  });
+}
+
+type Order = typeof schema.orders.$inferSelect;
+
+/** Did this order's earned points already land on the customer? */
+export function pointsAwarded(o: Pick<Order, "paymentMethod" | "paymentStatus">) {
+  return o.paymentMethod === "pay_at_pickup" || o.paymentStatus === "paid" || o.paymentStatus === "refunded";
+}
+
+async function awardOrderPoints(tx: Tx, order: Order) {
+  if (!order.customerId) return;
+  await applyPoints(tx, {
+    orgId: order.orgId,
+    customerId: order.customerId,
+    points: order.pointsEarned,
+    type: "earn",
+    locationId: order.locationId,
+    orderId: order.id,
+  });
+  await recordVisit(tx, order.customerId, order.totalCents);
+}
+
+/** Stripe confirmed payment: mark paid and give the customer their points (once). */
+export async function markOrderPaid(orderId: string, paymentIntentId: string | null) {
+  return db.transaction(async (tx) => {
+    const [o] = await tx
+      .update(schema.orders)
+      .set({ paymentStatus: "paid", stripePaymentIntentId: paymentIntentId })
+      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.paymentStatus, "pending")))
+      .returning();
+    if (o) await awardOrderPoints(tx, o);
+    return o ?? null;
   });
 }
 
@@ -164,11 +197,19 @@ export async function setOrderStatus(orgId: string, orderId: string, status: Ord
     if (!before) throw new Error("Order not found");
     if (before.status === "cancelled") throw new Error("This order was already cancelled");
 
-    const [o] = await tx.update(schema.orders).set({ status }).where(eq(schema.orders.id, orderId)).returning();
+    const [o] = await tx
+      .update(schema.orders)
+      .set({
+        status,
+        // An unpaid online-card order that's cancelled will never be paid.
+        ...(status === "cancelled" && before.paymentStatus === "pending" && { paymentStatus: "failed" as const }),
+      })
+      .where(eq(schema.orders.id, orderId))
+      .returning();
 
     // Cancelling gives back any reward used and takes back points earned.
     if (status === "cancelled" && before.customerId) {
-      const net = before.pointsRedeemed - before.pointsEarned;
+      const net = before.pointsRedeemed - (pointsAwarded(before) ? before.pointsEarned : 0);
       if (net !== 0) {
         await tx
           .update(schema.customers)

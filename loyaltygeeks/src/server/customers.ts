@@ -10,6 +10,8 @@ export type ContactInput = {
   birthday?: string | null; // YYYY-MM-DD
   marketingOptIn?: boolean;
   homeLocationId?: string | null;
+  /** The customer ticked "send me offers" themselves (clears an earlier unsubscribe). */
+  selfOptIn?: boolean;
 };
 
 /**
@@ -36,7 +38,11 @@ export async function upsertCustomer(tx: Tx | typeof db, orgId: string, input: C
     if (phone && !existing.phone) patch.phone = phone;
     if (email && !existing.email) patch.email = email;
     if (input.birthday && !existing.birthday) patch.birthday = input.birthday;
-    if (input.marketingOptIn && !existing.marketingOptIn) patch.marketingOptIn = true;
+    // Staff can't re-subscribe someone who unsubscribed; only the customer can.
+    if (input.marketingOptIn && !existing.marketingOptIn && (!existing.unsubscribedAt || input.selfOptIn)) {
+      patch.marketingOptIn = true;
+      patch.unsubscribedAt = null;
+    }
     if (Object.keys(patch).length) {
       const [updated] = await tx
         .update(schema.customers)

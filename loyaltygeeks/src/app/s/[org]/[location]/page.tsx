@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getMenu } from "@/server/queries";
 import { Storefront } from "./storefront";
+import { canTakeCardPayments } from "@/server/payments";
 
 export default async function LocationMenu({ params }: PageProps<"/s/[org]/[location]">) {
   const { org: orgSlug, location: locSlug } = await params;
@@ -28,13 +29,15 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
       <h1 className="mt-2 text-3xl font-bold">{row.org.name}</h1>
       <p className="text-slate-500">
         {row.loc.name}
-        {row.loc.address && ` · ${row.loc.address}`} · Pickup, pay in store
+        {row.loc.address && ` · ${row.loc.address}`} · Order ahead for pickup
       </p>
       {!row.loc.acceptingOrders ? (
         <p className="mt-6 rounded-lg bg-amber-50 p-4 text-amber-900">This location isn&apos;t taking online orders right now.</p>
       ) : (
         <Storefront
           orgSlug={row.org.slug}
+          payOnline={canTakeCardPayments(row.org)}
+          payAtPickup={row.org.allowPayAtPickup || !canTakeCardPayments(row.org)}
           locationSlug={row.loc.slug}
           groups={groups.map((g) => ({
             name: g.name,

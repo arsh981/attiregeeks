@@ -215,6 +215,6 @@ describe("reviews", () => {
     await sendReviewRequest({ orgId: org.id, customerId: c.id });
     const [m] = await db.select().from(schema.messages).where(eq(schema.messages.customerId, c.id));
     expect(m.channel).toBe("sms");
-    expect(m.body).toMatch(/\/r\/[\w-]+$/);
+    expect(m.body).toMatch(/^Test Cafe: .*\/r\/[\w-]+ Reply STOP to opt out\.$/);
   });
 });

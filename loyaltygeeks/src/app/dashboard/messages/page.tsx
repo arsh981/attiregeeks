@@ -1,7 +1,8 @@
 import { desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAuth } from "@/lib/auth";
-import { Badge, Card, Empty, PageHeader, Table, Td } from "@/components/ui";
+import { Badge, Button, Card, Empty, PageHeader, Table, Td } from "@/components/ui";
+import { retryMessage } from "../actions";
 
 export default async function MessagesPage() {
   const auth = await requireAuth();
@@ -16,7 +17,7 @@ export default async function MessagesPage() {
     <>
       <PageHeader
         title="Messages"
-        subtitle="Every email and text sent to customers. Delivery is not connected yet, so messages wait here as “queued”."
+        subtitle="Every email and text sent to customers. “Queued” means delivery isn’t set up yet (see Settings)."
       />
       <Card>
         {rows.length === 0 ? (
@@ -41,6 +42,15 @@ export default async function MessagesPage() {
                 </Td>
                 <Td>
                   <Badge tone={m.status === "sent" ? "green" : m.status === "failed" ? "red" : "amber"}>{m.status}</Badge>
+                  {m.error && m.status !== "sent" && <div className="mt-1 max-w-48 text-xs text-slate-500">{m.error}</div>}
+                  {(m.status === "failed" || m.status === "queued") && (
+                    <form action={retryMessage} className="mt-1">
+                      <input type="hidden" name="id" value={m.id} />
+                      <Button variant="ghost" className="px-0 py-0 text-xs">
+                        Retry
+                      </Button>
+                    </form>
+                  )}
                 </Td>
               </tr>
             ))}

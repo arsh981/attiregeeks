@@ -11,7 +11,11 @@ export function Storefront({
   locationSlug,
   groups,
   loyalty,
+  payOnline,
+  payAtPickup,
 }: {
+  payOnline: boolean;
+  payAtPickup: boolean;
   orgSlug: string;
   locationSlug: string;
   groups: { name: string; items: Item[] }[];
@@ -125,11 +129,26 @@ export function Storefront({
               <input type="checkbox" name="optIn" className="mt-1" />
               <span>Send me offers and birthday rewards. You can opt out any time.</span>
             </label>
+            {payOnline && payAtPickup ? (
+              <fieldset className="space-y-1 text-sm">
+                <legend className="mb-1 font-medium">Payment</legend>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="paymentMethod" value="card" defaultChecked /> Pay now by card
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="paymentMethod" value="pay_at_pickup" /> Pay at pickup
+                </label>
+              </fieldset>
+            ) : (
+              <input type="hidden" name="paymentMethod" value={payOnline ? "card" : "pay_at_pickup"} />
+            )}
             {state.error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{state.error}</p>}
             <button disabled={pending} className="w-full rounded-lg bg-indigo-600 py-2.5 font-medium text-white disabled:opacity-50">
               {pending ? "Placing order…" : "Place pickup order"}
             </button>
-            <p className="text-center text-xs text-slate-500">Pay when you pick up.</p>
+            <p className="text-center text-xs text-slate-500">
+              {payOnline ? "Card payments are processed securely by Stripe." : "Pay when you pick up."}
+            </p>
           </form>
         )}
       </aside>

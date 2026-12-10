@@ -29,7 +29,9 @@ export const reviewSourceEnum = pgEnum("review_source", ["google", "private", "o
 export const reviewStatusEnum = pgEnum("review_status", ["new", "drafted", "replied"]);
 export const automationTypeEnum = pgEnum("automation_type", ["win_back", "birthday", "review_request"]);
 export const messageChannelEnum = pgEnum("message_channel", ["email", "sms"]);
-export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "failed"]);
+export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "failed", "skipped"]);
+export const paymentMethodEnum = pgEnum("payment_method", ["pay_at_pickup", "card"]);
+export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded", "failed"]);
 
 /** A business (brand). A franchise is one organization with many locations. */
 export const organizations = pgTable("organizations", {
@@ -44,6 +46,11 @@ export const organizations = pgTable("organizations", {
   // Reviews
   googleReviewUrl: text("google_review_url"),
   brandVoice: text("brand_voice").notNull().default("Warm, friendly and brief."),
+  // Payments (Stripe Connect, direct charges on the business's own account)
+  stripeAccountId: text("stripe_account_id"),
+  stripeCardPaymentsActive: boolean("stripe_card_payments_active").notNull().default(false),
+  allowPayAtPickup: boolean("allow_pay_at_pickup").notNull().default(true),
+  currency: text("currency").notNull().default("usd"),
   createdAt: createdAt(),
 });
 
@@ -129,6 +136,8 @@ export const customers = pgTable(
     totalSpentCents: integer("total_spent_cents").notNull().default(0),
     visitCount: integer("visit_count").notNull().default(0),
     lastVisitAt: timestamp("last_visit_at", { withTimezone: true }),
+    // Set when the person unsubscribes (email link) or texts STOP. Blocks all messages.
+    unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -155,6 +164,10 @@ export const orders = pgTable(
     pointsRedeemed: integer("points_redeemed").notNull().default(0),
     pickupName: text("pickup_name"),
     notes: text("notes"),
+    paymentMethod: paymentMethodEnum("payment_method").notNull().default("pay_at_pickup"),
+    paymentStatus: paymentStatusEnum("payment_status").notNull().default("unpaid"),
+    stripeCheckoutSessionId: text("stripe_checkout_session_id"),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
     createdAt: createdAt(),
   },
   (t) => [index("orders_location_created").on(t.locationId, t.createdAt)],
@@ -261,5 +274,8 @@ export const messages = pgTable("messages", {
   body: text("body").notNull(),
   status: messageStatusEnum("status").notNull().default("queued"),
   dedupeKey: text("dedupe_key").unique(), // stops double-sends, e.g. birthday:2026:<customer>
+  providerId: text("provider_id"), // Resend email id / Twilio message SID
+  error: text("error"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
