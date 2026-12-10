@@ -45,6 +45,14 @@ Without these keys the app still runs: messages wait in the outbox as "queued" a
 
 Automations run when something calls `POST /api/cron/automations` with `Authorization: Bearer $CRON_SECRET` (hourly is plenty), or from **Run now** on the Automations page.
 
+## Deploy (Vercel)
+
+1. Import this GitHub repo in Vercel and set **Root Directory** to `loyaltygeeks`.
+2. Add a Postgres database from Vercel's Storage tab (e.g. Neon) so `DATABASE_URL` is set (use the pooled connection string).
+3. Add the other variables from `.env.example`. At minimum `APP_URL` (e.g. `https://loyalty.attiregeeks.com`) and `CRON_SECRET`.
+4. Deploy. `vercel-build` runs database migrations, then builds. `vercel.json` runs automations daily at 17:00 UTC (Vercel's free plan allows daily crons; on Pro, change it to hourly).
+5. Custom domain: add `loyalty.attiregeeks.com` in Vercel, then add the CNAME record Vercel shows in Shopify admin under **Settings > Domains > attiregeeks.com > Domain settings > Edit DNS settings**.
+
 ## Tests
 
 ```bash
