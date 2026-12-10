@@ -26,12 +26,12 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
               title={
                 <span className="flex items-center gap-2">
                   {l.name}
-                  {l.isFranchise && <Badge tone="indigo">Franchise</Badge>}
+                  {l.isFranchise && <Badge tone="brand">Franchise</Badge>}
                   <Badge tone={l.acceptingOrders ? "green" : "red"}>{l.acceptingOrders ? "Taking orders" : "Paused"}</Badge>
                 </span>
               }
               actions={
-                <Link href={`/s/${auth.org.slug}/${l.slug}`} target="_blank" className="text-sm text-indigo-600">
+                <Link href={`/s/${auth.org.slug}/${l.slug}`} target="_blank" className="text-sm text-brand-600">
                   Ordering page ↗
                 </Link>
               }

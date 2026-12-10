@@ -17,15 +17,17 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
       <PageHeader title={`Hi ${auth.user.name.split(" ")[0]}`} subtitle={`Here's how ${auth.org.name} is doing.`} />
       <Flash {...flash} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Orders today" value={today.n} hint={`${formatMoney(today.revenue)} in sales`} />
-        <Stat label="Customers" value={cust.total} hint={`${cust.newThisWeek} new this week · ${cust.optedIn} opted in`} />
-        <Stat label="Points outstanding" value={cust.outstanding.toLocaleString()} hint="Owed to customers as rewards" />
+        <Stat icon="bag" label="Orders today" value={today.n} hint={`${formatMoney(today.revenue)} in sales`} />
+        <Stat icon="users" tone="sky" label="Customers" value={cust.total} hint={`${cust.newThisWeek} new this week · ${cust.optedIn} opted in`} />
+        <Stat icon="gift" tone="green" label="Points outstanding" value={cust.outstanding.toLocaleString()} hint="Owed to customers as rewards" />
         <Stat
+          icon="star"
+          tone="amber"
           label="Rating (30 days)"
           value={rev.avg ? `${rev.avg} ★` : "—"}
           hint={
             rev.needsReply ? (
-              <Link href="/dashboard/reviews" className="text-indigo-600">
+              <Link href="/dashboard/reviews" className="text-brand-600">
                 {rev.needsReply} review{rev.needsReply === 1 ? "" : "s"} need a reply
               </Link>
             ) : (
@@ -51,20 +53,20 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
         <Card
           title="Recent orders"
           actions={
-            <Link href="/dashboard/orders" className="text-sm text-indigo-600">
+            <Link href="/dashboard/orders" className="text-sm text-brand-600">
               All orders →
             </Link>
           }
         >
           {recent.length === 0 ? (
             <Empty>
-              No orders yet. <Link href="/dashboard/menu" className="text-indigo-600">Add your menu</Link> and share your{" "}
-              <Link href={`/s/${auth.org.slug}`} className="text-indigo-600">ordering page</Link>.
+              No orders yet. <Link href="/dashboard/menu" className="text-brand-600">Add your menu</Link> and share your{" "}
+              <Link href={`/s/${auth.org.slug}`} className="text-brand-600">ordering page</Link>.
             </Empty>
           ) : (
             <ul className="divide-y divide-slate-100 text-sm">
               {recent.map(({ order, location, customer }) => (
-                <li key={order.id} className="flex items-center justify-between py-2">
+                <li key={order.id} className="flex items-center justify-between gap-3 py-3">
                   <div>
                     <span className="font-medium">#{order.number}</span> {customer?.name ?? order.pickupName ?? "Guest"}
                     <span className="ml-2 text-slate-400">{location}</span>
@@ -72,7 +74,7 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
                   <div className="flex items-center gap-2">
                     <Badge tone={order.channel === "online" ? "blue" : "gray"}>{order.channel === "online" ? "Online" : "In store"}</Badge>
                     <StatusBadge status={order.status} />
-                    <span className="w-16 text-right">{formatMoney(order.totalCents)}</span>
+                    <span className="w-16 text-right font-semibold tabular-nums">{formatMoney(order.totalCents)}</span>
                   </div>
                 </li>
               ))}

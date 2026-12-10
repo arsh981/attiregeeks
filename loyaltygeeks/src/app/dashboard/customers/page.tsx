@@ -50,7 +50,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
                 {rows.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50">
                     <Td>
-                      <Link href={`/dashboard/customers/${c.id}`} className="font-medium text-indigo-700 hover:underline">
+                      <Link href={`/dashboard/customers/${c.id}`} className="font-medium text-brand-700 hover:underline">
                         {c.name ?? "Unnamed"}
                       </Link>
                       <div className="text-xs text-slate-500">{c.phone ?? c.email}</div>
@@ -67,7 +67,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
                     <Td>{formatMoney(c.totalSpentCents)}</Td>
                     <Td>{c.lastVisitAt ? c.lastVisitAt.toLocaleDateString() : "—"}</Td>
                     <Td>
-                      <Link href={`/dashboard/customers/${c.id}`} className="text-sm text-indigo-600">
+                      <Link href={`/dashboard/customers/${c.id}`} className="text-sm text-brand-600">
                         Open
                       </Link>
                     </Td>

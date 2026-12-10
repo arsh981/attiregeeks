@@ -31,7 +31,7 @@ export default async function SegmentsPage({ searchParams }: PageProps<"/dashboa
             <Card key={s.id}>
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <Link href={`/dashboard/customers?segment=${s.id}`} className="font-medium text-indigo-700 hover:underline">
+                  <Link href={`/dashboard/customers?segment=${s.id}`} className="font-medium text-brand-700 hover:underline">
                     {s.name}
                   </Link>
                   <div className="text-sm text-slate-500">{describeRules(s.rules, locNames)}</div>

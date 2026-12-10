@@ -1,9 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getMenu } from "@/server/queries";
 import { Storefront } from "./storefront";
+import { StoreHero } from "@/components/store-hero";
+import { formatMoney } from "@/lib/loyalty";
 import { canTakeCardPayments } from "@/server/payments";
 
 export default async function LocationMenu({ params }: PageProps<"/s/[org]/[location]">) {
@@ -22,17 +23,30 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
   ].filter((g) => g.items.length);
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-6">
-      <Link href={`/s/${row.org.slug}`} className="text-sm text-indigo-600">
-        ← All locations
-      </Link>
-      <h1 className="mt-2 text-3xl font-bold">{row.org.name}</h1>
-      <p className="text-slate-500">
-        {row.loc.name}
-        {row.loc.address && ` · ${row.loc.address}`} · Order ahead for pickup
-      </p>
+    <>
+      <StoreHero
+        name={row.org.name}
+        back={{ href: `/s/${row.org.slug}`, label: "All locations" }}
+        subtitle={
+          <>
+            {row.loc.name}
+            {row.loc.address && ` · ${row.loc.address}`}
+          </>
+        }
+      >
+        <div className="mt-5 flex flex-wrap gap-2 text-sm">
+          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">Pickup</span>
+          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
+            Earn {row.org.pointsPerDollar} pts per $1
+          </span>
+          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
+            {row.org.rewardThreshold} pts = {formatMoney(row.org.rewardValueCents)} off
+          </span>
+        </div>
+      </StoreHero>
+      <div className="mx-auto max-w-5xl px-4 md:px-6">
       {!row.loc.acceptingOrders ? (
-        <p className="mt-6 rounded-lg bg-amber-50 p-4 text-amber-900">This location isn&apos;t taking online orders right now.</p>
+        <p className="mt-6 rounded-2xl bg-amber-50 p-4 text-amber-900 ring-1 ring-amber-200">This location isn&apos;t taking online orders right now.</p>
       ) : (
         <Storefront
           orgSlug={row.org.slug}
@@ -51,6 +65,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
           }}
         />
       )}
-    </div>
+      </div>
+    </>
   );
 }

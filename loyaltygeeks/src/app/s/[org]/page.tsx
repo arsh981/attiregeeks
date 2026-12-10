@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { Icon } from "@/components/icons";
+import { StoreHero } from "@/components/store-hero";
 
 export default async function StorePicker({ params }: PageProps<"/s/[org]">) {
   const { org: slug } = await params;
@@ -14,24 +16,36 @@ export default async function StorePicker({ params }: PageProps<"/s/[org]">) {
     .orderBy(asc(schema.locations.name));
 
   return (
-    <div className="mx-auto max-w-xl p-6">
-      <h1 className="text-3xl font-bold">{org.name}</h1>
-      <p className="mt-1 text-slate-500">Order ahead for pickup and earn {org.pointsPerDollar} points for every $1.</p>
-      <h2 className="mt-8 mb-3 font-semibold">Choose a location</h2>
-      <ul className="space-y-3">
-        {locations.map((l) => (
-          <li key={l.id}>
-            <Link
-              href={`/s/${org.slug}/${l.slug}`}
-              className="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-indigo-400"
-            >
-              <div className="font-medium">{l.name}</div>
-              {l.address && <div className="text-sm text-slate-500">{l.address}</div>}
-              {!l.acceptingOrders && <div className="mt-1 text-sm text-red-600">Not taking online orders right now</div>}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      <StoreHero
+        name={org.name}
+        subtitle={<>Order ahead for pickup and earn {org.pointsPerDollar} points for every $1.</>}
+      />
+      <div className="mx-auto -mt-6 max-w-xl px-4">
+        <div className="rounded-3xl bg-white p-5 shadow-card ring-1 ring-slate-900/5 md:p-6">
+          <h2 className="mb-4 font-semibold">Choose a location</h2>
+          <ul className="space-y-3">
+            {locations.map((l) => (
+              <li key={l.id}>
+                <Link
+                  href={`/s/${org.slug}/${l.slug}`}
+                  className="group flex items-center gap-4 rounded-2xl p-4 ring-1 ring-slate-200 transition hover:bg-brand-50/50 hover:ring-brand-300"
+                >
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+                    <Icon name="pin" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{l.name}</div>
+                    {l.address && <div className="truncate text-sm text-slate-500">{l.address}</div>}
+                    {!l.acceptingOrders && <div className="mt-1 text-sm text-red-600">Not taking online orders right now</div>}
+                  </div>
+                  <Icon name="arrowRight" className="h-5 w-5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </>
   );
 }
