@@ -15,6 +15,13 @@
       "when": 1796972728062,
       "tag": "0001_owner_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796973420537,
+      "tag": "0002_reviews_and_subscribers",
+      "breakpoints": true
     }
   ]
 }

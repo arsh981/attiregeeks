@@ -2,6 +2,7 @@ import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { CartLink, CartProvider } from "@/components/cart";
+import { LiveChat } from "@/components/live-chat";
 import { Newsletter } from "@/components/newsletter";
 import { SiteHeader } from "@/components/site-header";
 import { Analytics } from "@/components/analytics";
@@ -17,6 +18,7 @@ import {
   PAYMENT_METHODS,
   POLICY_LINKS,
   SOCIALS,
+  liveChatIds,
   whatsappLink,
 } from "@/lib/storefront";
 
@@ -95,6 +97,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
     ? footerPages.map((p) => ({ label: p.title, href: `/pages/${p.slug}` })).sort((a, b) => rank(a.href) - rank(b.href))
     : POLICY_LINKS;
   const whatsapp = whatsappLink();
+  const tawk = liveChatIds();
   const currency = storeCurrency().toUpperCase();
 
   return (
@@ -242,6 +245,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
             <span className="hidden md:inline">Chat with us</span>
           </a>
         )}
+        {tawk && <LiveChat propertyId={tawk.propertyId} widgetId={tawk.widgetId} aboveWhatsApp={Boolean(whatsapp)} />}
       </div>
     </CartProvider>
   );

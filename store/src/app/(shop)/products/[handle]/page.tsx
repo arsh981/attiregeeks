@@ -101,11 +101,13 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
                 <p className="mt-1 text-sm text-white/80">{r.body}</p>
                 <div className="mt-3 text-xs text-white/50">
                   {r.reviewerName}
+                  {r.verified && <span className="text-neon-sky"> · Verified buyer</span>}
                   {r.reviewedAt ? ` · ${r.reviewedAt.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" })}` : ""}
                 </div>
               </li>
             ))}
           </ul>
+          <p className="mt-4 text-xs text-white/50">Bought this? Review it from the link in your shipping email.</p>
         </section>
       )}
     </div>

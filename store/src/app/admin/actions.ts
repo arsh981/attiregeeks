@@ -10,7 +10,8 @@ import { importCatalog, parseShopifyExport } from "@/server/catalog";
 import { appUrl } from "@/server/config";
 import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPrintful } from "@/server/orders";
 import { registerPrintfulWebhook } from "@/server/printful";
-import { importJudgeMeCsv } from "@/server/reviews";
+import { deleteReview, importJudgeMeCsv, setReviewPublished } from "@/server/reviews";
+import { removeSubscriber, syncAllToResend } from "@/server/subscribers";
 import { syncFromPrintful } from "@/server/printful-sync";
 
 export type ActionState = { ok?: string; error?: string } | null;
@@ -118,6 +119,35 @@ export async function importReviewsAction(_: ActionState, form: FormData): Promi
   } catch (e) {
     return { error: msg(e) };
   }
+}
+
+/** Approve (show), hide or delete a review from /admin/reviews. */
+export async function moderateReviewAction(form: FormData) {
+  await requireAdmin();
+  const id = String(form.get("id") ?? "");
+  const op = String(form.get("op") ?? "");
+  if (!id) return;
+  if (op === "delete") await deleteReview(id);
+  else await setReviewPublished(id, op === "show");
+  revalidatePath("/", "layout");
+}
+
+export async function syncSubscribersAction(): Promise<ActionState> {
+  await requireAdmin();
+  try {
+    const r = await syncAllToResend();
+    revalidatePath("/admin/subscribers");
+    return { ok: r.synced || r.failed ? `Copied ${r.synced} to Resend${r.failed ? `, ${r.failed} failed (try again later)` : ""}.` : "Everyone is already in Resend." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function removeSubscriberAction(form: FormData) {
+  await requireAdmin();
+  const email = String(form.get("email") ?? "");
+  if (email) await removeSubscriber(email);
+  revalidatePath("/admin/subscribers");
 }
 
 export async function savePageAction(_: ActionState, form: FormData): Promise<ActionState> {

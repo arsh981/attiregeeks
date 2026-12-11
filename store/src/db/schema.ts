@@ -150,7 +150,7 @@ export const fulfillments = sqliteTable(
   (t) => [uniqueIndex("fulfillments_order_kind").on(t.orderNumber, t.kind), index("fulfillments_status").on(t.kind, t.status)],
 );
 
-/** Product reviews, imported from Judge.me's CSV export. */
+/** Product reviews: imported from Judge.me's CSV export, or written by customers from their order page. */
 export const reviews = sqliteTable(
   "reviews",
   {
@@ -161,12 +161,29 @@ export const reviews = sqliteTable(
     body: text("body").notNull().default(""),
     reviewerName: text("reviewer_name").notNull().default("Customer"),
     reviewedAt: ts("reviewed_at"),
-    source: text("source").notNull().default("judgeme"),
-    sourceKey: text("source_key").notNull().unique(), // de-dupes re-imports
+    source: text("source").notNull().default("judgeme"), // "judgeme" or "customer"
+    sourceKey: text("source_key").notNull().unique(), // de-dupes re-imports; "order:<number>:<handle>" for customer reviews
     published: bool("published").notNull().default(true),
+    // Customer reviews: the order they came from (so only buyers can review) and the buyer's email
+    orderNumber: integer("order_number"),
+    email: text("email"),
+    verified: bool("verified").notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("reviews_handle").on(t.productHandle)],
+  (t) => [index("reviews_handle").on(t.productHandle), index("reviews_pending").on(t.published, t.createdAt)],
+);
+
+/** Email sign-ups from the "Subscribe" box. Copied to Resend contacts when RESEND_API_KEY is set. */
+export const subscribers = sqliteTable(
+  "subscribers",
+  {
+    email: text("email").primaryKey(),
+    brand: text("brand", { enum: BRAND_VALUES }).notNull().default("attire"),
+    source: text("source").notNull().default("footer"),
+    createdAt: createdAt(),
+    resendSyncedAt: ts("resend_synced_at"),
+  },
+  (t) => [index("subscribers_created").on(t.createdAt)],
 );
 
 /** Simple content pages (About, FAQ, policies). Body is plain text; blank lines start new paragraphs. */

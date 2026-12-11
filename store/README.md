@@ -51,6 +51,13 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 7. **Fill the store** from `/admin`: **Products → Import products** (copies all products, prices, descriptions and photos from Shopify and links them to Printful), **Reviews → Import** the Judge.me CSV, **Pages** (paste About, FAQ and policies), then **Setup → Connect Printful updates**.
 8. **Test order.** Use Stripe test keys and set `PRINTFUL_CONFIRM_ORDERS=0` so Printful keeps orders as drafts (nothing is printed or charged). Check the order appears in Printful and in the admin, then switch to live keys and remove `PRINTFUL_CONFIRM_ORDERS`.
 
+9. **Live chat (free, optional).** Sign up at tawk.to, add the site, then open **Administration → Chat Widget**. The widget code contains `embed.tawk.to/<property id>/<widget id>`: set `TAWK_PROPERTY_ID` and `TAWK_WIDGET_ID` as variables. The chat bubble then shows above the WhatsApp button. Answer chats in the tawk.to dashboard or its phone app.
+10. **Email marketing (free up to 1,000 contacts).** Sign-ups from the footer box are saved in **/admin/subscribers** (with a CSV download for Mailchimp or Klaviyo) and, once `RESEND_API_KEY` is set, copied to **Resend → Audience → Contacts**. Send newsletters from **Resend → Broadcasts**; Resend adds the unsubscribe link. Optional: create a segment in Resend and set `RESEND_SEGMENT_ID` to put new sign-ups in it.
+
+### Reviews
+
+Judge.me reviews come in with **Reviews → Import**. After an order ships, the shipping email links the customer to their order page, where they can review each product in it once. Those reviews are marked "Verified buyer" and wait in **/admin/reviews** until approved; the team gets an email (`ORDER_ALERT_EMAILS`) for each one.
+
 ### Before cancelling Shopify (step 4)
 
 - Product photos imported in step 7, and the logos in `src/lib/storefront.ts`, still point at Shopify's image servers. They have to be copied to Cloudflare first (planned for the switchover step).
@@ -73,6 +80,8 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 | `LOGO_URL`, `WELLNESS_LOGO_URL` | var | Override the header logos |
 | `ANNOUNCEMENT_TEXT` | var | Text in the thin bar above the header |
 | `WHATSAPP_NUMBER` | var | Number for the floating "Chat with us" button; empty hides it |
+| `TAWK_PROPERTY_ID`, `TAWK_WIDGET_ID` | var | Tawk.to live chat widget; empty hides it |
+| `RESEND_SEGMENT_ID` | var | Optional Resend segment that new subscribers are added to |
 | `BRIEFING_EMAILS` | var | Who gets the morning briefing and urgent alerts (comma separated). Empty = `ORDER_ALERT_EMAILS` |
 | `OWNER_TIME_ZONE` | var | Time zone for dates in the briefing, default `America/Vancouver` |
 | `OWNER_AI_SUMMARY` | var | `0` drops the short AI summary at the top of the briefing |
