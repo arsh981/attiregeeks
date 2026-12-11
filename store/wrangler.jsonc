@@ -14,8 +14,7 @@
     {
       "binding": "DB",
       "database_name": "attiregeeks-store",
-      // Replace with the id `npx wrangler d1 create attiregeeks-store` prints (see README).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "a77a2e21-3d64-4e2f-acf7-e921afb1d2dd",
       "migrations_dir": "migrations"
     }
   ],
