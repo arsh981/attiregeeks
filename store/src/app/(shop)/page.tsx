@@ -93,10 +93,8 @@ export default async function Home() {
       {/* Wear what you believe */}
       <section className="pt-16">
         <h2 className="heading-neon mx-auto max-w-6xl px-4 text-2xl md:text-3xl">Wear What You Believe</h2>
-        <div className="no-scrollbar mt-8 overflow-x-auto px-4">
-          <div className="mx-auto w-max">
-            <ProductGrid products={featured} layout="row" />
-          </div>
+        <div className="mx-auto mt-8 max-w-6xl px-4">
+          <ProductGrid products={featured} />
         </div>
         <div className="mt-6 text-center">
           <Link href="/collections/essential-hoodies" className="btn-neon">
