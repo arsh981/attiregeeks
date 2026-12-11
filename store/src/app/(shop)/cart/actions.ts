@@ -2,6 +2,7 @@
 
 import { cartSchema, CheckoutError, startCheckout } from "@/server/checkout";
 import { getSite } from "@/server/site";
+import { currentCustomer } from "@/lib/customer-auth";
 
 export async function checkoutAction(input: { lines: unknown; country: string; state: string | null }) {
   const parsed = cartSchema.safeParse(input.lines);
@@ -15,6 +16,7 @@ export async function checkoutAction(input: { lines: unknown; country: string; s
       brand: site.brand,
       brands: site.brands,
       origin: site.origin,
+      customer: await currentCustomer(),
     });
     return { url };
   } catch (e) {

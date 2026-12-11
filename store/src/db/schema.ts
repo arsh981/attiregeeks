@@ -104,12 +104,18 @@ export const orders = sqliteTable(
     paidCurrency: text("paid_currency"),
     shippingMethod: text("shipping_method"), // Printful method id, e.g. STANDARD
     paymentStatus: text("payment_status", { enum: PAYMENT_STATUSES }).notNull().default("pending"),
+    customerId: text("customer_id"), // set when a signed-in customer checks out
     stripeSessionId: text("stripe_session_id"),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     createdAt: createdAt(),
     paidAt: ts("paid_at"),
   },
-  (t) => [index("orders_created").on(t.createdAt), index("orders_payment_intent").on(t.stripePaymentIntentId)],
+  (t) => [
+    index("orders_created").on(t.createdAt),
+    index("orders_payment_intent").on(t.stripePaymentIntentId),
+    index("orders_customer").on(t.customerId),
+    index("orders_email").on(t.email),
+  ],
 );
 
 export const orderItems = sqliteTable(
@@ -211,3 +217,47 @@ export const aiUsage = sqliteTable("ai_usage", {
   day: text("day").primaryKey(), // YYYY-MM-DD (UTC, when Cloudflare's allowance resets)
   neurons: integer("neurons").notNull().default(0),
 });
+/**
+ * Customer accounts. Sign in with a password (PBKDF2-hashed) and/or Google.
+ * Past orders are shown for orders placed while signed in, plus any order with
+ * the same email once that email is verified (Google emails count as verified).
+ */
+export const customers = sqliteTable("customers", {
+  id: id(),
+  email: text("email").notNull().unique(), // always lower case
+  name: text("name"),
+  passwordHash: text("password_hash"),
+  googleSub: text("google_sub").unique(),
+  emailVerifiedAt: ts("email_verified_at"),
+  stripeCustomerId: text("stripe_customer_id"), // lets Stripe Checkout remember their address
+  failedLogins: integer("failed_logins").notNull().default(0),
+  lockedUntil: ts("locked_until"),
+  createdAt: createdAt(),
+});
+
+/** Signed-in browsers. Only a SHA-256 of the cookie value is stored. */
+export const customerSessions = sqliteTable(
+  "customer_sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("customer_sessions_customer").on(t.customerId)],
+);
+
+/** One-time email links: "verify" (confirm email) and "reset" (new password). Hashed like sessions. */
+export const AUTH_TOKEN_KINDS = ["verify", "reset"] as const;
+export const authTokens = sqliteTable(
+  "auth_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: AUTH_TOKEN_KINDS }).notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    usedAt: ts("used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("auth_tokens_customer").on(t.customerId, t.kind)],
+);

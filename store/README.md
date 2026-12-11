@@ -89,6 +89,7 @@ Judge.me reviews come in with **Reviews → Import**. After an order ships, the 
 | `OWNER_AI_SUMMARY` | var | `0` drops the short AI summary at the top of the briefing |
 | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ALERTS_TO` | var | WhatsApp alerts: the sending number's ID from Meta, and the number that receives them (digits, e.g. 1778…) |
 | `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | secret | WhatsApp alerts, see "Owner briefing and alerts" |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | var / secret | "Continue with Google" on customer log-in. Google Cloud OAuth client (Web application) with redirect URI `<store address>/api/auth/google/callback`. Without them only email + password shows. |
 | `ADMIN_PASSWORD`, `CRON_SECRET`, `STRIPE_*`, `PRINTFUL_*`, `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `ORDER_ALERT_EMAILS` | secret | See the steps above |
 
 ## Owner briefing and alerts
@@ -132,3 +133,7 @@ The storefront copies the AttireGeeks Shopify theme: dark navy with a star field
 3. Printful part → `POST /orders?confirm=true` with external id `AG-<order number>`, the Printful catalog variant and the print files. Retrying never duplicates: it first looks the order up by that id.
 4. Printful webhook → re-reads the order from Printful's API (the webhook payload isn't trusted), saves tracking, emails the customer once. A daily cron (15:00 UTC) does the same for anything missed.
 5. Manual part → email to `ORDER_ALERT_EMAILS`, then **Mark shipped** in the admin emails the customer.
+
+## Customer accounts
+
+Shoppers can create an account at `/account` with email + password or Google. Passwords are stored as PBKDF2-SHA256 hashes (100,000 rounds, random salt); five wrong tries lock the account for 15 minutes. Password reset and email confirmation links are sent with Resend, work once, and expire (60 minutes / 48 hours). The account page shows orders placed while logged in, plus older orders with the same email once the email is confirmed (Google emails count as confirmed), and past shipping addresses. Logged-in checkouts use a Stripe customer, so Stripe fills in the email and remembers the address.
