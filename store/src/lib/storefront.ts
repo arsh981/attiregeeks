@@ -4,7 +4,7 @@ import type { Brand } from "./brand";
  * Look-and-feel settings copied from the AttireGeeks Shopify theme.
  * Images still point at Shopify's CDN; copy them to Cloudflare before
  * Shopify is cancelled (step 4) and change the URLs here, or set the
- * LOGO_URL / HERO_IMAGE_URL variables in Cloudflare.
+ * LOGO_URL / HERO_VIDEO_URL / HERO_VIDEO_MOBILE_URL variables in Cloudflare.
  */
 const SHOPIFY_FILES = "https://attiregeeks.com/cdn/shop/files";
 
@@ -17,21 +17,17 @@ export function logoFor(brand: Brand) {
   return (brand === "attire" ? process.env.LOGO_URL : process.env.WELLNESS_LOGO_URL) || LOGOS[brand];
 }
 
-/** Optional full-width photo for the top of the homepage (the neon hoodie shot). */
-export function heroImage() {
-  return process.env.HERO_IMAGE_URL || null;
+/** The homepage hero: the neon "Never Stop Trying" hoodie video from the Shopify theme (16:9 desktop, 9:16 phone). */
+export function heroVideo() {
+  return {
+    desktop: process.env.HERO_VIDEO_URL || "https://cdn.shopify.com/videos/c/o/v/7d7b8fe3e01f4cf9b6d0703cc93e3a52.mp4",
+    mobile: process.env.HERO_VIDEO_MOBILE_URL || "https://cdn.shopify.com/videos/c/o/v/40eeee6e004841d6aa0d94ce2236d6c9.mp4",
+  };
 }
 
 export function announcement() {
   return process.env.ANNOUNCEMENT_TEXT || "Made to order · Ships worldwide · 14-day returns";
 }
-
-export const OUR_BRANDS: { label: string; href: string; brand?: Brand }[] = [
-  { label: "AttireGeeks", href: "/", brand: "attire" },
-  { label: "WellnessGeeks", href: "/pages/wellness-world", brand: "wellness" },
-  { label: "SignageGeeks", href: "/pages/signagegeeks" },
-  { label: "LoyaltyGeeks", href: "/pages/loyalty" },
-];
 
 export const HELP_LINKS = [
   { label: "About Us", href: "/pages/about-us" },

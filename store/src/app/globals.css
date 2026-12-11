@@ -38,12 +38,16 @@
 .prose-store strong { font-weight: 600; }
 .prose-store a { text-decoration: underline; }
 .prose-store h2, .prose-store h3 { font-weight: 600; margin: 1.2em 0 0.4em; }
-.prose-store table { margin: 0.5em 0 1.2em; border-collapse: collapse; font-size: 0.85em; }
+.prose-store table { display: block; max-width: 100%; overflow-x: auto; margin: 0.5em 0 1.2em; border-collapse: collapse; font-size: 0.85em; }
+.prose-store { overflow-wrap: anywhere; }
+.prose-store img, .prose-store video, .prose-store iframe { max-width: 100%; height: auto; }
+.prose-store pre { white-space: pre-wrap; }
 .prose-store td, .prose-store th { border: 1px solid rgb(255 255 255 / 0.12); padding: 0.35em 0.7em; text-align: center; }
 
 /* ---------- Storefront (dark neon) ---------- */
 
 .shop {
+  overflow-x: clip;
   --shop-line: rgb(79 140 255 / 0.28);
   color: #e8ecff;
   background-color: var(--color-night-900);
@@ -146,6 +150,8 @@
 }
 
 .logo-glow { filter: drop-shadow(0 0 10px rgb(170 210 255 / 0.55)); }
+/* The logo files are black; the live theme shows them white the same way. */
+.logo-white { filter: invert(1) brightness(2) drop-shadow(0 0 8px rgb(170 210 255 / 0.6)); }
 
 /* Show/hide the header menus on hover and keyboard focus, no JavaScript. */
 .menu-pop { display: none; }
@@ -154,3 +160,45 @@
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ---------- Wardrobe gallery (copied look from the Shopify theme) ---------- */
+.wd-stage {
+  isolation: isolate;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 10 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  user-select: none;
+  background:
+    radial-gradient(60% 50% at 50% 40%, rgba(255, 255, 255, 0.18), transparent 75%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 58px),
+    linear-gradient(180deg, #cdc8bf 0%, #c3bdb3 60%, #b6b0a5 100%);
+  border: 1px solid #a9a397;
+  box-shadow: inset 0 0 0 6px #d6d2ca, inset 0 0 0 7px rgba(0, 0, 0, 0.12), inset 24px 0 36px rgba(0, 0, 0, 0.1), inset -24px 0 36px rgba(0, 0, 0, 0.1), 0 8px 26px rgba(0, 0, 0, 0.4);
+}
+.wd-stage::before { content: ""; position: absolute; left: 7px; right: 7px; top: 7px; height: 16px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent); filter: blur(2px); }
+.wd-stage .wd-rod { position: absolute; left: 7px; right: 7px; top: 9%; height: 7px; border-radius: 4px; z-index: 1; background: linear-gradient(180deg, #fff, #c9ccd2 45%, #7a7f89); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3); }
+.wd-stage .wd-rod::before, .wd-stage .wd-rod::after { content: ""; position: absolute; top: -6px; width: 10px; height: 18px; border-radius: 3px; background: linear-gradient(90deg, #80858f, #e2e4e8, #80858f); }
+.wd-stage .wd-rod::before { left: 4px; }
+.wd-stage .wd-rod::after { right: 4px; }
+.wd-stage .wd-shelf { position: absolute; left: 7px; right: 7px; bottom: 7px; height: 9%; background: linear-gradient(180deg, #bbb5aa, #a39d91); border-top: 1px solid rgba(255, 255, 255, 0.5); }
+.wd-stage .wd-g { position: absolute; top: calc(9% - 6px); display: block; padding: 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 0; transition: left 0.45s ease, width 0.45s ease; }
+.wd-stage .wd-g:focus-visible { outline: 2px solid #ffc94d; outline-offset: 2px; }
+.wd-stage .wd-hanger { position: absolute; left: 30%; top: -4px; width: 40%; height: auto; color: #eef0f3; z-index: 2; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
+.wd-stage .wd-hanger path:nth-of-type(2) { display: none; }
+.wd-stage .wd-img { position: relative; z-index: 3; display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; margin-top: 14%; mix-blend-mode: multiply; filter: brightness(0.92); transition: filter 0.3s; }
+.wd-stage .wd-g:hover .wd-img { filter: brightness(1); }
+.wd-stage .wd-on .wd-img { filter: none; }
+.wd-stage .wd-swing { animation: wd-sway 1.2s ease-out; }
+@keyframes wd-sway { 0% { transform: rotate(0); } 20% { transform: rotate(6deg); } 45% { transform: rotate(-3.5deg); } 68% { transform: rotate(1.8deg); } 85% { transform: rotate(-0.7deg); } 100% { transform: rotate(0); } }
+.wd-stage .wd-hud { position: absolute; left: 18px; bottom: calc(9% + 14px); z-index: 200; padding: 6px 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.8); border: 1px solid #a9a397; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #5a5f6b; pointer-events: none; }
+.wd-stage .wd-hud b { color: #1b1f2e; }
+.wd-stage .wd-hint { position: absolute; right: 18px; bottom: calc(9% + 14px); z-index: 200; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(40, 40, 40, 0.6); pointer-events: none; }
+.wd-stage .wd-flip { position: absolute; right: 18px; top: calc(9% + 18px); z-index: 200; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.85); border: 1px solid #a9a397; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #1b1f2e; }
+@media (max-width: 749px) {
+  .wd-stage { aspect-ratio: 1 / 1; border-radius: 10px; }
+  .wd-stage .wd-hint { display: none; }
+  .wd-stage .wd-hud { left: 12px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .wd-stage .wd-g, .wd-stage .wd-swing { transition: none !important; animation: none !important; } }

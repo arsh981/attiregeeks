@@ -5,7 +5,10 @@ import { storeCurrency } from "@/server/config";
 import { reviewsFor } from "@/server/reviews";
 import { getSite } from "@/server/site";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { slugify } from "@/lib/money";
+import { isColourOption } from "@/lib/storefront";
 import { ProductView } from "@/components/product-view";
+import type { WardrobeItem } from "@/components/wardrobe";
 
 export async function generateMetadata({ params }: PageProps<"/products/[handle]">): Promise<Metadata> {
   const { handle } = await params;
@@ -32,6 +35,19 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
   if (!found) notFound();
   const { product, variants } = found;
   const reviews = await reviewsFor(product.handle);
+
+  // One hanger per colour: its front mockup, and a back mockup if the photos have one ("…-black-back-…").
+  const colourIndex = product.optionNames.findIndex(isColourOption);
+  const wardrobe: WardrobeItem[] = [];
+  if (colourIndex >= 0) {
+    for (const v of variants) {
+      const colour = v.options[colourIndex];
+      if (!colour || !v.imageUrl || wardrobe.some((w) => w.colour === colour)) continue;
+      const slug = slugify(colour);
+      const back = product.images.find((u) => new RegExp(`${slug}[-_]back|back[-_]${slug}`, "i").test(u.split("?")[0])) ?? null;
+      wardrobe.push({ colour, front: v.imageUrl, back });
+    }
+  }
   const perks =
     product.fulfillment === "manual"
       ? ["Packed and shipped by our own team", "Tracking included", "Secure checkout powered by Stripe"]
@@ -43,7 +59,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10">
+    <div className="mx-auto max-w-6xl px-4 py-8 md:py-10">
       <ProductView
         handle={product.handle}
         title={product.title}
@@ -52,6 +68,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         optionNames={product.optionNames}
         currency={storeCurrency()}
         perks={perks}
+        wardrobe={wardrobe}
         variants={variants.map((v) => ({
           id: v.id,
           title: v.title,

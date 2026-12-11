@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { letterSizes } from "@/lib/fit";
 import { isColourOption, swatchFor } from "@/lib/storefront";
+import { FitFinder } from "./fit-finder";
 import { formatPrice } from "./product-card";
 import { useCart } from "./cart";
 
@@ -16,7 +18,21 @@ export type PickerVariant = {
   available: boolean;
 };
 
-/** Option buttons (colour swatches, sizes…), price, quantity and Add to cart. */
+/** The options of the first variant that's in stock. */
+export function firstPick(variants: PickerVariant[]) {
+  return (variants.find((v) => v.available) ?? variants[0])?.options ?? [];
+}
+
+/** Picks option i = value, keeping later choices if that variant exists, else jumping to one in stock. */
+export function nextPick(variants: PickerVariant[], picked: string[], i: number, value: string) {
+  const next = [...picked];
+  next[i] = value;
+  const exact = variants.find((v) => v.options.every((o, j) => o === next[j]) && v.available);
+  const fallback = variants.find((v) => v.available && v.options.slice(0, i + 1).every((o, j) => o === next[j]));
+  return exact ?? fallback ?? null;
+}
+
+/** Option buttons (colour swatches, sizes…), price, quantity and Add to cart. The page owns which options are picked. */
 export function AddToCart(props: {
   handle: string;
   title: string;
@@ -24,11 +40,11 @@ export function AddToCart(props: {
   variants: PickerVariant[];
   fallbackImage: string | null;
   currency: string;
-  onImage?: (url: string) => void;
+  picked: string[];
+  onChoose: (i: number, value: string) => void;
 }) {
   const { add } = useCart();
-  const first = props.variants.find((v) => v.available) ?? props.variants[0];
-  const [picked, setPicked] = useState<string[]>(first?.options ?? []);
+  const picked = props.picked;
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
 
@@ -41,14 +57,7 @@ export function AddToCart(props: {
     props.variants.some((v) => v.available && v.options[i] === value && v.options.every((o, j) => j === i || j > i || o === picked[j]));
 
   const choose = (i: number, value: string) => {
-    const next = [...picked];
-    next[i] = value;
-    // Keep later choices if they still exist, otherwise jump to an available one.
-    const exact = props.variants.find((v) => v.options.every((o, j) => o === next[j]) && v.available);
-    const fallback = props.variants.find((v) => v.available && v.options.slice(0, i + 1).every((o, j) => o === next[j]));
-    const target = exact ?? fallback;
-    setPicked(target ? target.options : next);
-    if (target?.imageUrl) props.onImage?.(target.imageUrl);
+    props.onChoose(i, value);
     setAdded(false);
   };
 
@@ -66,12 +75,24 @@ export function AddToCart(props: {
       {props.optionNames.map((name, i) => {
         const values = valuesFor(i);
         const swatches = isColourOption(name) && values.every((v) => swatchFor(v));
+        const sizes = /^size$/i.test(name) ? letterSizes(values) : null;
         return (
-          <fieldset key={name}>
-            <legend className="mb-3 font-display text-sm font-bold tracking-wider text-neon-sky uppercase">
-              {name}
-              {swatches ? `: ${picked[i]}` : ""}
-            </legend>
+          <fieldset key={name} aria-label={name} className="min-w-0">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="font-display text-sm font-bold tracking-wider text-neon-sky uppercase">
+                {name}
+                {swatches ? `: ${picked[i]}` : ""}
+              </div>
+              {sizes && (
+                <FitFinder
+                  title={props.title}
+                  image={variant?.imageUrl ?? props.fallbackImage}
+                  price={variant ? formatPrice(variant.priceCents, props.currency) : ""}
+                  sizes={sizes}
+                  onSelect={(size) => choose(i, size)}
+                />
+              )}
+            </div>
             <div className="flex flex-wrap gap-2.5">
               {values.map((value) => {
                 const selected = picked[i] === value;
