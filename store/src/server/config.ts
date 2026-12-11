@@ -30,3 +30,9 @@ export function manualShippingCents(country: string): number {
 export function orderAlertEmails() {
   return (process.env.ORDER_ALERT_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
+
+/** Who gets the morning briefing and urgent alerts (comma separated). Falls back to ORDER_ALERT_EMAILS. */
+export function ownerEmails() {
+  const list = (process.env.BRIEFING_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : orderAlertEmails();
+}

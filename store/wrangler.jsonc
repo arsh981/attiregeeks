@@ -18,8 +18,11 @@
       "migrations_dir": "migrations"
     }
   ],
-  // Daily at 15:00 UTC: retry orders Printful didn't take and pick up missed tracking.
-  "triggers": { "crons": ["0 15 * * *"] },
+  // Scheduled jobs (UTC), routed in custom-worker.ts: Printful check 15:00,
+  // owner's morning briefing 16:00, urgent alerts every hour at :30.
+  "triggers": { "crons": ["0 15 * * *", "0 16 * * *", "30 * * * *"] },
+  // Cloudflare Workers AI for the briefing's short summary (free daily allowance).
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true },
   // Non-secret settings. Secrets (API keys, passwords) go in the dashboard or `wrangler secret put`.
   // Settings changed in the Cloudflare dashboard survive deploys.
