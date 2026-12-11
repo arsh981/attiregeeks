@@ -85,6 +85,7 @@ async function afterPaid(orderNumber: number) {
   if (order.email) {
     await sendEmail({
       to: order.email,
+      brand: order.brand,
       subject: `Thanks for your order #${order.number}`,
       text: [
         `Thanks for shopping with ${BRANDS[order.brand].name}!`,
@@ -93,7 +94,9 @@ async function afterPaid(orderNumber: number) {
         "",
         `Total: ${formatMoney(order.totalCents, order.currency)}`,
         "",
-        `We'll email you tracking as soon as it ships. Order status: ${orderUrl(order)}`,
+        "We'll email you tracking as soon as it ships.",
+        "",
+        `View your order: ${orderUrl(order)}`,
       ].join("\n"),
     });
   }
@@ -281,6 +284,7 @@ async function notifyShipped(f: Fulfillment, order: Order) {
     .where(and(eq(schema.orderItems.orderNumber, order.number), eq(schema.orderItems.fulfillment, f.kind)));
   await sendEmail({
     to: order.email,
+    brand: order.brand,
     subject: `Your order #${order.number} has shipped`,
     text: [
       "Good news, it's on the way:",
@@ -291,9 +295,10 @@ async function notifyShipped(f: Fulfillment, order: Order) {
       f.trackingNumber ? `Tracking number: ${f.trackingNumber}` : "",
       f.trackingUrl ? `Track it: ${f.trackingUrl}` : "",
       "",
-      `Order status: ${orderUrl(order)}`,
+      `View your order: ${orderUrl(order)}`,
       "",
-      `Once it arrives, we'd love to hear what you think. Leave a review here: ${orderUrl(order)}#review`,
+      "Once it arrives, we'd love to hear what you think.",
+      `Leave a review: ${orderUrl(order)}#review`,
     ]
       .filter((l, i, arr) => l !== "" || arr[i - 1] !== "")
       .join("\n"),
