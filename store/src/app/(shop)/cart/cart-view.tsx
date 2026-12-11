@@ -12,6 +12,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
   const [country, setCountry] = useState("CA");
   const [state, setState] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [remindMe, setRemindMe] = useState(false);
   const [pending, start] = useTransition();
   const subtotal = items.reduce((s, i) => s + i.priceCents * i.quantity, 0);
   const states = STATES[country];
@@ -71,6 +72,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
               lines: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
               country,
               state: states ? state : null,
+              remindMe,
             });
             if ("url" in res && res.url) window.location.href = res.url;
             else setError(res.error ?? "Something went wrong.");
@@ -111,6 +113,10 @@ export function CartView({ currency, countries }: { currency: string; countries:
             </select>
           </label>
         )}
+        <label className="flex items-start gap-2 text-xs text-white/75">
+          <input type="checkbox" checked={remindMe} onChange={(e) => setRemindMe(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#4fc3ff]" />
+          <span>Email me a reminder if I don&apos;t finish checking out, plus new drops and offers. Unsubscribe any time.</span>
+        </label>
         <p className="text-xs text-white/60">Shipping is worked out for your country on the next page, where you can also pay in your own currency.</p>
         {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
         <button disabled={pending} className="btn-neon w-full py-4">
