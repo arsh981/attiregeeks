@@ -30,6 +30,14 @@ async function Account() {
           </div>
         </div>
       </div>
+      {auth.isAdmin && (
+        <Link
+          href="/admin"
+          className="mt-3 flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-2 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+        >
+          <Icon name="settings" className="h-3.5 w-3.5" /> Admin
+        </Link>
+      )}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Link
           href={`/s/${auth.org.slug}`}
@@ -44,6 +52,18 @@ async function Account() {
           </button>
         </form>
       </div>
+    </div>
+  );
+}
+
+async function TrialBanner() {
+  const auth = await getAuth();
+  if (!auth || auth.trialDaysLeft === null || auth.org.plan !== "trial") return null;
+  const d = auth.trialDaysLeft;
+  return (
+    <div className="mb-6 flex items-center gap-2 rounded-xl bg-brand-50 px-4 py-2.5 text-sm text-brand-800 ring-1 ring-brand-200">
+      <Icon name="clock" className="h-4 w-4" />
+      {d > 0 ? `Free trial: ${d} day${d === 1 ? "" : "s"} left.` : "Your free trial ends today."}
     </div>
   );
 }
@@ -78,7 +98,12 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
             <MobileNav />
           </Suspense>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-6 md:px-10 md:py-10">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-6 md:px-10 md:py-10">
+          <Suspense>
+            <TrialBanner />
+          </Suspense>
+          {children}
+        </main>
       </div>
     </div>
   );

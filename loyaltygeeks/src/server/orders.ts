@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import { priceOrder, pointsForSpend } from "@/lib/loyalty";
 import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
+import { orgHasAccess } from "./platform";
 
 export type PlaceOrderInput = {
   orgId: string;
@@ -30,6 +31,7 @@ export async function placeOrder(input: PlaceOrderInput) {
       .where(and(eq(schema.locations.id, input.locationId), eq(schema.locations.orgId, input.orgId)));
     if (!org || !loc) throw new Error("Store not found");
     if (input.channel === "online" && !loc.acceptingOrders) throw new Error("This location isn't taking online orders right now");
+    if (input.channel === "online" && !(await orgHasAccess(org.id))) throw new Error("This store isn't taking online orders right now");
 
     const ids = [...new Set(input.items.map((i) => i.menuItemId))];
     const menu = await tx

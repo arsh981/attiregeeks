@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { createSession, destroySession, verifyPassword } from "@/lib/auth";
 import { back, errMsg, str } from "@/lib/forms";
 import { createBusiness } from "@/server/onboarding";
+import { SELF_SIGNUP_TRIAL_DAYS, setTrialEnd, redeemSetupToken } from "@/server/platform";
 
 export async function login(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
@@ -32,6 +33,7 @@ export async function signup(fd: FormData) {
       email,
       password,
     });
+    await setTrialEnd(r.org.id, SELF_SIGNUP_TRIAL_DAYS);
     userId = r.user.id;
   } catch (e) {
     back("/signup", errMsg(e), "error");
@@ -43,4 +45,16 @@ export async function signup(fd: FormData) {
 export async function logout() {
   await destroySession();
   redirect("/login");
+}
+
+export async function finishSetup(fd: FormData) {
+  const token = str(fd, "token");
+  let userId = "";
+  try {
+    userId = await redeemSetupToken(token, str(fd, "password"));
+  } catch (e) {
+    back(`/setup/${encodeURIComponent(token)}`, errMsg(e), "error");
+  }
+  await createSession(userId);
+  redirect("/dashboard?msg=You're all set. Welcome to LoyaltyGeeks!");
 }
