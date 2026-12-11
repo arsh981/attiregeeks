@@ -90,6 +90,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   delete process.env.PRINTFUL_API_TOKEN;
 });
 
@@ -99,7 +100,21 @@ async function checkout(lines: { variantId: string; quantity: number }[]) {
 }
 
 describe("checkout", () => {
-  it("prices the cart from the database and offers Printful rates plus the hand-ship rate", async () => {
+  it("charges the same flat shipping as the Shopify store, plus the hand-ship rate", async () => {
+    const c = await seedCatalog();
+    await checkout([
+      { variantId: c.m.id, quantity: 2 },
+      { variantId: c.s30.id, quantity: 1 },
+    ]);
+    const opts = created[0].shipping_options!.map((o) => o.shipping_rate_data!);
+    expect(opts.map((o) => o.fixed_amount!.amount)).toEqual([1129 + 1000]);
+    expect(opts[0].display_name).toBe("Standard Shipping");
+    expect(opts[0].metadata).toEqual({ printfulMethod: "STANDARD" });
+    expect(printfulCalls.find((c) => c.path === "/shipping/rates")).toBeUndefined();
+  });
+
+  it("prices the cart from the database and can offer Printful's live rates plus the hand-ship rate", async () => {
+    vi.stubEnv("SHIPPING_RATES", "printful");
     const c = await seedCatalog();
     const url = await checkout([
       { variantId: c.m.id, quantity: 2 },
