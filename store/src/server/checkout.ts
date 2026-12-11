@@ -103,6 +103,7 @@ export async function startCheckout(input: {
   brand: Brand;
   brands: Brand[];
   origin: string; // e.g. https://attiregeeks.com, so the customer comes back to the same site
+  customer?: { id: string; email: string; name: string | null; stripeCustomerId: string | null } | null;
 }) {
   const country = input.country.toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw new CheckoutError("Choose the country you're shipping to.");
@@ -121,6 +122,7 @@ export async function startCheckout(input: {
     .values({
       token,
       brand: input.brand,
+      customerId: input.customer?.id ?? null,
       shippingCountry: country,
       shippingState: state,
       currency,
@@ -143,6 +145,7 @@ export async function startCheckout(input: {
   );
 
   const origin = input.origin.replace(/\/$/, "");
+  const stripeCustomer = input.customer ? await stripeCustomerFor(input.customer) : null;
   const session = await stripe().checkout.sessions.create(
     {
       mode: "payment",
@@ -179,6 +182,8 @@ export async function startCheckout(input: {
         },
       })),
       phone_number_collection: { enabled: true },
+      // Signed-in shoppers: Stripe fills in their email and remembers their address for next time.
+      ...(stripeCustomer ? { customer: stripeCustomer, customer_update: { shipping: "auto", name: "auto" } } : {}),
       ...(process.env.STRIPE_ADAPTIVE_PRICING === "0" ? {} : { adaptive_pricing: { enabled: true } }),
       success_url: `${origin}/orders/${token}?paid=1`,
       cancel_url: `${origin}/cart`,
@@ -192,4 +197,17 @@ export async function startCheckout(input: {
   await db.update(schema.orders).set({ stripeSessionId: session.id }).where(eq(schema.orders.number, order.number));
   if (!session.url) throw new Error("Stripe didn't return a checkout link");
   return session.url;
+}
+
+/** The Stripe customer for a store account, created on their first signed-in checkout. */
+async function stripeCustomerFor(c: { id: string; email: string; name: string | null; stripeCustomerId: string | null }) {
+  if (c.stripeCustomerId) return c.stripeCustomerId;
+  try {
+    const sc = await stripe().customers.create({ email: c.email, name: c.name ?? undefined, metadata: { storeCustomerId: c.id } }, { idempotencyKey: `customer-${c.id}` });
+    await db.update(schema.customers).set({ stripeCustomerId: sc.id }).where(eq(schema.customers.id, c.id));
+    return sc.id;
+  } catch (e) {
+    console.error("Couldn't create Stripe customer; checking out as a guest", e);
+    return null;
+  }
 }

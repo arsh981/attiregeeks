@@ -159,6 +159,9 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
                       {l.label}
                     </Link>
                   ))}
+                  <Link href="/account" className="mt-2 block rounded border-t border-white/10 px-3 pt-3 pb-2 hover:bg-white/5">
+                    Log in / Account
+                  </Link>
                 </div>
               </details>
             </div>
@@ -186,6 +189,12 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
                   <button className="btn-neon px-3 py-2">Go</button>
                 </form>
               </details>
+              <Link href="/account" aria-label="Account" className="hidden p-2 hover:text-white md:block">
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5" />
+                </svg>
+              </Link>
               <CartLink />
             </div>
           </div>
