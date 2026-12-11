@@ -97,7 +97,11 @@ export async function shippingOptions(cart: PricedCart, country: string, state?:
       maxDays: r.maxDeliveryDays,
     }));
   if (!options.length) throw new CheckoutError("We can't ship these items to that country yet.");
-  return options;
+  // The owner charges a standard rate: Printful sometimes quotes $0 "Free Shipping", which isn't offered.
+  const paid = options.filter((o) => o.cents > manual);
+  if (paid.length) return paid;
+  // Printful only quoted free shipping: fall back to the Shopify store's standard price for that country.
+  return apparelShipping(country).map((r) => ({ printfulMethod: r.method, name: r.name, cents: r.cents + manual, minDays: r.minDays, maxDays: r.maxDays }));
 }
 
 /** Turn the cart into a pending order and a Stripe Checkout page. Returns the URL to send the customer to. */

@@ -63,7 +63,8 @@ export function Starfield() {
         c.arc(st.x, st.y, st.r, 0, 6.283);
         c.fill();
       }
-      if (Math.random() < 0.004 && shots.length < 2) {
+      // About one every 5 seconds (draws run ~22 times a second), up to 3 at once.
+      if (Math.random() < 0.009 && shots.length < 3) {
         shots.push({ x: Math.random() * W * 0.8, y: Math.random() * H * 0.4, v: 6 + Math.random() * 4, l: 0, c: Math.random() < 0.5 ? C1 : C2 });
       }
       for (let j = shots.length - 1; j >= 0; j--) {

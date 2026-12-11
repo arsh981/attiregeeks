@@ -139,6 +139,28 @@ describe("checkout", () => {
     expect(rates.body).toMatchObject({ recipient: { country_code: "CA", state_code: "ON" }, items: [{ variant_id: 4012, quantity: 2 }], currency: "CAD" });
   });
 
+  it("never offers Printful's $0 free shipping, only its paid standard rates", async () => {
+    const c = await seedCatalog();
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ code: 200, result: [
+        { id: "STANDARD", name: "Free Shipping", rate: "0.00", currency: "CAD", minDeliveryDays: 4, maxDeliveryDays: 5 },
+        { id: "STANDARD_CARBON_OFFSET", name: "Standard rate with CO2 offsetting", rate: "11.42", currency: "CAD", minDeliveryDays: 4, maxDeliveryDays: 5 },
+      ] }), { status: 200 }),
+    );
+    await checkout([{ variantId: c.m.id, quantity: 1 }]);
+    const opts = created[0].shipping_options!.map((o) => o.shipping_rate_data!);
+    expect(opts.map((o) => [o.display_name, o.fixed_amount!.amount])).toEqual([["Standard rate with CO2 offsetting", 1142]]);
+  });
+
+  it("falls back to the standard zone price when Printful only quotes free shipping", async () => {
+    const c = await seedCatalog();
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ code: 200, result: [{ id: "STANDARD", name: "Free Shipping", rate: "0.00", currency: "CAD" }] }), { status: 200 }),
+    );
+    await checkout([{ variantId: c.m.id, quantity: 1 }]);
+    expect(created[0].shipping_options!.map((o) => o.shipping_rate_data!.fixed_amount!.amount)).toEqual([1129]);
+  });
+
   it("refuses hidden products, products from another site, and missing provinces", async () => {
     const c = await seedCatalog();
     const { startCheckout, CheckoutError } = await import("@/server/checkout");
