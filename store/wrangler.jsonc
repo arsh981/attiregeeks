@@ -30,8 +30,8 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    // The test address until attiregeeks.com moves here (switchover step).
-    "APP_URL": "https://attiregeeks-store.rajputarsh255.workers.dev",
+    // The live address (attiregeeks.com moved here from Shopify on Dec 11, 2026).
+    "APP_URL": "https://attiregeeks.com",
     "STORE_CURRENCY": "cad",
     "SHOPIFY_STORE_URL": "https://attiregeeks.com",
     "MANUAL_SHIPPING_RATES": "{\"CA\":1000,\"US\":1500,\"*\":2500}",
