@@ -48,7 +48,11 @@ export type WhatsAppResult = "sent" | "off" | "window_closed" | "failed";
 /** Send a text to the owner, only when it's free (see above). */
 export async function sendWhatsApp(text: string, now = new Date()): Promise<WhatsAppResult> {
   if (!whatsappEnabled()) return "off";
-  if (!(await windowOpen(now))) {
+  // With the webhook set up we know when the owner last wrote and skip sends
+  // Meta would refuse. Without it (e.g. an unpublished Meta app, which gets no
+  // real webhooks) we just try: Meta rejects a free-form message outside the
+  // window (error 131047) and doesn't charge for it.
+  if (process.env.WHATSAPP_APP_SECRET && !(await windowOpen(now))) {
     console.info("WhatsApp not sent: owner hasn't messaged in 24h, so it would cost money");
     return "window_closed";
   }
@@ -59,7 +63,12 @@ export async function sendWhatsApp(text: string, now = new Date()): Promise<What
     body: JSON.stringify({ messaging_product: "whatsapp", to: ownerNumber(), type: "text", text: { body, preview_url: false } }),
   });
   if (!res.ok) {
-    console.error("WhatsApp failed", res.status, await res.text());
+    const detail = await res.text();
+    if (detail.includes("131047")) {
+      console.info("WhatsApp not sent: outside Meta's 24-hour window. Message the store number to reopen it.");
+      return "window_closed";
+    }
+    console.error("WhatsApp failed", res.status, detail);
     return "failed";
   }
   return "sent";
