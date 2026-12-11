@@ -105,12 +105,12 @@ describe("Printful order body", () => {
   it("swaps the designer neck label for the white logo on dark shirts and drops previews", async () => {
     expect((await body("Purple")).items[0].files).toEqual([
       { type: "front_dtf", id: 879132097 },
-      { type: "label_inside_dtf", id: 659919572 },
+      { type: "label_inside_dtf", id: 659919572, options: [{ id: "template_type", value: "native" }] },
     ]);
   });
   it("uses the black logo on light shirts", async () => {
-    expect((await body("White")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825 });
-    expect((await body("Daisy")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825 });
+    expect((await body("White")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825, options: [{ id: "template_type", value: "native" }] });
+    expect((await body("Daisy")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825, options: [{ id: "template_type", value: "native" }] });
   });
   it("can turn the label off", async () => {
     vi.stubEnv("PRINTFUL_LABEL_WHITE_FILE_ID", "off");
