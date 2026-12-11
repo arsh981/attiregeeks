@@ -290,3 +290,27 @@
 .hero-pill:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(79, 195, 255, 0.7); }
 @media (max-width: 749px) { .hero-pill { padding: 10px 18px; font-size: 12px; } }
 .home-strip { background: linear-gradient(90deg, rgba(13, 19, 48, 0.92), rgba(18, 26, 63, 0.92)); }
+
+/* Ask Ayra launcher: round AI orb */
+.ayra-orb {
+  background: radial-gradient(circle at 30% 25%, #9be4ff 0%, #4fc3ff 35%, #7a6bff 75%, #5a3dd8 100%);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25) inset, 0 6px 24px rgb(79 195 255 / 0.45), 0 0 36px rgb(122 107 255 / 0.45);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  animation: ayra-glow 3.2s ease-in-out infinite;
+}
+.ayra-orb::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2px solid rgb(79 195 255 / 0.5);
+  animation: ayra-ring 3.2s ease-out infinite;
+  pointer-events: none;
+}
+.ayra-orb:hover { transform: scale(1.07); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35) inset, 0 8px 30px rgb(79 195 255 / 0.6), 0 0 48px rgb(122 107 255 / 0.6); }
+.ayra-orb:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.ayra-orb[aria-expanded="true"] { animation: none; }
+.ayra-orb[aria-expanded="true"]::after { display: none; }
+@keyframes ayra-glow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
+@keyframes ayra-ring { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ayra-orb, .ayra-orb::after { animation: none; } }
