@@ -1,5 +1,6 @@
 import "server-only";
 import type { Address, PrintfulFile, PrintfulOption } from "@/db/schema";
+import { swatchFor } from "@/lib/storefront";
 
 /**
  * Thin client for Printful's API (v1). Uses a private token. With an
@@ -100,18 +101,47 @@ export type PrintfulOrderItem = {
   name: string;
   retailPriceCents: number;
   externalId: string;
+  /** The variant's colour, used to pick a white or black neck label. */
+  garmentColour?: string | null;
 };
 
 /**
- * File types the Shopify-linked store uses that Printful's orders API refuses. The DTF inside label
- * ("label_inside_dtf") was made in Printful's label designer: the API calls the file a temporary preview
- * and the type unsupported, so orders skip it (the shirt still prints, just without the custom neck label).
+ * Neck labels. The Shopify-linked store's DTF inside labels ("label_inside_dtf") were made in Printful's
+ * label designer, and the orders API refuses those files as temporary previews. Orders send one of the
+ * owner's two logo files from the Printful File library instead: white on dark garments, black on light ones.
+ * PRINTFUL_LABEL_WHITE_FILE_ID / PRINTFUL_LABEL_BLACK_FILE_ID override them; "off" leaves the label out.
  */
-const UNORDERABLE_FILE_TYPES = new Set(["preview", "label_inside_dtf"]);
+const LABEL_WHITE_FILE_ID = 659919572; // attire-white.png
+const LABEL_BLACK_FILE_ID = 660254825; // ag-png.png
 
-/** The print files to send with an order. */
-export function orderableFiles(files: PrintfulFile[]) {
-  return files.filter((f) => !UNORDERABLE_FILE_TYPES.has(f.type ?? ""));
+function labelFileId(dark: boolean): number | null {
+  const raw = (dark ? process.env.PRINTFUL_LABEL_WHITE_FILE_ID : process.env.PRINTFUL_LABEL_BLACK_FILE_ID)?.trim();
+  if (raw === "off") return null;
+  const n = raw ? Number(raw) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : dark ? LABEL_WHITE_FILE_ID : LABEL_BLACK_FILE_ID;
+}
+
+/** True when a garment colour is dark enough to need the white label. */
+export function isDarkGarment(colour: string | null | undefined): boolean {
+  if (!colour) return false;
+  const hex = swatchFor(colour)?.match(/#([0-9a-f]{6})/i)?.[1];
+  if (hex) {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.5;
+  }
+  return /black|navy|charcoal|dark|forest|maroon|burgundy|chocolate|brown|purple|royal|military|olive|asphalt|graphite|heather|red|green/i.test(colour);
+}
+
+/** The print files to send with an order: no mockup previews, and the neck label swapped for a library logo. */
+export function orderableFiles(files: PrintfulFile[], garmentColour?: string | null): PrintfulFile[] {
+  return files.flatMap((f): PrintfulFile[] => {
+    if (f.type === "preview") return [];
+    if (f.type === "label_inside_dtf") {
+      const id = labelFileId(isDarkGarment(garmentColour));
+      return id ? [{ type: "label_inside_dtf", id }] : [];
+    }
+    return [f];
+  });
 }
 
 /** The body for POST /orders. Pure so it can be tested. */
@@ -145,7 +175,7 @@ export function buildPrintfulOrder(input: {
       quantity: i.quantity,
       name: i.name,
       retail_price: (i.retailPriceCents / 100).toFixed(2),
-      files: orderableFiles(i.files).map((f) => (f.id ? { id: f.id, ...(f.type ? { type: f.type } : {}) } : { url: f.url, ...(f.type ? { type: f.type } : {}) })),
+      files: orderableFiles(i.files, i.garmentColour).map((f) => (f.id ? { id: f.id, ...(f.type ? { type: f.type } : {}) } : { url: f.url, ...(f.type ? { type: f.type } : {}) })),
       ...(i.options.length ? { options: i.options } : {}),
     })),
     retail_costs: {
