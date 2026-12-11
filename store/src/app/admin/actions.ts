@@ -1,0 +1,145 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { db, schema } from "@/db";
+import { passwordMatches, requireAdmin, signIn, signOut } from "@/lib/admin-auth";
+import { importCatalog } from "@/server/catalog";
+import { appUrl } from "@/server/config";
+import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPrintful } from "@/server/orders";
+import { registerPrintfulWebhook } from "@/server/printful";
+import { importJudgeMeCsv } from "@/server/reviews";
+
+export type ActionState = { ok?: string; error?: string } | null;
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export async function loginAction(_: ActionState, form: FormData): Promise<ActionState> {
+  if (!process.env.ADMIN_PASSWORD) return { error: "ADMIN_PASSWORD isn't set on the server yet." };
+  if (!passwordMatches(String(form.get("password") ?? ""))) return { error: "Wrong password." };
+  await signIn();
+  redirect("/admin");
+}
+
+export async function logoutAction() {
+  await signOut();
+  redirect("/admin/login");
+}
+
+export async function markShippedAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const id = String(form.get("fulfillmentId"));
+  const url = String(form.get("trackingUrl") ?? "").trim();
+  if (url && !/^https?:\/\//i.test(url)) return { error: "The tracking link should start with https://" };
+  try {
+    await markManualShipped(id, {
+      carrier: String(form.get("carrier") ?? ""),
+      trackingNumber: String(form.get("trackingNumber") ?? ""),
+      trackingUrl: url,
+    });
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: "Marked shipped. The customer has been emailed." };
+}
+
+export async function retryPrintfulAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const f = await submitToPrintful(String(form.get("fulfillmentId")));
+  revalidatePath("/admin", "layout");
+  return f?.status === "failed" ? { error: f.error ?? "Printful refused it again." } : { ok: "Sent to Printful." };
+}
+
+export async function refreshPrintfulAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  try {
+    await refreshFromPrintful(printfulExternalId(Number(form.get("orderNumber"))));
+  } catch (e) {
+    return { error: msg(e) };
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: "Updated from Printful." };
+}
+
+export async function importCatalogAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const shopifyUrl = String(form.get("shopifyUrl") ?? "").trim();
+  const printfulStoreId = String(form.get("printfulStoreId") ?? "").trim() || null;
+  if (!/^https:\/\//.test(shopifyUrl)) return { error: "Enter the Shopify store address, e.g. https://attiregeeks.com" };
+  try {
+    const s = await importCatalog({ shopifyUrl, printfulStoreId });
+    revalidatePath("/", "layout");
+    return {
+      ok: `Imported ${s.created} new and updated ${s.updated} products (${s.printful} Printful, ${s.manual} shipped by hand, ${s.skipped} skipped).${
+        s.warnings.length ? ` Check: ${s.warnings.join("; ")}` : ""
+      }`,
+    };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function updateProductAction(form: FormData) {
+  await requireAdmin();
+  const data = z
+    .object({ id: z.string(), visible: z.enum(["0", "1"]), brand: z.enum(schema.BRAND_VALUES) })
+    .parse({ id: form.get("id"), visible: form.get("visible"), brand: form.get("brand") });
+  await db
+    .update(schema.products)
+    .set({ visible: data.visible === "1", brand: data.brand, updatedAt: new Date() })
+    .where(eq(schema.products.id, data.id));
+  revalidatePath("/", "layout");
+}
+
+export async function importReviewsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose the CSV file Judge.me exported." };
+  try {
+    const r = await importJudgeMeCsv(await file.text());
+    revalidatePath("/", "layout");
+    return { ok: `Imported ${r.imported} reviews (${r.skipped} skipped: duplicates, unpublished or no product).` };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function savePageAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      slug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes in the address"),
+      title: z.string().trim().min(1, "Add a title"),
+      body: z.string(),
+      inFooter: z.boolean(),
+    })
+    .safeParse({ slug: form.get("slug"), title: form.get("title"), body: String(form.get("body") ?? ""), inFooter: form.get("inFooter") === "on" });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const p = parsed.data;
+  await db
+    .insert(schema.pages)
+    .values({ ...p, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: schema.pages.slug, set: { title: p.title, body: p.body, inFooter: p.inFooter, updatedAt: new Date() } });
+  revalidatePath("/", "layout");
+  return { ok: `Saved. It's live at /pages/${p.slug}` };
+}
+
+export async function deletePageAction(form: FormData) {
+  await requireAdmin();
+  await db.delete(schema.pages).where(eq(schema.pages.slug, String(form.get("slug"))));
+  revalidatePath("/", "layout");
+}
+
+export async function connectPrintfulWebhookAction(): Promise<ActionState> {
+  await requireAdmin();
+  const secret = process.env.PRINTFUL_WEBHOOK_SECRET;
+  if (!secret) return { error: "Set PRINTFUL_WEBHOOK_SECRET first (any long random text)." };
+  try {
+    await registerPrintfulWebhook(appUrl(`/api/printful/webhook?secret=${encodeURIComponent(secret)}`));
+    return { ok: "Printful will now tell the store when orders ship." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}

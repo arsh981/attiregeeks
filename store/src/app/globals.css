@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* AttireGeeks: black and white streetwear with a warm gold accent. */
+@theme {
+  --color-ink: #0b0b0c;
+  --color-accent-50: #fdf8ec;
+  --color-accent-100: #f9edc9;
+  --color-accent-400: #e0ad3a;
+  --color-accent-500: #c9931c;
+  --color-accent-600: #a87412;
+}
+
+::selection { background: var(--color-accent-100); }
+
+.prose-store p { margin: 0 0 0.9em; }
+.prose-store ul { list-style: disc; padding-left: 1.25rem; margin: 0 0 0.9em; }
+.prose-store ol { list-style: decimal; padding-left: 1.25rem; margin: 0 0 0.9em; }
+.prose-store strong { font-weight: 600; }
+.prose-store a { text-decoration: underline; }
+.prose-store h2, .prose-store h3 { font-weight: 600; margin: 1.2em 0 0.4em; }

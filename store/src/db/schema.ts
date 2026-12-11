@@ -1,0 +1,179 @@
+import { sqliteTable, text, integer, uniqueIndex, index } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+
+// Cloudflare D1 (SQLite). Booleans and timestamps are stored as integers,
+// lists and objects as JSON text; Drizzle converts them both ways.
+const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
+const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
+const stamp = (name: string) => ts(name).notNull().default(sql`(unixepoch() * 1000)`);
+const createdAt = () => stamp("created_at");
+const bool = (name: string) => integer(name, { mode: "boolean" });
+
+/** Which site a product belongs to. "wellness" moves to wellness.attiregeeks.com later. */
+export const BRAND_VALUES = ["attire", "wellness"] as const;
+/** Who ships it: Printful (automatic) or the AttireGeeks team (by hand). */
+export const FULFILLMENT_KINDS = ["printful", "manual"] as const;
+export const PAYMENT_STATUSES = ["pending", "paid", "expired", "refunded"] as const;
+export const FULFILLMENT_STATUSES = [
+  "pending", // waiting to be sent to Printful, or waiting for the team to ship
+  "submitted", // accepted by Printful, being made
+  "on_hold", // Printful needs attention (address, billing, file problem)
+  "failed", // couldn't be sent to Printful; retry from admin
+  "shipped",
+  "canceled",
+] as const;
+
+export type PrintfulFile = { type?: string; url?: string; id?: number };
+export type PrintfulOption = { id: string; value: unknown };
+
+export const products = sqliteTable(
+  "products",
+  {
+    id: id(),
+    handle: text("handle").notNull().unique(), // URL: /products/<handle>, same as on Shopify
+    title: text("title").notNull(),
+    descriptionHtml: text("description_html").notNull().default(""),
+    brand: text("brand", { enum: BRAND_VALUES }).notNull().default("attire"),
+    fulfillment: text("fulfillment", { enum: FULFILLMENT_KINDS }).notNull().default("printful"),
+    productType: text("product_type").notNull().default(""),
+    tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default([]),
+    images: text("images", { mode: "json" }).$type<string[]>().notNull().default([]),
+    optionNames: text("option_names", { mode: "json" }).$type<string[]>().notNull().default([]),
+    visible: bool("visible").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    shopifyId: text("shopify_id").unique(),
+    printfulSyncProductId: text("printful_sync_product_id"),
+    createdAt: createdAt(),
+    updatedAt: stamp("updated_at"),
+  },
+  (t) => [index("products_brand").on(t.brand, t.visible)],
+);
+
+export const variants = sqliteTable(
+  "variants",
+  {
+    id: id(),
+    productId: text("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+    title: text("title").notNull(), // e.g. "Black / M"
+    options: text("options", { mode: "json" }).$type<string[]>().notNull().default([]), // in the product's optionNames order
+    priceCents: integer("price_cents").notNull(),
+    compareAtCents: integer("compare_at_cents"),
+    sku: text("sku"),
+    imageUrl: text("image_url"),
+    available: bool("available").notNull().default(true),
+    position: integer("position").notNull().default(0),
+    shopifyVariantId: text("shopify_variant_id").unique(),
+    // Printful: catalog variant + print files, so orders work from any Printful store
+    printfulVariantId: integer("printful_variant_id"),
+    printfulSyncVariantId: text("printful_sync_variant_id"),
+    printfulFiles: text("printful_files", { mode: "json" }).$type<PrintfulFile[]>().notNull().default([]),
+    printfulOptions: text("printful_options", { mode: "json" }).$type<PrintfulOption[]>().notNull().default([]),
+  },
+  (t) => [index("variants_product").on(t.productId)],
+);
+
+export type Address = {
+  name: string;
+  line1: string;
+  line2?: string | null;
+  city: string;
+  state?: string | null;
+  postalCode: string;
+  country: string;
+  phone?: string | null;
+};
+
+/** The order number (#1001, …) is the key. */
+export const orders = sqliteTable(
+  "orders",
+  {
+    number: integer("number").primaryKey({ autoIncrement: true }),
+    token: text("token").notNull().unique(), // secret for the customer's order page
+    brand: text("brand", { enum: BRAND_VALUES }).notNull().default("attire"),
+    email: text("email"),
+    shippingAddress: text("shipping_address", { mode: "json" }).$type<Address>(),
+    shippingCountry: text("shipping_country").notNull(),
+    shippingState: text("shipping_state"),
+    currency: text("currency").notNull(),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    shippingCents: integer("shipping_cents").notNull().default(0),
+    manualShippingCents: integer("manual_shipping_cents").notNull().default(0), // part of shipping for hand-shipped items
+    totalCents: integer("total_cents").notNull(),
+    // What the customer actually paid if Stripe converted to their currency
+    paidAmount: integer("paid_amount"),
+    paidCurrency: text("paid_currency"),
+    shippingMethod: text("shipping_method"), // Printful method id, e.g. STANDARD
+    paymentStatus: text("payment_status", { enum: PAYMENT_STATUSES }).notNull().default("pending"),
+    stripeSessionId: text("stripe_session_id"),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    createdAt: createdAt(),
+    paidAt: ts("paid_at"),
+  },
+  (t) => [index("orders_created").on(t.createdAt), index("orders_payment_intent").on(t.stripePaymentIntentId)],
+);
+
+export const orderItems = sqliteTable(
+  "order_items",
+  {
+    id: id(),
+    orderNumber: integer("order_number").notNull().references(() => orders.number, { onDelete: "cascade" }),
+    variantId: text("variant_id").references(() => variants.id, { onDelete: "set null" }),
+    fulfillment: text("fulfillment", { enum: FULFILLMENT_KINDS }).notNull(),
+    productTitle: text("product_title").notNull(),
+    variantTitle: text("variant_title").notNull(),
+    imageUrl: text("image_url"),
+    quantity: integer("quantity").notNull(),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+  },
+  (t) => [index("order_items_order").on(t.orderNumber)],
+);
+
+/** One per order per kind: the Printful part and the hand-shipped part are tracked separately. */
+export const fulfillments = sqliteTable(
+  "fulfillments",
+  {
+    id: id(),
+    orderNumber: integer("order_number").notNull().references(() => orders.number, { onDelete: "cascade" }),
+    kind: text("kind", { enum: FULFILLMENT_KINDS }).notNull(),
+    status: text("status", { enum: FULFILLMENT_STATUSES }).notNull().default("pending"),
+    printfulOrderId: text("printful_order_id"),
+    printfulStatus: text("printful_status"),
+    error: text("error"),
+    carrier: text("carrier"),
+    trackingNumber: text("tracking_number"),
+    trackingUrl: text("tracking_url"),
+    shippedAt: ts("shipped_at"),
+    customerNotifiedAt: ts("customer_notified_at"),
+    createdAt: createdAt(),
+    updatedAt: stamp("updated_at"),
+  },
+  (t) => [uniqueIndex("fulfillments_order_kind").on(t.orderNumber, t.kind), index("fulfillments_status").on(t.kind, t.status)],
+);
+
+/** Product reviews, imported from Judge.me's CSV export. */
+export const reviews = sqliteTable(
+  "reviews",
+  {
+    id: id(),
+    productHandle: text("product_handle").notNull(),
+    rating: integer("rating").notNull(),
+    title: text("title"),
+    body: text("body").notNull().default(""),
+    reviewerName: text("reviewer_name").notNull().default("Customer"),
+    reviewedAt: ts("reviewed_at"),
+    source: text("source").notNull().default("judgeme"),
+    sourceKey: text("source_key").notNull().unique(), // de-dupes re-imports
+    published: bool("published").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("reviews_handle").on(t.productHandle)],
+);
+
+/** Simple content pages (About, FAQ, policies). Body is plain text; blank lines start new paragraphs. */
+export const pages = sqliteTable("pages", {
+  slug: text("slug").primaryKey(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  inFooter: bool("in_footer").notNull().default(true),
+  updatedAt: stamp("updated_at"),
+});

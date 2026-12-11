@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "attiregeeks-store",
+  // custom-worker.ts wraps the OpenNext build and adds the daily Printful check (cron below).
+  "main": "custom-worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "attiregeeks-store" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "attiregeeks-store",
+      // Replace with the id `npx wrangler d1 create attiregeeks-store` prints (see README).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Daily at 15:00 UTC: retry orders Printful didn't take and pick up missed tracking.
+  "triggers": { "crons": ["0 15 * * *"] },
+  "observability": { "enabled": true },
+  // Non-secret settings. Secrets (API keys, passwords) go in the dashboard or `wrangler secret put`.
+  "vars": {
+    "APP_URL": "https://attiregeeks.com",
+    "STORE_CURRENCY": "cad",
+    "SHOPIFY_STORE_URL": "https://attiregeeks.com",
+    "MANUAL_SHIPPING_RATES": "{\"CA\":1000,\"US\":1500,\"*\":2500}",
+    "WELLNESS_SITE_LIVE": "0"
+  }
+}
