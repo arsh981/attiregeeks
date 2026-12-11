@@ -79,7 +79,7 @@ function body(text: string) {
 }
 
 /** The branded HTML version of an email: logo, night-sky colours, footer with shop links and socials. */
-export function renderEmailHtml({ subject, text, brand = "attire" }: { subject: string; text: string; brand?: Brand }) {
+export function renderEmailHtml({ subject, text, brand = "attire", unsubscribeUrl }: { subject: string; text: string; brand?: Brand; unsubscribeUrl?: string }) {
   const name = BRANDS[brand].name;
   const shop = appUrl("/");
   const socials = brand === "attire" ? SOCIALS.map((s) => `<a href="${esc(s.href)}" style="color:${MUTE};text-decoration:none">${esc(s.label)}</a>`).join(" &nbsp;·&nbsp; ") : "";
@@ -108,6 +108,7 @@ export function renderEmailHtml({ subject, text, brand = "attire" }: { subject: 
       <div style="margin-bottom:6px">${links}</div>
       ${socials ? `<div style="margin-bottom:10px">${socials}</div>` : ""}
       <div style="color:${NEON};letter-spacing:.18em;text-transform:uppercase;font-size:11px;font-weight:700">${esc(name)} · ${brand === "attire" ? "Believe in God" : "Pure Himalayan shilajit"}</div>
+      ${unsubscribeUrl ? `<div style="margin-top:12px;font-size:12px">Don't want these reminders? <a href="${esc(unsubscribeUrl)}" style="color:${MUTE};text-decoration:underline">Unsubscribe</a></div>` : ""}
     </td></tr>
   </table>
 </td></tr></table>

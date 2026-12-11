@@ -4,7 +4,7 @@ import { AuthForm } from "@/components/auth-form";
 import { currentCustomer } from "@/lib/customer-auth";
 import { formatMoney } from "@/lib/money";
 import { addressesFrom, ordersForCustomer } from "@/server/accounts";
-import { resendVerifyAction, signOutAction } from "./actions";
+import { remindersAction, resendVerifyAction, signOutAction } from "./actions";
 
 export const metadata = { title: "Account", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -44,6 +44,16 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           </div>
         </div>
       )}
+
+      <form action={remindersAction} className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--shop-line)] bg-white/5 p-4 text-sm">
+        <span className="text-white/80">
+          {customer.marketingOptIn
+            ? "You get new drops, offers and cart reminders by email."
+            : "Want new drops, offers and a reminder if you leave something in your cart?"}
+        </span>
+        <input type="hidden" name="on" value={customer.marketingOptIn ? "0" : "1"} />
+        <button className="btn-outline-neon px-4 py-2">{customer.marketingOptIn ? "Stop these emails" : "Yes, email me"}</button>
+      </form>
 
       <div className="grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section>

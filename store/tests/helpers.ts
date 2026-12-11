@@ -2,6 +2,8 @@ import { db, schema } from "@/db";
 
 export async function resetDb() {
   await db.batch([
+    db.delete(schema.productViews),
+    db.delete(schema.emailOptOuts),
     db.delete(schema.authTokens),
     db.delete(schema.customerSessions),
     db.delete(schema.customers),

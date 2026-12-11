@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getProduct } from "@/server/catalog";
+import { currentCustomer } from "@/lib/customer-auth";
+import { recordProductView } from "@/server/reminders";
 import { storeCurrency } from "@/server/config";
 import { reviewsFor } from "@/server/reviews";
 import { getSite } from "@/server/site";
@@ -42,6 +44,8 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
   if (!found) notFound();
   const { product, variants } = found;
   const reviews = await reviewsFor(product.handle);
+  const shopper = await currentCustomer();
+  if (shopper) await recordProductView(shopper.id, product.id).catch(() => {});
 
   // One hanger per colour: its front mockup, and a back mockup if the photos have one ("…-black-back-…").
   const colourIndex = product.optionNames.findIndex(isColourOption);

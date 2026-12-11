@@ -33,7 +33,7 @@ export async function signUpAction(_prev: FormState, form: FormData): Promise<Fo
   const parsed = email.safeParse(str(form.get("email")));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   try {
-    const c = await signUp({ email: parsed.data, password: str(form.get("password")), name: str(form.get("name")).trim().slice(0, 80) || null });
+    const c = await signUp({ email: parsed.data, password: str(form.get("password")), name: str(form.get("name")).trim().slice(0, 80) || null, marketingOptIn: form.get("offers") === "on" });
     await startCustomerSession(c.id);
   } catch (e) {
     return { error: message(e) };
@@ -62,6 +62,18 @@ export async function resetAction(_prev: FormState, form: FormData): Promise<For
     return { error: message(e) };
   }
   redirect("/account?reset=1");
+}
+
+export async function remindersAction(form: FormData) {
+  const { currentCustomer } = await import("@/lib/customer-auth");
+  const { db, schema } = await import("@/db");
+  const { eq } = await import("drizzle-orm");
+  const c = await currentCustomer();
+  if (!c) redirect("/account/login");
+  const on = form.get("on") === "1";
+  await db.update(schema.customers).set({ marketingOptIn: on }).where(eq(schema.customers.id, c.id));
+  if (on) await db.delete(schema.emailOptOuts).where(eq(schema.emailOptOuts.email, c.email));
+  redirect("/account");
 }
 
 export async function signOutAction() {

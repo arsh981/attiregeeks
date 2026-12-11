@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { markOrderPaid } from "./orders";
+import { remindExpiredCheckout } from "./reminders";
 import { stripe } from "./stripe";
 
 export async function handleStripeEvent(event: Stripe.Event) {
@@ -26,6 +27,13 @@ export async function handleStripeEvent(event: Stripe.Event) {
         .update(schema.orders)
         .set({ paymentStatus: "expired" })
         .where(and(eq(schema.orders.number, orderNumber), eq(schema.orders.paymentStatus, "pending")));
+      if (event.type === "checkout.session.expired") {
+        try {
+          await remindExpiredCheckout(event.data.object);
+        } catch (e) {
+          console.error("Checkout reminder failed", e); // never fail the webhook over a reminder
+        }
+      }
       return;
     }
     case "charge.refunded": {

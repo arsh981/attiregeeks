@@ -70,7 +70,7 @@ export async function findCustomerByEmail(email: string) {
 }
 
 /** A new password account. Sends a link to confirm the email (needed to see past orders). */
-export async function signUp(input: { email: string; password: string; name?: string | null }) {
+export async function signUp(input: { email: string; password: string; name?: string | null; marketingOptIn?: boolean }) {
   const email = normEmail(input.email);
   const problem = passwordProblem(input.password);
   if (problem) throw new AccountError(problem);
@@ -80,9 +80,9 @@ export async function signUp(input: { email: string; password: string; name?: st
   let customer: Customer;
   if (existing) {
     // Signed up with Google before: add a password. Only the email owner can then verify it.
-    [customer] = await db.update(schema.customers).set({ passwordHash, name: existing.name ?? input.name ?? null }).where(eq(schema.customers.id, existing.id)).returning();
+    [customer] = await db.update(schema.customers).set({ passwordHash, name: existing.name ?? input.name ?? null, ...(input.marketingOptIn ? { marketingOptIn: true } : {}) }).where(eq(schema.customers.id, existing.id)).returning();
   } else {
-    [customer] = await db.insert(schema.customers).values({ email, passwordHash, name: input.name || null }).returning();
+    [customer] = await db.insert(schema.customers).values({ email, passwordHash, name: input.name || null, marketingOptIn: !!input.marketingOptIn }).returning();
   }
   if (!customer.emailVerifiedAt) await sendVerifyEmail(customer);
   return customer;

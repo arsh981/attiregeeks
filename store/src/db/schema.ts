@@ -109,6 +109,7 @@ export const orders = sqliteTable(
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     createdAt: createdAt(),
     paidAt: ts("paid_at"),
+    reminderSentAt: ts("reminder_sent_at"), // "you left something at checkout" email, sent once
   },
   (t) => [
     index("orders_created").on(t.createdAt),
@@ -232,6 +233,40 @@ export const customers = sqliteTable("customers", {
   stripeCustomerId: text("stripe_customer_id"), // lets Stripe Checkout remember their address
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: ts("locked_until"),
+  /** Said yes to offers and reminder emails (an unticked box at sign-up, or the account page). */
+  marketingOptIn: bool("marketing_opt_in").notNull().default(false),
+  /** The browser cart, saved while signed in so a reminder can list it and another device can pick it up. */
+  cart: text("cart", { mode: "json" }).$type<SavedCartItem[]>(),
+  cartUpdatedAt: ts("cart_updated_at"),
+  cartRemindedAt: ts("cart_reminded_at"),
+  browseRemindedAt: ts("browse_reminded_at"),
+  createdAt: createdAt(),
+});
+
+export type SavedCartItem = {
+  variantId: string;
+  quantity: number;
+  title: string;
+  variantTitle: string;
+  priceCents: number;
+  imageUrl: string | null;
+  handle: string;
+};
+
+/** Products a signed-in customer looked at, for the "still thinking it over?" reminder. */
+export const productViews = sqliteTable(
+  "product_views",
+  {
+    customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    productId: text("product_id").notNull(),
+    viewedAt: stamp("viewed_at"),
+  },
+  (t) => [uniqueIndex("product_views_pk").on(t.customerId, t.productId), index("product_views_viewed").on(t.viewedAt)],
+);
+
+/** Addresses that clicked "unsubscribe" in a reminder. They never get reminders again. */
+export const emailOptOuts = sqliteTable("email_opt_outs", {
+  email: text("email").primaryKey(),
   createdAt: createdAt(),
 });
 
