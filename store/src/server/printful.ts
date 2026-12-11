@@ -191,6 +191,38 @@ export async function getSyncProduct(storeId: string | null, id: number) {
   });
 }
 
+// ---- Products in the Manual order / API store (new products after Shopify) ----
+
+export type PrintfulStoreVariant = PrintfulSyncVariant & {
+  name: string; // e.g. "Faith Hoodie - Black / M"
+  currency?: string;
+  color?: string | null;
+  size?: string | null;
+  availability_status?: string;
+  is_ignored?: boolean;
+  product: { variant_id: number; product_id: number; image?: string; name?: string };
+};
+
+/** Products made in the Manual order / API store (PRINTFUL_STORE_ID), via the Products API. */
+export async function listStoreProducts() {
+  const all: PrintfulSyncProduct[] = [];
+  for (let offset = 0; offset < 5000; offset += 100) {
+    const page = await printful<PrintfulSyncProduct[]>(`/store/products?limit=100&offset=${offset}`);
+    all.push(...page);
+    if (page.length < 100) break;
+  }
+  return all;
+}
+
+export async function getStoreProduct(id: number) {
+  return printful<{ sync_product: PrintfulSyncProduct; sync_variants: PrintfulStoreVariant[] }>(`/store/products/${id}`);
+}
+
+/** Catalog info (type and description) for a blank product, e.g. "Unisex Hoodie". */
+export async function getCatalogProduct(productId: number) {
+  return printful<{ product: { id: number; type_name?: string; type?: string; description?: string } }>(`/products/${productId}`);
+}
+
 // ---- Webhooks ----
 
 export const PRINTFUL_WEBHOOK_TYPES = ["package_shipped", "order_failed", "order_canceled", "order_put_hold", "order_remove_hold"];
