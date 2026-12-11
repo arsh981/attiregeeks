@@ -44,6 +44,12 @@ describe("left-at-checkout reminder", () => {
     expect(await remindExpiredCheckout(session(o.number, "opt_in"))).toBe("not needed");
     expect(sent).toHaveLength(1);
   });
+  it("counts the cart page's reminder box as consent", async () => {
+    const o = await pendingOrder();
+    const s = session(o.number, null);
+    s.metadata = { ...s.metadata, remindMe: "yes" };
+    expect(await remindExpiredCheckout(s)).toBe("sent");
+  });
   it("doesn't email without consent, unless they're on the newsletter", async () => {
     const o = await pendingOrder();
     expect(await remindExpiredCheckout(session(o.number, null))).toBe("no consent");

@@ -114,6 +114,8 @@ export async function startCheckout(input: {
   brands: Brand[];
   origin: string; // e.g. https://attiregeeks.com, so the customer comes back to the same site
   customer?: { id: string; email: string; name: string | null; stripeCustomerId: string | null } | null;
+  /** Ticked "email me a reminder" on the cart page. */
+  remindMe?: boolean;
 }) {
   const country = input.country.toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw new CheckoutError("Choose the country you're shipping to.");
@@ -197,13 +199,14 @@ export async function startCheckout(input: {
       success_url: `${origin}/orders/${token}?paid=1`,
       cancel_url: `${origin}/cart`,
       client_reference_id: String(order.number),
-      metadata: { orderNumber: String(order.number) },
+      metadata: { orderNumber: String(order.number), ...(input.remindMe ? { remindMe: "yes" } : {}) },
       payment_intent_data: { metadata: { orderNumber: String(order.number) }, description: `Order #${order.number}` },
       expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
   };
-  // Abandoned checkouts: Stripe asks for promotional-email consent where the law needs it and gives a
-  // link that reopens the same checkout, which the reminder email uses (see server/reminders.ts).
-  const reminders = { consent_collection: { promotions: "auto" as const }, after_expiration: { recovery: { enabled: true } } };
+  // Abandoned checkouts: Stripe gives a link that reopens the same checkout, which the reminder email uses
+  // (see server/reminders.ts). Stripe's own consent box isn't offered to Canadian accounts, so consent comes
+  // from the cart page's checkbox, the account page or the newsletter.
+  const reminders = { after_expiration: { recovery: { enabled: true } } };
   let session: Stripe.Checkout.Session;
   try {
     session = await stripe().checkout.sessions.create(

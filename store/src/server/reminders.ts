@@ -81,7 +81,7 @@ export async function remindExpiredCheckout(session: Stripe.Checkout.Session) {
   const email = session.customer_details?.email ?? order.email;
   if (!email) return "no email";
   const customer = order.customerId ? await db.query.customers.findFirst({ where: eq(schema.customers.id, order.customerId) }) : null;
-  const agreed = session.consent?.promotions === "opt_in" || !!customer?.marketingOptIn || (await isSubscriber(email));
+  const agreed = session.metadata?.remindMe === "yes" || session.consent?.promotions === "opt_in" || !!customer?.marketingOptIn || (await isSubscriber(email));
   if (!agreed) return "no consent";
   if (await optedOut(email)) return "opted out";
   if (await paidSince(email, order.createdAt)) return "bought since";
