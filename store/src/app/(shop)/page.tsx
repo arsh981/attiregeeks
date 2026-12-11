@@ -55,28 +55,28 @@ export default async function Home() {
       <section className="home-hero relative overflow-hidden">
         <HeroVideo {...heroVideo()} label="AttireGeeks Never Stop Trying hoodie" />
         <div className="absolute bottom-6 left-4 md:bottom-10 md:left-10">
-          <Link href="/collections/essential-hoodies" className="btn-neon rounded-full px-6">
+          <Link href="/collections/essential-hoodies" className="hero-pill">
             Shop Essentials <span aria-hidden="true">→</span>
           </Link>
         </div>
       </section>
 
       {/* Believe in God strip */}
-      <section className="border-b border-[var(--shop-line)] bg-night-800/80">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-5 px-4 py-6 md:px-10 xl:flex-row xl:items-center xl:justify-between">
+      <section className="home-strip border-b border-[var(--shop-line)]">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-5 py-[22px] lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="text-xs font-semibold tracking-[0.3em] text-gold uppercase">Believe in God</p>
-            <h1 className="font-display text-xl font-bold tracking-wide whitespace-nowrap text-white uppercase md:text-2xl">Faith-inspired streetwear</h1>
+            <p className="text-xs tracking-[0.2em] text-gold uppercase">Believe in God</p>
+            <h1 className="font-display text-lg font-extrabold tracking-wide whitespace-nowrap text-white uppercase md:text-xl">Faith-inspired streetwear</h1>
           </div>
           <div className="flex flex-wrap gap-3 xl:flex-nowrap">
-            <Link href="/collections/essential-hoodies" className="btn-neon whitespace-nowrap">
+            <Link href="/collections/essential-hoodies" className="btn-neon whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
               Shop hoodies {hoodieFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(hoodieFrom, currency)}</span>}
             </Link>
-            <Link href="/collections/men-t-shirts-attiregeeks" className="btn-outline-neon whitespace-nowrap">
+            <Link href="/collections/men-t-shirts-attiregeeks" className="btn-outline-neon whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
               Shop tees {teeFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(teeFrom, currency)}</span>}
             </Link>
           </div>
-          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/70">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm whitespace-nowrap text-[#8f9ad0]">
             <li>
               <span className="text-neon-sky">✦</span> Made to order
             </li>

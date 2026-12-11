@@ -227,10 +227,10 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
             target="_blank"
             rel="noreferrer"
             aria-label="Chat with AttireGeeks on WhatsApp"
-            className="fixed right-4 bottom-4 z-40 inline-flex items-center gap-2 rounded-full bg-whatsapp px-4 py-3 text-sm font-semibold text-white shadow-[0_6px_24px_rgb(0_0_0/0.4)] hover:brightness-105"
+            className="fixed right-4 bottom-4 z-40 inline-flex items-center gap-2 rounded-full bg-whatsapp p-3.5 text-sm md:px-4 md:py-3 font-semibold text-white shadow-[0_6px_24px_rgb(0_0_0/0.4)] hover:brightness-105"
           >
-            <SocialIcon name="WhatsApp" className="h-5 w-5" />
-            Chat with us
+            <SocialIcon name="WhatsApp" className="h-6 w-6 md:h-5 md:w-5" />
+            <span className="hidden md:inline">Chat with us</span>
           </a>
         )}
       </div>
