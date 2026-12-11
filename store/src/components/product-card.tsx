@@ -6,13 +6,17 @@ export function formatPrice(cents: number, currency: string) {
   return `${formatMoney(cents, currency).replace(/^CA/, "")} ${currency.toUpperCase()}`;
 }
 
-export function ProductCard(props: { handle: string; title: string; image?: string; fromCents?: number; single?: boolean; currency: string }) {
+export function ProductCard(props: { handle: string; title: string; image?: string; hoverImage?: string; fromCents?: number; single?: boolean; currency: string }) {
   return (
     <Link href={`/products/${props.handle}`} className="card-neon card-glow group flex h-full flex-col">
-      <div className="aspect-square overflow-hidden bg-gradient-to-b from-[#e6ecff] to-[#a9dcff]">
+      <div className="relative aspect-square overflow-hidden bg-gradient-to-b from-[#e6ecff] to-[#a9dcff]">
         {props.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- images come from Printful/Shopify CDNs
           <img src={props.image} alt={props.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+        ) : null}
+        {props.hoverImage ? (
+          // eslint-disable-next-line @next/next/no-img-element -- second photo shown on hover, like the live theme
+          <img src={props.hoverImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-0 transition duration-500 group-hover:opacity-100" />
         ) : null}
       </div>
       <div className="flex flex-1 flex-col px-3 pt-3 pb-4 md:px-4">

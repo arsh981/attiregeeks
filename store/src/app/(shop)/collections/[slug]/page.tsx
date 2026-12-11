@@ -73,6 +73,7 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">
       <h1 className="heading-neon text-4xl md:text-5xl">{heading}</h1>
+      {collection?.description && <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/80">{collection.description}</p>}
       <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className="panel-neon mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl px-4 py-3">
         {q && <input type="hidden" name="q" value={q} />}
         {brandFilter && <input type="hidden" name="brand" value={brandFilter} />}

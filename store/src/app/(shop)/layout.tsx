@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { CartLink, CartProvider } from "@/components/cart";
 import { Newsletter } from "@/components/newsletter";
+import { SiteHeader } from "@/components/site-header";
 import { SocialIcon } from "@/components/icons";
 import { SHOP_MENU } from "@/lib/collections";
 import { storeCurrency } from "@/server/config";
@@ -97,8 +98,8 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
         </Link>
 
         {/* Header */}
-        <header className="sticky top-0 z-20 border-b border-[var(--shop-line)] bg-night-900/90 backdrop-blur">
-          <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-3 md:py-5">
+        <SiteHeader>
+          <div className="mx-auto grid max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-2">
             <div>
               <ul className="hidden items-center gap-6 text-[15px] text-white/85 md:flex">
                 <li>
@@ -145,8 +146,10 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
             </div>
 
             <Link href="/" aria-label={site.name} className="justify-self-center">
-              {/* eslint-disable-next-line @next/next/no-img-element -- logo from the brand's image host */}
-              <img src={logoFor(site.brand)} alt={site.name} className="logo-white h-12 w-auto md:h-[88px]" />
+              <span className="site-logo">
+                {/* eslint-disable-next-line @next/next/no-img-element -- logo from the brand's image host */}
+                <img src={logoFor(site.brand)} alt={site.name} width={300} height={162} />
+              </span>
             </Link>
 
             <div className="flex items-center justify-end gap-1 text-white/90 md:gap-3">
@@ -168,7 +171,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
               <CartLink />
             </div>
           </div>
-        </header>
+        </SiteHeader>
 
         <main className="flex-1">{children}</main>
 

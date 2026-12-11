@@ -74,26 +74,17 @@ export function AddToCart(props: {
       </div>
       {props.optionNames.map((name, i) => {
         const values = valuesFor(i);
-        const swatches = isColourOption(name) && values.every((v) => swatchFor(v));
+        const swatches = isColourOption(name) && values.some((v) => swatchFor(v));
         const sizes = /^size$/i.test(name) ? letterSizes(values) : null;
         return (
           <fieldset key={name} aria-label={name} className="min-w-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="font-display text-sm font-bold tracking-wider text-neon-sky uppercase">
                 {name}
-                {swatches ? `: ${picked[i]}` : ""}
+                {isColourOption(name) ? `: ${picked[i]}` : ""}
               </div>
-              {sizes && (
-                <FitFinder
-                  title={props.title}
-                  image={variant?.imageUrl ?? props.fallbackImage}
-                  price={variant ? formatPrice(variant.priceCents, props.currency) : ""}
-                  sizes={sizes}
-                  onSelect={(size) => choose(i, size)}
-                />
-              )}
             </div>
-            <div className="flex flex-wrap gap-2.5">
+            <div className={`flex flex-wrap ${swatches ? "gap-3.5" : "gap-2.5"}`}>
               {values.map((value) => {
                 const selected = picked[i] === value;
                 const dim = possible(i, value) ? "" : "opacity-35";
@@ -107,7 +98,7 @@ export function AddToCart(props: {
                       aria-pressed={selected}
                       onClick={() => choose(i, value)}
                       className={`h-10 w-10 rounded-full border border-white/30 transition ${selected ? "ring-2 ring-neon-sky ring-offset-2 ring-offset-night-800" : "hover:scale-105"} ${dim}`}
-                      style={{ background: swatchFor(value)! }}
+                      style={{ background: swatchFor(value) ?? "repeating-linear-gradient(45deg,#777 0 2px,#999 2px 4px)" }}
                     />
                   );
                 return (
@@ -127,6 +118,17 @@ export function AddToCart(props: {
                 );
               })}
             </div>
+            {sizes && (
+              <div className="mt-3">
+                <FitFinder
+                  title={props.title}
+                  image={variant?.imageUrl ?? props.fallbackImage}
+                  price={variant ? formatPrice(variant.priceCents, props.currency) : ""}
+                  sizes={sizes}
+                  onSelect={(size) => choose(i, size)}
+                />
+              </div>
+            )}
           </fieldset>
         );
       })}
