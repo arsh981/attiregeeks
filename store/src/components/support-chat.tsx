@@ -77,13 +77,18 @@ export function SupportChat({ brandName, whatsapp }: { brandName: string; whatsa
       {open && (
         <div
           role="dialog"
-          aria-label={`${brandName} assistant`}
+          aria-label="Ayra, AI shopping assistant"
           className="panel-neon fixed right-3 bottom-20 z-50 bg-night-950/95 backdrop-blur flex max-h-[min(560px,calc(100dvh-7rem))] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden text-sm"
         >
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <div>
-              <div className="font-display font-bold text-white">{brandName} assistant</div>
-              <div className="text-xs text-white/60">Instant answers, or talk to a person</div>
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-neon-cyan to-neon-purple font-display text-base font-black text-night-950 shadow-[0_0_14px_rgb(79_195_255/0.55)]">
+                A
+              </span>
+              <div>
+                <div className="font-display font-bold text-white">Ayra</div>
+                <div className="text-xs text-white/60">{brandName}&apos;s AI assistant · a person is one tap away</div>
+              </div>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close chat" className="rounded-full p-1.5 text-white/70 hover:text-white">
               ✕
@@ -91,7 +96,7 @@ export function SupportChat({ brandName, whatsapp }: { brandName: string; whatsa
           </div>
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3" aria-live="polite">
             <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white/10 px-3 py-2 text-white/90">
-              Hi! Ask me about products, sizes, shipping, returns or your order.
+              Hi, I&apos;m Ayra, {brandName}&apos;s AI assistant. Ask me about products, sizes, shipping, returns or your order.
             </div>
             {turns.map((t, i) => (
               <div
@@ -128,7 +133,7 @@ export function SupportChat({ brandName, whatsapp }: { brandName: string; whatsa
               value={text}
               onChange={(e) => setText(e.target.value)}
               maxLength={600}
-              placeholder="Type your question…"
+              placeholder="Ask Ayra…"
               aria-label="Your message"
               className="field-dark min-w-0 flex-1 px-3 py-2"
             />
@@ -145,13 +150,13 @@ export function SupportChat({ brandName, whatsapp }: { brandName: string; whatsa
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-label={open ? "Close chat" : `Chat with ${brandName}`}
+        aria-label={open ? "Close chat" : "Ask Ayra, our AI assistant"}
         className="btn-neon fixed right-4 bottom-4 z-50 inline-flex items-center gap-2 rounded-full p-3.5 md:px-4 md:py-3"
       >
         <svg viewBox="0 0 24 24" className="h-6 w-6 md:h-5 md:w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" strokeLinejoin="round" />
         </svg>
-        <span className="hidden md:inline">{open ? "Close" : "Chat with us"}</span>
+        <span className="hidden md:inline">{open ? "Close" : "Ask Ayra"}</span>
       </button>
     </>
   );
