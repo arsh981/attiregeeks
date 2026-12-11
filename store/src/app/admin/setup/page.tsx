@@ -17,7 +17,7 @@ const SERVICES: { name: string; what: string; href: string; note?: string }[] = 
   { name: "Google Analytics", what: "Visitor and sales tracking (G-1V0C74P3Y6).", href: "https://analytics.google.com/" },
   { name: "Google Ads", what: "Ad conversion tracking (AW-17501535170).", href: "https://ads.google.com/" },
   { name: "Meta (Facebook/Instagram)", what: "Meta pixel 2000468010712008 for ads, plus the shop's Facebook and Instagram pages.", href: "https://business.facebook.com/events_manager2" },
-  { name: "WhatsApp", what: "The green Chat with us button opens WhatsApp +1 778 909 9555.", href: "https://business.whatsapp.com/" },
+  { name: "WhatsApp", what: "\"Talk to a person\" in the Ayra chat (and the green button when AI_CHAT=0) opens WhatsApp +1 778 909 9555.", href: "https://business.whatsapp.com/" },
   { name: "GitHub", what: "The store's code (arsh981/attiregeeks, folder store). Changes merged to main deploy automatically.", href: "https://github.com/arsh981/attiregeeks" },
   { name: "GoDaddy", what: "Where attiregeeks.com is registered and its DNS lives today. Point DNS to Cloudflare at launch.", href: "https://dcc.godaddy.com/control/portfolio" },
   { name: "Shopify", what: "The old store. Keep until launch: product photos and the hero videos still load from Shopify's CDN. Cancel after they're copied.", href: "https://admin.shopify.com/" },
