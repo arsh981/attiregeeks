@@ -20,3 +20,14 @@ describe("size finder", () => {
     expect(recommendSize({ sex: "male", heightCm: 200, weightKg: 160 }, sizes)).toBe("3XL");
   });
 });
+
+import { apparelShipping } from "@/lib/shipping-zones";
+describe("shipping zones copied from Shopify", () => {
+  it("matches the Shopify rates", () => {
+    expect(apparelShipping("ca").map((r) => r.cents)).toEqual([1129]);
+    expect(apparelShipping("US").map((r) => [r.method, r.cents])).toEqual([["STANDARD", 699], ["EXPRESS", 1409]]);
+    expect(apparelShipping("DE")[0].cents).toBe(689);
+    expect(apparelShipping("NO")[0].cents).toBe(1309);
+    expect(apparelShipping("IN")[0]).toMatchObject({ cents: 1579, minDays: 10, maxDays: 20 });
+  });
+});
