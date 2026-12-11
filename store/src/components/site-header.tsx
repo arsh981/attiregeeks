@@ -15,7 +15,13 @@ export function SiteHeader({ children }: { children: React.ReactNode }) {
     const onScroll = () => setScrolled(window.scrollY > start);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    // Its live height lets the homepage video slide up under the whole header (see globals.css).
+    const ro = new ResizeObserver(() => el.style.setProperty("--hdr-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+    };
   }, []);
   return (
     <header ref={ref} className={`site-header${scrolled ? " is-scrolled" : ""}`}>
