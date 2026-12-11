@@ -1,4 +1,5 @@
 import "server-only";
+import type Stripe from "stripe";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
@@ -155,8 +156,7 @@ export async function startCheckout(input: {
 
   const origin = input.origin.replace(/\/$/, "");
   const stripeCustomer = input.customer ? await stripeCustomerFor(input.customer) : null;
-  const session = await stripe().checkout.sessions.create(
-    {
+  const params: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
       line_items: cart.lines.map((l) => {
         const image = l.variant.imageUrl ?? l.product.images[0];
@@ -200,14 +200,22 @@ export async function startCheckout(input: {
       metadata: { orderNumber: String(order.number) },
       payment_intent_data: { metadata: { orderNumber: String(order.number) }, description: `Order #${order.number}` },
       expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
-      // Abandoned checkouts: Stripe asks for promotional-email consent where the law needs it and gives a
-      // link that reopens the same checkout, which the reminder email uses (see server/reminders.ts).
-      ...(process.env.CHECKOUT_REMINDERS === "off"
-        ? {}
-        : { consent_collection: { promotions: "auto" as const }, after_expiration: { recovery: { enabled: true } } }),
-    },
-    { idempotencyKey: `checkout-${order.token}` },
-  );
+  };
+  // Abandoned checkouts: Stripe asks for promotional-email consent where the law needs it and gives a
+  // link that reopens the same checkout, which the reminder email uses (see server/reminders.ts).
+  const reminders = { consent_collection: { promotions: "auto" as const }, after_expiration: { recovery: { enabled: true } } };
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe().checkout.sessions.create(
+      process.env.CHECKOUT_REMINDERS === "off" ? params : { ...params, ...reminders },
+      { idempotencyKey: `checkout-${order.token}` },
+    );
+  } catch (e) {
+    // If Stripe refuses the reminder settings for this account, still let the customer pay.
+    if (process.env.CHECKOUT_REMINDERS === "off" || (e as { type?: string }).type !== "StripeInvalidRequestError") throw e;
+    console.error("Checkout without reminder settings:", (e as Error).message);
+    session = await stripe().checkout.sessions.create(params, { idempotencyKey: `checkout-plain-${order.token}` });
+  }
   await db.update(schema.orders).set({ stripeSessionId: session.id }).where(eq(schema.orders.number, order.number));
   if (!session.url) throw new Error("Stripe didn't return a checkout link");
   return session.url;
