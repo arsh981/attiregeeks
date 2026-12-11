@@ -6,6 +6,7 @@ export function AdminNav({ active }: { active: string }) {
     ["/admin", "Orders"],
     ["/admin/products", "Products"],
     ["/admin/reviews", "Reviews"],
+    ["/admin/subscribers", "Subscribers"],
     ["/admin/pages", "Pages"],
     ["/admin/setup", "Setup"],
   ];

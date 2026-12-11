@@ -65,6 +65,13 @@ export function whatsappLink() {
   return `https://wa.me/${number}?text=${encodeURIComponent("Hi AttireGeeks, I have a question about your clothing.")}`;
 }
 
+/** Tawk.to live chat: both IDs are in the widget code, embed.tawk.to/<property>/<widget>. */
+export function liveChatIds() {
+  const propertyId = process.env.TAWK_PROPERTY_ID?.trim();
+  const widgetId = process.env.TAWK_WIDGET_ID?.trim() || "default";
+  return propertyId ? { propertyId, widgetId } : null;
+}
+
 export const PAYMENT_METHODS = ["Visa", "Mastercard", "Amex", "Apple Pay", "Google Pay", "Discover"];
 
 /** Swatch colours for Printful colour names; anything unknown shows as a text button. */

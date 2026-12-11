@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { subscribeAction } from "@/app/(shop)/actions";
 
-/** "Subscribe to stay updated" box from the old footer. Sign-ups are emailed to ORDER_ALERT_EMAILS. */
+/** "Subscribe to stay updated" box from the old footer. Sign-ups go to /admin/subscribers and Resend. */
 export function Newsletter({ brandName }: { brandName: string }) {
   const [state, action, pending] = useActionState(subscribeAction, null);
   return (

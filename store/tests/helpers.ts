@@ -9,6 +9,7 @@ export async function resetDb() {
     db.delete(schema.products),
     db.delete(schema.reviews),
     db.delete(schema.pages),
+    db.delete(schema.subscribers),
   ]);
 }
 

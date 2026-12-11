@@ -4,7 +4,9 @@ import { db, schema } from "@/db";
 import { ClearCart } from "@/components/cart";
 import { PurchaseEvent } from "@/components/purchase-event";
 import { customerStatus, Tracking } from "@/components/status";
+import { ReviewForm } from "@/components/review-form";
 import { formatMoney } from "@/lib/money";
+import { orderCanBeReviewed, reviewableProducts } from "@/server/reviews";
 
 export const metadata = { title: "Your order", robots: { index: false } };
 
@@ -17,6 +19,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderNumber, order.number));
   const fulfillments = await db.select().from(schema.fulfillments).where(eq(schema.fulfillments.orderNumber, order.number));
   const justPaid = paid === "1";
+  const toReview = (await orderCanBeReviewed(order)) ? await reviewableProducts(order.number) : [];
+  const firstName = order.shippingAddress?.name?.split(" ")[0] ?? "";
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12">
@@ -82,6 +86,27 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
           </div>
         )}
       </dl>
+
+      {toReview.length > 0 && (
+        <section id="review" className="mt-12">
+          <h2 className="heading-neon text-2xl">Review your order</h2>
+          <p className="mt-1 text-sm text-white/60">Your review shows on the product page with a &ldquo;Verified buyer&rdquo; badge.</p>
+          <ul className="mt-6 space-y-4">
+            {toReview.map((p) => (
+              <li key={p.handle} className="card-neon p-5">
+                <div className="mb-3 font-semibold text-white">{p.title}</div>
+                {p.review ? (
+                  <p className="text-sm text-white/60">
+                    You gave it {"★".repeat(p.review.rating)}. {p.review.published ? "Thanks for your review!" : "Thanks! It'll appear once we've checked it."}
+                  </p>
+                ) : (
+                  <ReviewForm token={order.token} handle={p.handle} title={p.title} defaultName={firstName} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

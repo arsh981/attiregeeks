@@ -290,6 +290,8 @@ async function notifyShipped(f: Fulfillment, order: Order) {
       f.trackingUrl ? `Track it: ${f.trackingUrl}` : "",
       "",
       `Order status: ${orderUrl(order)}`,
+      "",
+      `Once it arrives, we'd love to hear what you think. Leave a review here: ${orderUrl(order)}#review`,
     ]
       .filter((l, i, arr) => l !== "" || arr[i - 1] !== "")
       .join("\n"),
