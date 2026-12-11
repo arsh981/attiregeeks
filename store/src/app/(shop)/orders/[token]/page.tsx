@@ -20,10 +20,10 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   return (
     <div className="mx-auto max-w-2xl px-4 py-12">
       {justPaid && <ClearCart />}
-      <h1 className="text-3xl font-black">
+      <h1 className="heading-neon text-3xl">
         {order.paymentStatus === "paid" ? "Thank you!" : justPaid ? "Confirming your payment…" : `Order #${order.number}`}
       </h1>
-      <p className="mt-2 text-neutral-600">
+      <p className="mt-2 text-white/70">
         {order.paymentStatus === "paid"
           ? `Order #${order.number} is confirmed. We've emailed a receipt${order.email ? ` to ${order.email}` : ""}.`
           : order.paymentStatus === "pending"
@@ -38,8 +38,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
       {fulfillments.length > 0 && (
         <ul className="mt-8 space-y-3">
           {fulfillments.map((f) => (
-            <li key={f.id} className="rounded-2xl bg-neutral-50 p-4">
-              <div className="text-sm text-neutral-500">{fulfillments.length > 1 ? (f.kind === "manual" ? "Shipped by our team" : "Made to order") : "Status"}</div>
+            <li key={f.id} className="card-neon p-4">
+              <div className="text-sm text-white/60">{fulfillments.length > 1 ? (f.kind === "manual" ? "Shipped by our team" : "Made to order") : "Status"}</div>
               <div className="font-semibold">{customerStatus(f)}</div>
               <Tracking f={f} />
             </li>
@@ -47,16 +47,16 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
         </ul>
       )}
 
-      <ul className="mt-8 divide-y divide-black/5 border-y border-black/5">
+      <ul className="mt-8 divide-y divide-white/10 border-y border-white/10">
         {items.map((i) => (
           <li key={i.id} className="flex items-center gap-4 py-4">
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-neutral-100">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#dfe6ff]">
               {/* eslint-disable-next-line @next/next/no-img-element -- CDN images */}
               {i.imageUrl && <img src={i.imageUrl} alt="" className="h-full w-full object-cover" />}
             </div>
             <div className="flex-1 text-sm">
-              <div className="font-medium">{i.productTitle}</div>
-              {i.variantTitle !== "Default Title" && <div className="text-neutral-500">{i.variantTitle}</div>}
+              <div className="font-medium text-white">{i.productTitle}</div>
+              {i.variantTitle !== "Default Title" && <div className="text-white/60">{i.variantTitle}</div>}
             </div>
             <div className="text-sm">
               {i.quantity} × {formatMoney(i.unitPriceCents, order.currency)}
@@ -69,12 +69,12 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
           <dt>Shipping</dt>
           <dd>{formatMoney(order.shippingCents, order.currency)}</dd>
         </div>
-        <div className="flex justify-between font-semibold">
+        <div className="flex justify-between font-semibold text-white">
           <dt>Total</dt>
           <dd>{formatMoney(order.totalCents, order.currency)}</dd>
         </div>
         {order.paidCurrency && order.paidAmount && order.paidCurrency !== order.currency && (
-          <div className="flex justify-between text-neutral-500">
+          <div className="flex justify-between text-white/60">
             <dt>You paid</dt>
             <dd>{formatMoney(order.paidAmount, order.paidCurrency)}</dd>
           </div>

@@ -53,7 +53,7 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 
 ### Before cancelling Shopify (step 4)
 
-- Product photos imported in step 7 still point at Shopify's image servers. They have to be copied to Cloudflare first (planned for the switchover step).
+- Product photos imported in step 7, and the logos in `src/lib/storefront.ts`, still point at Shopify's image servers. They have to be copied to Cloudflare first (planned for the switchover step).
 - Move attiregeeks.com's DNS from GoDaddy to Cloudflare and attach the domain to the Worker, then set `APP_URL=https://attiregeeks.com` and update the Stripe webhook address.
 
 ## Settings reference
@@ -68,7 +68,15 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 | `WELLNESS_HOSTS` | var | Extra hosts that should show the wellness site (e.g. a preview address) |
 | `PRINTFUL_CONFIRM_ORDERS` | var | `0` keeps Printful orders as drafts (testing) |
 | `STRIPE_ADAPTIVE_PRICING` | var | `0` turns off local currencies at checkout |
+| `HERO_IMAGE_URL` | var | The big photo at the top of the homepage (without it, a neon placeholder with a product photo shows) |
+| `LOGO_URL`, `WELLNESS_LOGO_URL` | var | Override the header logos |
+| `ANNOUNCEMENT_TEXT` | var | Text in the thin bar above the header |
+| `WHATSAPP_NUMBER` | var | Number for the floating "Chat with us" button; empty hides it |
 | `ADMIN_PASSWORD`, `CRON_SECRET`, `STRIPE_*`, `PRINTFUL_*`, `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `ORDER_ALERT_EMAILS` | secret | See the steps above |
+
+## Look
+
+The storefront copies the AttireGeeks Shopify theme: dark navy with a star field, cyan to purple neon buttons, gold prices, Montserrat headings and Inter text. Colours and button styles are in `src/app/globals.css`; menus, socials, footer text and colour swatches are in `src/lib/storefront.ts`. The header, footer and WhatsApp button are in `src/app/(shop)/layout.tsx`. The admin keeps a plain light look.
 
 ## How orders flow
 

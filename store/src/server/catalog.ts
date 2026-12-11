@@ -33,16 +33,27 @@ export async function getProduct(handle: string, brands: Brand[]) {
   return { product, variants };
 }
 
-/** Lowest price per product, for product cards. */
-export async function fromPrices(productIds: string[]) {
-  if (!productIds.length) return new Map<string, number>();
-  const rows = await db
-    .select({ productId: schema.variants.productId, price: schema.variants.priceCents })
-    .from(schema.variants)
-    .where(and(inArray(schema.variants.productId, productIds), eq(schema.variants.available, true)));
-  const m = new Map<string, number>();
-  for (const r of rows) m.set(r.productId, Math.min(m.get(r.productId) ?? Infinity, r.price));
+/** Lowest and highest available price per product, for product cards. */
+export async function priceRanges(productIds: string[]) {
+  const m = new Map<string, { min: number; max: number }>();
+  // D1 allows at most 100 bound parameters per query.
+  for (let i = 0; i < productIds.length; i += 90) {
+    const rows = await db
+      .select({ productId: schema.variants.productId, price: schema.variants.priceCents })
+      .from(schema.variants)
+      .where(and(inArray(schema.variants.productId, productIds.slice(i, i + 90)), eq(schema.variants.available, true)));
+    for (const r of rows) {
+      const cur = m.get(r.productId);
+      m.set(r.productId, { min: Math.min(cur?.min ?? Infinity, r.price), max: Math.max(cur?.max ?? -Infinity, r.price) });
+    }
+  }
   return m;
+}
+
+/** Lowest price per product. */
+export async function fromPrices(productIds: string[]) {
+  const ranges = await priceRanges(productIds);
+  return new Map([...ranges].map(([id, r]) => [id, r.min]));
 }
 
 export async function productTypes(brands: Brand[]) {
