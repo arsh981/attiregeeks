@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon, Logo, type IconName } from "@/components/icons";
+import { HubBar } from "@/components/hub-bar";
 
 const FEATURES: { icon: IconName; title: string; body: string }[] = [
   { icon: "bag", title: "Online ordering", body: "A pickup ordering page for every location, with a live order board for your staff." },
@@ -58,6 +59,7 @@ function Preview() {
 export default function Home() {
   return (
     <div className="overflow-hidden bg-white">
+      <HubBar />
       <header className="mx-auto flex max-w-6xl items-center justify-between p-5">
         <Logo />
         <nav className="flex items-center gap-2 text-sm">
