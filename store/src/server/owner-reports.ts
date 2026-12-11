@@ -5,6 +5,7 @@ import { appUrl, ownerEmails, storeCurrency } from "./config";
 import { sendEmail } from "./email";
 import { formatMoney } from "@/lib/money";
 import { stripe, stripeEnabled } from "./stripe";
+import { sendSms, type SmsResult } from "./sms";
 import { sendWhatsApp, type WhatsAppResult } from "./whatsapp";
 import { summarize } from "./owner-ai";
 
@@ -170,13 +171,14 @@ function factsForAi(s: OwnerSnapshot) {
   ].join("\n");
 }
 
-export type Delivery = { email: boolean; whatsapp: WhatsAppResult };
+export type Delivery = { email: boolean; whatsapp: WhatsAppResult; sms?: SmsResult };
 
-async function deliver(subject: string, text: string, now: Date): Promise<Delivery> {
+async function deliver(subject: string, text: string, now: Date, sms = false): Promise<Delivery> {
   const to = ownerEmails();
   const email = to.length ? await sendEmail({ to, subject, text }) : false;
   const whatsapp = await sendWhatsApp(`*${subject}*\n\n${text}`, now);
-  return { email, whatsapp };
+  if (!sms) return { email, whatsapp };
+  return { email, whatsapp, sms: await sendSms(`${subject}\n${text}`).catch(() => "failed" as const) };
 }
 
 export async function sendMorningBriefing(now = new Date()) {
@@ -203,9 +205,9 @@ export async function sendUrgentAlerts(now = new Date()) {
   const fresh = items.filter((i) => !seen.some((x) => x.key === i.key));
   if (!fresh.length) return { alerts: 0 };
   const subject = `⚠️ AttireGeeks: ${fresh.length} thing${fresh.length === 1 ? "" : "s"} need${fresh.length === 1 ? "s" : ""} you`;
-  const delivered = await deliver(subject, fresh.map((i) => `- ${i.line}`).join("\n") + `\n\nAdmin: ${appUrl("/admin")}`, now);
+  const delivered = await deliver(subject, fresh.map((i) => `- ${i.line}`).join("\n") + `\n\nAdmin: ${appUrl("/admin")}`, now, true);
   // Only remember them once they reached the owner, so a failed send retries next hour.
-  if (delivered.email || delivered.whatsapp === "sent") {
+  if (delivered.email || delivered.whatsapp === "sent" || delivered.sms === "sent") {
     await db.insert(schema.notices).values(fresh.map((i) => ({ key: i.key, at: now }))).onConflictDoNothing();
   }
   return { alerts: fresh.length, ...delivered };

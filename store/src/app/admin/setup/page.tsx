@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { appUrl, orderAlertEmails, storeCurrency } from "@/server/config";
 import { AdminNav } from "../nav";
 import { ActionForm } from "../ui";
+import { smsEnabled } from "@/server/sms";
 import { connectPrintfulWebhookAction } from "../actions";
 
 export const metadata = { title: "Setup", robots: { index: false } };
@@ -18,6 +19,7 @@ const SERVICES: { name: string; what: string; href: string; note?: string }[] = 
   { name: "Google Ads", what: "Ad conversion tracking (AW-17501535170).", href: "https://ads.google.com/" },
   { name: "Meta (Facebook/Instagram)", what: "Meta pixel 2000468010712008 for ads, plus the shop's Facebook and Instagram pages.", href: "https://business.facebook.com/events_manager2" },
   { name: "WhatsApp", what: "\"Talk to a person\" in the Ayra chat (and the green button when AI_CHAT=0) opens WhatsApp +1 778 909 9555.", href: "https://business.whatsapp.com/" },
+  { name: "Twilio", what: "Optional text-message (SMS) alerts for hand-ship orders and urgent problems. About US$1.15/month for the number plus under 1 cent a text.", href: "https://console.twilio.com/", note: "Account SID and Auth Token are on the console home page; buy a Canadian number under Phone Numbers" },
   { name: "GitHub", what: "The store's code (arsh981/attiregeeks, folder store). Changes merged to main deploy automatically.", href: "https://github.com/arsh981/attiregeeks" },
   { name: "GoDaddy", what: "Where attiregeeks.com is registered and its DNS lives today. Point DNS to Cloudflare at launch.", href: "https://dcc.godaddy.com/control/portfolio" },
   { name: "Shopify", what: "The old store. Keep until launch: product photos and the hero videos still load from Shopify's CDN. Cancel after they're copied.", href: "https://admin.shopify.com/" },
@@ -33,6 +35,7 @@ export default async function AdminSetup() {
     ["Printful webhook secret", !!process.env.PRINTFUL_WEBHOOK_SECRET, "PRINTFUL_WEBHOOK_SECRET"],
     ["Email sending (Resend)", !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM_ADDRESS, "RESEND_API_KEY and EMAIL_FROM_ADDRESS"],
     ["Hand-ship order alerts", orderAlertEmails().length > 0, "ORDER_ALERT_EMAILS"],
+    ["Text-message alerts (Twilio, optional)", smsEnabled(), "TWILIO_ACCOUNT_SID and TWILIO_FROM (variables), TWILIO_AUTH_TOKEN (secret), SMS_ALERTS_TO (your cell, e.g. 17789099555)"],
     ["Live chat (Tawk.to)", !!process.env.TAWK_PROPERTY_ID, "TAWK_PROPERTY_ID and TAWK_WIDGET_ID (variables)"],
     ["Customer sign-in with Google", !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET, "GOOGLE_CLIENT_ID (variable) and GOOGLE_CLIENT_SECRET (secret)"],
     ["Daily Printful check", !!process.env.CRON_SECRET, "CRON_SECRET"],

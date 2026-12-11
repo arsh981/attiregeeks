@@ -8,6 +8,7 @@ import type { Address } from "@/db/schema";
 import { BRANDS } from "@/lib/brand";
 import { formatMoney } from "@/lib/money";
 import { appUrl, orderAlertEmails, ownerEmails } from "./config";
+import { sendSms } from "./sms";
 import { sendWhatsApp } from "./whatsapp";
 import { sendEmail } from "./email";
 import { buildPrintfulOrder, createPrintfulOrder, getPrintfulOrder, type PrintfulOrder } from "./printful";
@@ -135,6 +136,7 @@ async function alertTeamToShip(order: Order, items: (typeof schema.orderItems.$i
   if (to.length) await sendEmail({ to, subject, text });
   else console.warn(`Order #${order.number} needs shipping by hand but no alert email is set`);
   await sendWhatsApp(`*${subject}*\n\n${text}`).catch((e) => console.error("WhatsApp ship alert failed", e));
+  await sendSms(`${subject}\n${appUrl(`/admin/orders/${order.number}`)}`).catch((e) => console.error("SMS ship alert failed", e));
 }
 
 /** Map Printful's order status onto ours. */
