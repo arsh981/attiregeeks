@@ -142,6 +142,12 @@ describe("WhatsApp stays free", () => {
     expect(await sendMorningBriefing(new Date(NOW.getTime() + 21 * HOUR))).toMatchObject({ whatsapp: "window_closed" });
   });
 
+  it("without the webhook, tries anyway and treats Meta's 24-hour refusal as window_closed", async () => {
+    delete process.env.WHATSAPP_APP_SECRET;
+    expect(await sendMorningBriefing(NOW)).toMatchObject({ whatsapp: "sent" });
+    expect(waCalls).toHaveLength(1);
+  });
+
   it("is off without WhatsApp settings", async () => {
     delete process.env.WHATSAPP_TOKEN;
     await wa.recordInbound(NOW);
