@@ -5,6 +5,7 @@ import { CartLink, CartProvider } from "@/components/cart";
 import { LiveChat } from "@/components/live-chat";
 import { Newsletter } from "@/components/newsletter";
 import { SiteHeader } from "@/components/site-header";
+import { Starfield } from "@/components/starfield";
 import { Analytics } from "@/components/analytics";
 import { SocialIcon } from "@/components/icons";
 import { SHOP_MENU } from "@/lib/collections";
@@ -104,6 +105,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
     <CartProvider>
       <Analytics />
       <div className="shop flex min-h-full flex-1 flex-col">
+        <Starfield />
         {/* Announcement */}
         <Link href="/collections/all" className="block border-b border-[var(--shop-line)] bg-night-950/60 py-2.5 text-center text-sm font-medium text-white/90 hover:text-white">
           {announcement()} <span aria-hidden="true">→</span>
@@ -188,7 +190,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
 
         {/* Footer */}
-        <footer className="mt-20 border-t border-[var(--shop-line)] bg-night-950/70">
+        <footer className="mt-20 border-t border-[var(--shop-line)]">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-2">
             <div>
               <p className="max-w-md text-sm leading-relaxed text-white/75">{FOOTER_ABOUT[site.brand]}</p>
