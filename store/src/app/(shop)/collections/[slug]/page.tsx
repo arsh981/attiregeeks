@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { findCollection, SHOP_MENU } from "@/lib/collections";
 import { slugify } from "@/lib/money";
 import { listProducts, priceRanges, productTypes } from "@/server/catalog";
 import { getSite } from "@/server/site";
@@ -29,10 +30,18 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
   const site = await getSite();
   const types = await productTypes(site.brands);
   const wanted = slugify(decodeURIComponent(slug));
-  const type = slug === "all" ? undefined : types.find((t) => slugify(t) === wanted);
+  const collection = findCollection(wanted);
+  const type = slug === "all" || collection ? undefined : types.find((t) => slugify(t) === wanted);
   let products = await listProducts(site.brands, type);
   let heading = type ?? "Products";
-  if (slug !== "all" && !type) {
+  if (collection) {
+    // Same products and order as the live site's collection, plus newer products of the same category.
+    const byHandle = new Map(products.map((p) => [p.handle, p]));
+    const listed = collection.handles.map((h) => byHandle.get(h)).filter((p) => !!p);
+    const extra = collection.type ? products.filter((p) => p.productType === collection.type && !collection.handles.includes(p.handle)) : [];
+    products = [...listed, ...extra];
+    heading = collection.title;
+  } else if (slug !== "all" && !type) {
     // Old Shopify collections were often tag based (e.g. /collections/love-tees).
     products = products.filter((p) => p.tags.some((t) => slugify(t) === wanted));
     if (!products.length) redirect("/collections/all");
@@ -64,10 +73,26 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">
       <h1 className="heading-neon text-4xl md:text-5xl">{heading}</h1>
-      <form action={type ? `/collections/${slugify(type)}` : "/collections/all"} className="panel-neon mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl px-4 py-3">
+      <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className="panel-neon mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl px-4 py-3">
         {q && <input type="hidden" name="q" value={q} />}
         {brandFilter && <input type="hidden" name="brand" value={brandFilter} />}
-        {types.length > 1 && (
+        {collection && (
+          <div className="flex items-center gap-3">
+            <span className="font-display text-xs font-bold tracking-wider text-white/80 uppercase">{collection.group}:</span>
+            <span className="flex flex-wrap gap-1.5">
+              {(SHOP_MENU.find((g) => g.title === collection.group)?.collections ?? []).map((c) => (
+                <Link
+                  key={c.slug}
+                  href={`/collections/${c.slug}`}
+                  className={`rounded-full px-3 py-1 text-xs tracking-wider uppercase ${c.slug === collection.slug ? "bg-white/10 text-white" : "text-white/70 hover:text-white"}`}
+                >
+                  {c.label}
+                </Link>
+              ))}
+            </span>
+          </div>
+        )}
+        {!collection && types.length > 1 && (
           <div className="flex items-center gap-3">
             <span className="font-display text-xs font-bold tracking-wider text-white/80 uppercase">Filter:</span>
             <TypeLinks types={types} current={type} />

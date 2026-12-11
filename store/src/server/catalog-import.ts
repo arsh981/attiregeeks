@@ -100,7 +100,8 @@ export function mapShopifyProduct(sp: ShopifyProduct, printful: Map<string, Prin
   const haystack = `${sp.title} ${sp.product_type} ${tags.join(" ")}`;
   const matches = sp.variants.map((v) => printful.get(String(v.id)) ?? null);
   const isPrintful = matches.some(Boolean);
-  const isWellness = !isPrintful && WELLNESS.test(haystack);
+  // Printful lists every Shopify product (even ignored ones), so shilajit can look "in Printful": the title decides.
+  const isWellness = /shilajit/i.test(sp.title) || (!isPrintful && WELLNESS.test(haystack));
   const warnings: string[] = [];
   if (isPrintful && matches.some((m) => !m)) warnings.push(`${sp.title}: some sizes/colours aren't in Printful and are hidden`);
   if (!isPrintful && !isWellness && !SIGNAGE.test(haystack)) warnings.push(`${sp.title}: not in Printful, imported hidden as a hand-shipped product`);
@@ -116,7 +117,7 @@ export function mapShopifyProduct(sp: ShopifyProduct, printful: Map<string, Prin
       title: sp.title,
       descriptionHtml: sp.body_html ?? "",
       brand: isWellness ? "wellness" : "attire",
-      fulfillment: isPrintful ? "printful" : "manual",
+      fulfillment: isPrintful && !isWellness ? "printful" : "manual",
       productType: inferProductType(sp.title, sp.product_type),
       tags,
       images: sp.images.map((i) => i.src),

@@ -1,70 +1,266 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type WardrobeItem = { colour: string; front: string; back: string | null };
 
+// Same numbers as the Shopify theme's wardrobe script.
+const SX = 0.3; // side garments are squeezed to 30% width…
+const SY = 0.9; // …and 90% height, so they look like they hang edge-on
+const DUR = 750;
+
 /**
- * The "wardrobe" gallery from the Shopify theme: the chosen colour hangs in front
- * on a rail, the other colours hang to the right; tap one to try it on.
+ * The "wardrobe" gallery from the Shopify theme: every colour hangs on a rail, the chosen one
+ * faces you in the middle and the rest hang side-on to its left and right. Picking a colour
+ * slides the rail and the garments sway. Photos get their white background cut out so they
+ * hang like real clothes.
  */
 export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem[]; active: string; onPick: (colour: string) => void; title: string }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const els = useRef<(HTMLButtonElement | null)[]>([]);
+  const prev = useRef<number | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [cut, setCut] = useState<Record<string, string | false>>({});
   const [back, setBack] = useState(false);
-  const [swing, setSwing] = useState(0);
-  const current = items.find((i) => i.colour === active) ?? items[0];
-  const others = items.filter((i) => i !== current);
-  const showBack = back && !!current.back;
+  const [turning, setTurning] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const sel = Math.max(0, items.findIndex((i) => i.colour === active));
+  const current = items[sel];
+
+  useEffect(() => {
+    const el = stage.current!;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const srcs = [...new Set(items.flatMap((i) => (i.back ? [i.front, i.back] : [i.front])))];
+    for (const src of srcs) cutout(src).then((url) => alive && setCut((c) => ({ ...c, [src]: url })));
+    const t = setTimeout(() => alive && setTimedOut(true), 5000);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [items]);
+
+  // Position the garments (imperatively, like the theme, so the slide can start from the old spot).
+  useLayoutEffect(() => {
+    if (!size.w) return;
+    const g = geom(size.w, size.h);
+    stage.current!.querySelector<HTMLElement>(".wd-rod")!.style.top = `${g.rod - 3}px`;
+    const from = prev.current;
+    const animate = from !== null && from !== sel;
+    els.current.forEach((el, i) => {
+      if (!el) return;
+      el.style.width = `${g.iw}px`;
+      el.style.height = `${g.iw * 1.04}px`;
+      el.style.top = `${g.rod - g.iw * 0.012}px`;
+      el.querySelectorAll<HTMLElement>(".wd-img").forEach((img) => (img.style.top = `${g.iw * -0.035}px`));
+      el.style.zIndex = String(pos(i, sel, g).z);
+      if (animate) {
+        const a = pos(i, from, g);
+        el.style.transition = "none";
+        el.style.transform = `translateX(${a.x}px) ${a.t}`;
+      }
+    });
+    if (animate) void stage.current!.offsetWidth;
+    els.current.forEach((el, i) => {
+      if (!el) return;
+      const b = pos(i, sel, g);
+      el.style.transition = animate ? `transform ${DUR}ms cubic-bezier(.3,.8,.3,1), opacity .4s` : "opacity .4s";
+      el.style.transform = `translateX(${b.x}px) ${b.t}`;
+      if (animate) {
+        const a = pos(i, from, g);
+        if (Math.abs(b.x - a.x) > 1) {
+          const sw = el.querySelector<HTMLElement>(".wd-sw")!;
+          sw.style.setProperty("--dir", b.x > a.x ? "1" : "-1");
+          sw.style.animation = "none";
+          void sw.offsetWidth;
+          sw.style.animation = "wd-sway 1.25s ease-out";
+        }
+      }
+    });
+    prev.current = sel;
+  }, [sel, size, items.length]);
+
+  const loading = !size.w || (!timedOut && items.some((i) => cut[i.front] === undefined));
+  const srcFor = (src: string) => (cut[src] ? (cut[src] as string) : src);
+  const hasBack = !!current?.back;
+
+  const flip = () => {
+    setTurning(true);
+    setTimeout(() => setBack((b) => !b), 250);
+    setTimeout(() => setTurning(false), 500);
+  };
 
   return (
-    <div className="wd-stage" aria-label="Wardrobe" role="region">
-      <div className="wd-rod" />
-      <div className="wd-shelf" />
-      {/* The colours waiting on the right of the rail */}
-      {others.map((item, i) => {
-        const step = others.length > 1 ? Math.min(9, 30 / (others.length - 1)) : 0;
-        return (
-          <button
-            key={item.colour}
-            type="button"
-            aria-label={`Show ${item.colour}`}
-            onClick={() => {
-              onPick(item.colour);
-              setBack(false);
-              setSwing((n) => n + 1);
-            }}
-            className="wd-g"
-            style={{ left: `${62 + i * step}%`, width: "30%", zIndex: 50 - i }}
-          >
+    <div ref={stage} className={`wd-stage${loading ? " wd-loading" : ""}${back && hasBack ? " wd-back" : ""}${turning ? " wd-turning" : ""}`} role="group" aria-label="Wardrobe">
+      <span className="wd-rod" />
+      <span className="wd-shelf" />
+      {items.map((item, i) => (
+        <button
+          key={item.colour}
+          ref={(el) => {
+            els.current[i] = el;
+          }}
+          type="button"
+          aria-pressed={i === sel}
+          aria-label={i === sel ? `${title} in ${item.colour}` : `Try on ${item.colour}`}
+          onClick={() => {
+            if (i === sel) return;
+            setBack(false);
+            onPick(item.colour);
+          }}
+          className={`wd-g${i === sel ? " wd-on" : ""}${cut[item.front] === false ? " wd-raw" : ""}${item.back ? " wd-hasb" : ""}`}
+        >
+          <span className="wd-sw">
             <Hanger />
-            {/* eslint-disable-next-line @next/next/no-img-element -- CDN mockups */}
-            <img src={item.front} alt={`${title} – ${item.colour}`} className="wd-img" loading="lazy" />
-          </button>
-        );
-      })}
-      {/* The colour being tried on */}
-      <div key={`${current.colour}-${swing}`} className="wd-g wd-on wd-swing" style={{ left: "6%", width: "54%", zIndex: 100 }}>
-        <Hanger />
-        {/* eslint-disable-next-line @next/next/no-img-element -- CDN mockups */}
-        <img src={showBack ? current.back! : current.front} alt={`${title} – ${current.colour}${showBack ? " (back)" : ""}`} className="wd-img" />
-      </div>
-      <div className="wd-hud">
-        Wardrobe · <b>{current.colour}</b>
-      </div>
-      {others.length > 0 && <div className="wd-hint">Tap a colour to try it on ▸</div>}
-      {current.back && (
-        <button type="button" className="wd-flip" onClick={() => setBack((b) => !b)}>
-          ↻ {showBack ? "Front view" : "Back view"}
+            {/* eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs) */}
+            <img src={srcFor(item.front)} alt="" className="wd-img" draggable={false} />
+            {item.back && (
+              // eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs)
+              <img src={srcFor(item.back)} alt="" className="wd-img wd-bk" draggable={false} />
+            )}
+          </span>
+        </button>
+      ))}
+      <span className="wd-hud">
+        Wardrobe · <b>{current?.colour}</b>
+      </span>
+      {items.length > 1 && <span className="wd-hint">Tap a colour to try it on ▸</span>}
+      {hasBack && (
+        <button type="button" className="wd-turn" aria-pressed={back} onClick={flip}>
+          ↻ {back ? "Front view" : "Back view"}
         </button>
       )}
     </div>
   );
 }
 
+type Geom = { cw: number; ch: number; iw: number; rod: number };
+
+function geom(cw: number, ch: number): Geom {
+  return { cw, ch, iw: Math.min(cw * 0.54, ch * 0.78), rod: ch * 0.085 };
+}
+
+function pos(i: number, s: number, g: Geom) {
+  const c = g.cw / 2 - g.iw / 2;
+  if (i === s) return { x: c, t: "scale(1)", z: 100 };
+  const d = i - s;
+  const sg = d > 0 ? 1 : -1;
+  const k = Math.abs(d) - 1;
+  const near = g.iw / 2 + g.iw * SX * 0.25 + 4;
+  const step = g.iw * SX * 0.36;
+  return { x: c + sg * (near + k * step), t: `scale(${SX},${SY})`, z: 50 - Math.abs(d) };
+}
+
 function Hanger() {
   return (
-    <svg className="wd-hanger" viewBox="0 0 100 40" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-      <path d="M50 14c0-5 7-5 7-10S53 -2 50 1" />
-      <path d="M50 14 8 36h84L50 14Z" />
+    <svg className="wd-hanger" viewBox="0 0 100 60" aria-hidden="true">
+      <path d="M50 22V15c0-2.6 2.3-3.4 4.3-4.8A6 6 0 1 0 44.6 5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
+      <path d="M50 22 5 52h90Z" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinejoin="round" />
     </svg>
   );
+}
+
+const cache = new Map<string, Promise<string | false>>();
+
+/** A smaller copy from the Shopify CDN, so cutting out is quick. */
+function sized(src: string) {
+  try {
+    const u = new URL(src);
+    if (u.hostname === "cdn.shopify.com" || u.pathname.includes("/cdn/shop/")) u.searchParams.set("width", "900");
+    return u.toString();
+  } catch {
+    return src;
+  }
+}
+
+/**
+ * Cut the white studio background out of a mockup (flood fill from the edges, like the theme does)
+ * and return a transparent PNG, or false if the image can't be read.
+ */
+function cutout(src: string): Promise<string | false> {
+  if (cache.has(src)) return cache.get(src)!;
+  const job = new Promise<string | false>((resolve) => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => {
+      try {
+        const w = im.naturalWidth;
+        const h = im.naturalHeight;
+        const cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        const x = cv.getContext("2d", { willReadFrequently: true })!;
+        x.drawImage(im, 0, 0);
+        const d = x.getImageData(0, 0, w, h);
+        const p = d.data;
+        const n = w * h;
+        const bg = new Uint8Array(n);
+        const q = new Int32Array(n);
+        let T = 232;
+        const white = (i: number) => {
+          const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2];
+          const mn = Math.min(r, g, b), mx = Math.max(r, g, b);
+          return mn > T && mx - mn < 16;
+        };
+        const fill = () => {
+          let qh = 0, qt = 0;
+          const push = (i: number) => {
+            if (!bg[i] && white(i)) {
+              bg[i] = 1;
+              q[qt++] = i;
+            }
+          };
+          for (let i = 0; i < w; i++) {
+            push(i);
+            push(n - 1 - i);
+          }
+          for (let j = 0; j < h; j++) {
+            push(j * w);
+            push(j * w + w - 1);
+          }
+          while (qh < qt) {
+            const k = q[qh++], cx = k % w;
+            if (cx > 0) push(k - 1);
+            if (cx < w - 1) push(k + 1);
+            if (k >= w) push(k - w);
+            if (k < n - w) push(k + w);
+          }
+        };
+        fill();
+        let filled = 0;
+        for (let z = 0; z < n; z++) filled += bg[z];
+        if (filled > n * 0.9) {
+          // Probably a white garment: only remove pure white.
+          T = 252;
+          bg.fill(0);
+          fill();
+        }
+        for (let m = 0; m < n; m++) {
+          if (bg[m]) {
+            p[m * 4 + 3] = 0;
+            continue;
+          }
+          const cx = m % w;
+          const edge = (cx > 0 && bg[m - 1]) || (cx < w - 1 && bg[m + 1]) || (m >= w && bg[m - w]) || (m < n - w && bg[m + w]);
+          if (edge) {
+            const mn = Math.min(p[m * 4], p[m * 4 + 1], p[m * 4 + 2]);
+            if (mn > 180) p[m * 4 + 3] = Math.round(255 * Math.min(1, (255 - mn) / 75));
+          }
+        }
+        x.putImageData(d, 0, 0);
+        resolve(cv.toDataURL("image/png"));
+      } catch {
+        resolve(false);
+      }
+    };
+    im.onerror = () => resolve(false);
+    im.src = sized(src);
+  });
+  cache.set(src, job);
+  return job;
 }

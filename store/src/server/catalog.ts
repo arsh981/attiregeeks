@@ -1,11 +1,40 @@
 import "server-only";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, notLike, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Brand } from "@/lib/brand";
-import { mapShopifyProduct, type PrintfulMatch, type ShopifyProduct } from "./catalog-import";
+import { inferProductType, mapShopifyProduct, type PrintfulMatch, type ShopifyProduct } from "./catalog-import";
 import { getSyncProduct, listSyncProducts } from "./printful";
 
+/** Rows imported before shilajit was always tagged WellnessGeeks still say "attire"; keep them off the main store anyway. */
+const noShilajit = (brands: Brand[]) => (brands.includes("wellness") ? undefined : notLike(schema.products.title, "%hilajit%"));
+
+let repaired = false;
+/**
+ * Products imported before categories were guessed from titles have no type, and shilajit could be
+ * filed under AttireGeeks. Fix those rows once per server start so nobody has to re-run the import.
+ */
+async function repairOldImports() {
+  if (repaired) return;
+  repaired = true;
+  try {
+    const rows = await db.select({ id: schema.products.id, title: schema.products.title, type: schema.products.productType, brand: schema.products.brand }).from(schema.products);
+    for (const r of rows) {
+      const type = inferProductType(r.title, r.type);
+      const wellness = /shilajit/i.test(r.title) && r.brand !== "wellness";
+      if (type === r.type && !wellness) continue;
+      await db
+        .update(schema.products)
+        .set(wellness ? { productType: type, brand: "wellness", fulfillment: "manual" } : { productType: type })
+        .where(eq(schema.products.id, r.id));
+    }
+  } catch (e) {
+    repaired = false;
+    console.error("repairOldImports failed", e);
+  }
+}
+
 export async function listProducts(brands: Brand[], productType?: string) {
+  await repairOldImports();
   return db
     .select()
     .from(schema.products)
@@ -13,6 +42,7 @@ export async function listProducts(brands: Brand[], productType?: string) {
       and(
         eq(schema.products.visible, true),
         inArray(schema.products.brand, brands),
+        noShilajit(brands),
         productType ? eq(schema.products.productType, productType) : undefined,
       ),
     )
@@ -23,7 +53,7 @@ export async function getProduct(handle: string, brands: Brand[]) {
   const [product] = await db
     .select()
     .from(schema.products)
-    .where(and(eq(schema.products.handle, handle), eq(schema.products.visible, true), inArray(schema.products.brand, brands)));
+    .where(and(eq(schema.products.handle, handle), eq(schema.products.visible, true), inArray(schema.products.brand, brands), noShilajit(brands)));
   if (!product) return null;
   const variants = await db
     .select()
@@ -57,10 +87,11 @@ export async function fromPrices(productIds: string[]) {
 }
 
 export async function productTypes(brands: Brand[]) {
+  await repairOldImports();
   const rows = await db
     .selectDistinct({ t: schema.products.productType })
     .from(schema.products)
-    .where(and(eq(schema.products.visible, true), inArray(schema.products.brand, brands)));
+    .where(and(eq(schema.products.visible, true), inArray(schema.products.brand, brands), noShilajit(brands)));
   return rows.map((r) => r.t).filter(Boolean).sort();
 }
 
