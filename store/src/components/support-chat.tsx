@@ -78,7 +78,7 @@ export function SupportChat({ brandName, whatsapp }: { brandName: string; whatsa
         <div
           role="dialog"
           aria-label="Ayra, AI shopping assistant"
-          className="panel-neon fixed right-3 bottom-20 z-50 bg-night-950/95 backdrop-blur flex max-h-[min(560px,calc(100dvh-7rem))] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden text-sm"
+          className="panel-neon fixed right-3 bottom-20 md:bottom-24 z-50 bg-night-950/95 backdrop-blur flex max-h-[min(560px,calc(100dvh-7rem))] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden text-sm"
         >
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <div className="flex items-center gap-3">
@@ -151,12 +151,20 @@ export function SupportChat({ brandName, whatsapp }: { brandName: string; whatsa
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={open ? "Close chat" : "Ask Ayra, our AI assistant"}
-        className="btn-neon fixed right-4 bottom-4 z-50 inline-flex items-center gap-2 rounded-full p-3.5 md:px-4 md:py-3"
+        title={open ? "Close chat" : "Ask Ayra, our AI assistant"}
+        className="ayra-orb fixed right-4 bottom-4 z-50 grid h-14 w-14 place-items-center rounded-full text-white md:h-16 md:w-16"
       >
-        <svg viewBox="0 0 24 24" className="h-6 w-6 md:h-5 md:w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" strokeLinejoin="round" />
-        </svg>
-        <span className="hidden md:inline">{open ? "Close" : "Ask Ayra"}</span>
+        {open ? (
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="h-7 w-7 md:h-8 md:w-8" fill="currentColor" aria-hidden="true">
+            <path d="M10 2.5l1.6 4.6a3 3 0 0 0 1.8 1.8L18 10.5l-4.6 1.6a3 3 0 0 0-1.8 1.8L10 18.5l-1.6-4.6a3 3 0 0 0-1.8-1.8L2 10.5l4.6-1.6a3 3 0 0 0 1.8-1.8L10 2.5Z" />
+            <path d="M18.5 14l.8 2.2a1.5 1.5 0 0 0 .9.9l2.3.8-2.3.8a1.5 1.5 0 0 0-.9.9l-.8 2.3-.8-2.3a1.5 1.5 0 0 0-.9-.9l-2.3-.8 2.3-.8a1.5 1.5 0 0 0 .9-.9l.8-2.2Z" opacity="0.85" />
+          </svg>
+        )}
+        <span className="sr-only">{open ? "Close chat" : "Ask Ayra"}</span>
       </button>
     </>
   );
