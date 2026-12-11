@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { findCollection, SHOP_MENU } from "@/lib/collections";
@@ -17,6 +18,14 @@ const SORTS: [string, string][] = [
 
 function one(v: string | string[] | undefined) {
   return Array.isArray(v) ? v[0] : v;
+}
+
+export async function generateMetadata({ params }: PageProps<"/collections/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  const c = findCollection(slugify(decodeURIComponent(slug)));
+  const title = c?.title ?? (slug === "all" ? "Products" : decodeURIComponent(slug).replace(/-/g, " "));
+  const description = c?.description?.replace(/\s+/g, " ").trim().slice(0, 160);
+  return { title, description, alternates: { canonical: `/collections/${slug}` }, openGraph: { title, description, url: `/collections/${slug}` } };
 }
 
 /** /collections/all, or one product type, e.g. /collections/hoodies. ?q= searches, ?sort= sorts. */

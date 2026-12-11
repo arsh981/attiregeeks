@@ -1,14 +1,31 @@
 import type { Metadata } from "next";
 import { Inter, Montserrat } from "next/font/google";
 import { getSite } from "@/server/site";
+import { logoFor } from "@/lib/storefront";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["600", "700", "800"] });
 
+/** Home page title and description, copied from the live Shopify store so search results stay the same. */
+const HOME_SEO: Partial<Record<string, { title: string; description: string }>> = {
+  attire: {
+    title: "AttireGeeks – Believe in God | Faith-Inspired Streetwear",
+    description: "Faith-inspired hoodies and tees with messages of faith, love and grit. Printed to order and shipped worldwide. Believe in God.",
+  },
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
-  return { title: { default: `${site.name} | ${site.tagline}`, template: `%s | ${site.name}` }, description: site.tagline };
+  const home = HOME_SEO[site.brand] ?? { title: `${site.name} | ${site.tagline}`, description: site.tagline };
+  const image = { url: logoFor(site.brand), width: 1200, height: 628, alt: site.name };
+  return {
+    metadataBase: new URL(site.origin),
+    title: { default: home.title, template: `%s – ${site.name}` },
+    description: home.description,
+    openGraph: { siteName: site.name, type: "website", title: home.title, description: home.description, images: [image] },
+    twitter: { card: "summary_large_image", title: home.title, description: home.description, images: [image.url] },
+  };
 }
 
 /** Shared shell. The storefront look lives in (shop)/layout.tsx; /admin stays plain. */

@@ -10,6 +10,9 @@ import { ProductGrid } from "@/components/product-grid";
 
 type Product = Awaited<ReturnType<typeof listProducts>>[number];
 
+
+export const metadata = { alternates: { canonical: "/" } };
+
 export default async function Home() {
   const site = await getSite();
   const products = await listProducts(site.brands);

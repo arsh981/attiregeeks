@@ -16,7 +16,14 @@ export async function generateMetadata({ params }: PageProps<"/products/[handle]
   const found = await getProduct(handle, site.brands);
   if (!found) return {};
   const text = found.product.descriptionHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
-  return { title: found.product.title, description: text, openGraph: { images: found.product.images.slice(0, 1) } };
+  const images = found.product.images.slice(0, 1);
+  return {
+    title: found.product.title,
+    description: text,
+    alternates: { canonical: `/products/${handle}` },
+    openGraph: { title: found.product.title, description: text, images, url: `/products/${handle}` },
+    twitter: { card: "summary_large_image", title: found.product.title, description: text, images },
+  };
 }
 
 function Stars({ value }: { value: number }) {
