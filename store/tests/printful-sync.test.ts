@@ -78,32 +78,43 @@ describe("syncFromPrintful", () => {
 });
 
 describe("Printful order body", () => {
-  it("leaves out print files the orders API refuses (DTF inside label, previews)", async () => {
+  const item = (garmentColour: string) => ({
+    externalId: "x",
+    variantId: 15873,
+    quantity: 1,
+    name: "Tee",
+    retailPriceCents: 2000,
+    options: [],
+    garmentColour,
+    files: [
+      { type: "front_dtf", id: 879132097 },
+      { type: "label_inside_dtf", id: 879139489 },
+      { type: "preview", id: 1 },
+    ],
+  });
+  const body = async (colour: string) => {
     const { buildPrintfulOrder } = await import("@/server/printful");
-    const body = buildPrintfulOrder({
+    return buildPrintfulOrder({
       externalId: "1005",
       currency: "cad",
       address: { name: "A", line1: "1 St", city: "Surrey", state: "BC", country: "CA", postalCode: "V3S 0A1" },
-      items: [
-        {
-          externalId: "x",
-          variantId: 15873,
-          quantity: 1,
-          name: "Tee",
-          retailPriceCents: 2000,
-          options: [],
-          files: [
-            { type: "front_dtf", id: 879132097 },
-            { type: "label_inside_dtf", id: 879139489 },
-            { type: "preview", id: 1 },
-            { type: "label_inside", id: 2 },
-          ],
-        },
-      ],
+      items: [item(colour)],
     });
-    expect(body.items[0].files).toEqual([
+  };
+
+  it("swaps the designer neck label for the white logo on dark shirts and drops previews", async () => {
+    expect((await body("Purple")).items[0].files).toEqual([
       { type: "front_dtf", id: 879132097 },
-      { type: "label_inside", id: 2 },
+      { type: "label_inside_dtf", id: 659919572 },
     ]);
+  });
+  it("uses the black logo on light shirts", async () => {
+    expect((await body("White")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825 });
+    expect((await body("Daisy")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825 });
+  });
+  it("can turn the label off", async () => {
+    vi.stubEnv("PRINTFUL_LABEL_WHITE_FILE_ID", "off");
+    expect((await body("Black")).items[0].files).toEqual([{ type: "front_dtf", id: 879132097 }]);
+    vi.unstubAllEnvs();
   });
 });

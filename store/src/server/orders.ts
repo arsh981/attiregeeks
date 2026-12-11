@@ -1,4 +1,5 @@
 import "server-only";
+import { swatchFor } from "@/lib/storefront";
 import type Stripe from "stripe";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -175,6 +176,7 @@ export async function submitToPrintful(fulfillmentId: string) {
               variantId: v.printfulVariantId,
               quantity: i.quantity,
               files: v.printfulFiles,
+              garmentColour: garmentColour(i.variantTitle),
               options: v.printfulOptions,
               name: `${i.productTitle}${variantSuffix(i.variantTitle)}`,
               retailPriceCents: i.unitPriceCents,
@@ -316,4 +318,10 @@ export async function syncOpenPrintfulOrders() {
     }
   }
   return { checked, open: open.length };
+}
+
+/** The colour part of a variant title like "Purple / S" (the part with a known swatch, else the first). */
+function garmentColour(variantTitle: string) {
+  const parts = variantTitle.split(" / ").map((p) => p.trim()).filter(Boolean);
+  return parts.find((p) => swatchFor(p)) ?? parts[0] ?? null;
 }
