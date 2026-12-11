@@ -6,6 +6,21 @@ import { connectPrintfulWebhookAction } from "../actions";
 
 export const metadata = { title: "Setup", robots: { index: false } };
 
+/** Every outside account the store relies on, with what it does and where to manage it. Links and notes only, never keys. */
+const SERVICES: { name: string; what: string; href: string; note?: string }[] = [
+  { name: "Cloudflare", what: "Hosts the store (Worker attiregeeks-store), its database (D1) and the settings/secrets. DNS moves here from GoDaddy at launch.", href: "https://dash.cloudflare.com/", note: "Workers & Pages → attiregeeks-store → Settings → Variables and secrets" },
+  { name: "Stripe", what: "Takes card, Apple Pay and Google Pay payments, refunds, payouts. Sends paid orders to the store by webhook.", href: "https://dashboard.stripe.com/", note: "Developers → Webhooks for the store's webhook" },
+  { name: "Printful", what: "Makes and ships the clothing. Stores: Worldwide (Shopify-linked, ID 12159042), Canada, and the Manual/API store for new orders.", href: "https://www.printful.com/dashboard", note: "Settings → Stores; Developers → API tokens" },
+  { name: "Resend", what: "Sends order receipts, shipping emails and hand-ship (shilajit) alerts.", href: "https://resend.com/emails" },
+  { name: "Google Analytics", what: "Visitor and sales tracking (G-1V0C74P3Y6).", href: "https://analytics.google.com/" },
+  { name: "Google Ads", what: "Ad conversion tracking (AW-17501535170).", href: "https://ads.google.com/" },
+  { name: "Meta (Facebook/Instagram)", what: "Meta pixel 2000468010712008 for ads, plus the shop's Facebook and Instagram pages.", href: "https://business.facebook.com/events_manager2" },
+  { name: "WhatsApp", what: "The green Chat with us button opens WhatsApp +1 778 909 9555.", href: "https://business.whatsapp.com/" },
+  { name: "GitHub", what: "The store's code (arsh981/attiregeeks, folder store). Changes merged to main deploy automatically.", href: "https://github.com/arsh981/attiregeeks" },
+  { name: "GoDaddy", what: "Where attiregeeks.com is registered and its DNS lives today. Point DNS to Cloudflare at launch.", href: "https://dcc.godaddy.com/control/portfolio" },
+  { name: "Shopify", what: "The old store. Keep until launch: product photos and the hero videos still load from Shopify's CDN. Cancel after they're copied.", href: "https://admin.shopify.com/" },
+];
+
 export default async function AdminSetup() {
   await requireAdmin();
   const checks: [string, boolean, string][] = [
@@ -39,6 +54,21 @@ export default async function AdminSetup() {
         <h2 className="font-semibold">Printful shipping updates</h2>
         <p className="mt-1 text-sm text-neutral-600">Press once after the Printful settings are in, so Printful tells the store when orders ship.</p>
         <ActionForm action={connectPrintfulWebhookAction} submit="Connect Printful updates" className="mt-4" />
+      </section>
+      <section className="mt-6 rounded-2xl bg-neutral-50 p-5">
+        <h2 className="font-semibold">Accounts &amp; services</h2>
+        <p className="mt-1 text-sm text-neutral-600">Everything the store uses, and where to log in. Keys and passwords are never shown here.</p>
+        <ul className="mt-3 divide-y divide-black/5">
+          {SERVICES.map((s) => (
+            <li key={s.name} className="py-3 text-sm">
+              <a href={s.href} target="_blank" rel="noreferrer" className="font-semibold underline">
+                {s.name} ↗
+              </a>
+              <p className="text-neutral-700">{s.what}</p>
+              {s.note && <p className="text-xs text-neutral-500">{s.note}</p>}
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );
