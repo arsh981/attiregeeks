@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: p.updatedAt ?? undefined,
       changeFrequency: "weekly" as const,
       priority: 0.8,
-      ...(p.images[0] ? { images: [p.images[0]] } : {}),
+      ...(p.images[0] ? { images: [p.images[0].startsWith("/") ? url(p.images[0]) : p.images[0]] } : {}),
     })),
     ...pages.map((p) => ({ url: url(`/pages/${p.slug}`), lastModified: p.updatedAt, changeFrequency: "monthly" as const, priority: 0.4 })),
   ];

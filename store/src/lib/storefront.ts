@@ -3,26 +3,36 @@ import type { Brand } from "./brand";
 
 /**
  * Look-and-feel settings copied from the AttireGeeks Shopify theme.
- * Images still point at Shopify's CDN; copy them to Cloudflare before
- * Shopify is cancelled (step 4) and change the URLs here, or set the
- * LOGO_URL / HERO_VIDEO_URL / HERO_VIDEO_MOBILE_URL variables in Cloudflare.
+ * The logo, share image, hero videos and product photos were copied off
+ * Shopify into public/media, so nothing breaks when Shopify is cancelled.
+ * LOGO_URL / HERO_VIDEO_URL / HERO_VIDEO_MOBILE_URL in Cloudflare still override them.
  */
-const SHOPIFY_FILES = "https://attiregeeks.com/cdn/shop/files";
-
 export const LOGOS: Record<Brand, string> = {
-  attire: `${SHOPIFY_FILES}/attire_geeks_black.png`,
-  wellness: `${SHOPIFY_FILES}/wellness_geeks_black.png`,
+  attire: "/media/brand/attire_geeks_black.png",
+  wellness: "/media/brand/wellness_geeks_black.png",
 };
 
+/** Logo on a white 1200x628 card, for link previews. */
+export const SHARE_IMAGES: Record<Brand, string> = {
+  attire: "/media/brand/attiregeeks-og.png",
+  wellness: "/media/brand/wellnessgeeks-og.png",
+};
+
+/** Turns a /media/... path into a full address, for emails, Stripe and link previews. */
+export function absoluteUrl(url: string, origin = process.env.APP_URL || "http://localhost:3000") {
+  return url.startsWith("/") ? `${origin.replace(/\/$/, "")}${url}` : url;
+}
+
+/** Full address of the logo (emails need one). */
 export function logoFor(brand: Brand) {
-  return (brand === "attire" ? process.env.LOGO_URL : process.env.WELLNESS_LOGO_URL) || LOGOS[brand];
+  return absoluteUrl((brand === "attire" ? process.env.LOGO_URL : process.env.WELLNESS_LOGO_URL) || LOGOS[brand]);
 }
 
 /** The homepage hero: the neon "Never Stop Trying" hoodie video from the Shopify theme (16:9 desktop, 9:16 phone). */
 export function heroVideo() {
   return {
-    desktop: process.env.HERO_VIDEO_URL || "https://cdn.shopify.com/videos/c/o/v/7d7b8fe3e01f4cf9b6d0703cc93e3a52.mp4",
-    mobile: process.env.HERO_VIDEO_MOBILE_URL || "https://cdn.shopify.com/videos/c/o/v/40eeee6e004841d6aa0d94ce2236d6c9.mp4",
+    desktop: process.env.HERO_VIDEO_URL || "/media/video/hero-desktop.mp4",
+    mobile: process.env.HERO_VIDEO_MOBILE_URL || "/media/video/hero-mobile.mp4",
   };
 }
 

@@ -1,0 +1,11 @@
+-- Product photos were copied off Shopify into public/media/products (same file names),
+-- so they keep working after Shopify is cancelled. Data-only: points stored image addresses there.
+-- A leftover ?v=123 after the file name is harmless.
+UPDATE products SET images = REPLACE(images, 'https://cdn.shopify.com/s/files/1/0826/6488/2494/files/', '/media/products/') WHERE images LIKE '%https://cdn.shopify.com/s/files/1/0826/6488/2494/files/%';
+UPDATE products SET images = REPLACE(images, 'https://attiregeeks.com/cdn/shop/files/', '/media/products/') WHERE images LIKE '%https://attiregeeks.com/cdn/shop/files/%';
+UPDATE variants SET image_url = REPLACE(image_url, 'https://cdn.shopify.com/s/files/1/0826/6488/2494/files/', '/media/products/') WHERE image_url LIKE '%https://cdn.shopify.com/s/files/1/0826/6488/2494/files/%';
+UPDATE variants SET image_url = REPLACE(image_url, 'https://attiregeeks.com/cdn/shop/files/', '/media/products/') WHERE image_url LIKE '%https://attiregeeks.com/cdn/shop/files/%';
+UPDATE order_items SET image_url = REPLACE(image_url, 'https://cdn.shopify.com/s/files/1/0826/6488/2494/files/', '/media/products/') WHERE image_url LIKE '%https://cdn.shopify.com/s/files/1/0826/6488/2494/files/%';
+UPDATE order_items SET image_url = REPLACE(image_url, 'https://attiregeeks.com/cdn/shop/files/', '/media/products/') WHERE image_url LIKE '%https://attiregeeks.com/cdn/shop/files/%';
+UPDATE customers SET cart = REPLACE(cart, 'https://cdn.shopify.com/s/files/1/0826/6488/2494/files/', '/media/products/') WHERE cart LIKE '%https://cdn.shopify.com/s/files/1/0826/6488/2494/files/%';
+UPDATE customers SET cart = REPLACE(cart, 'https://attiregeeks.com/cdn/shop/files/', '/media/products/') WHERE cart LIKE '%https://attiregeeks.com/cdn/shop/files/%';

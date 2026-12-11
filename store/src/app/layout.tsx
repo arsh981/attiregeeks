@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Montserrat } from "next/font/google";
 import { getSite } from "@/server/site";
-import { logoFor } from "@/lib/storefront";
+import { absoluteUrl, SHARE_IMAGES } from "@/lib/storefront";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -18,7 +18,7 @@ const HOME_SEO: Partial<Record<string, { title: string; description: string }>> 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
   const home = HOME_SEO[site.brand] ?? { title: `${site.name} | ${site.tagline}`, description: site.tagline };
-  const image = { url: logoFor(site.brand), width: 1200, height: 628, alt: site.name };
+  const image = { url: absoluteUrl(SHARE_IMAGES[site.brand], site.origin), width: 1200, height: 628, alt: site.name };
   return {
     metadataBase: new URL(site.origin),
     title: { default: home.title, template: `%s – ${site.name}` },
