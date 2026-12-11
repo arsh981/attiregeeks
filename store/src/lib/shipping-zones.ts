@@ -1,8 +1,8 @@
 /**
  * Apparel shipping prices, copied from the Shopify store's shipping settings
  * (General profile, set up by the Printful app) in Dec 2026. Flat per order,
- * in CAD cents. Shopify charged these, not Printful's live cost, so the new
- * store does the same. Set SHIPPING_RATES=printful to use Printful's live rates instead.
+ * in CAD cents. Checkout uses Printful's live rates by default (the owner's choice);
+ * set SHIPPING_RATES=flat to charge these instead.
  */
 export type ZoneRate = { method: string; name: string; cents: number; minDays: number; maxDays: number };
 

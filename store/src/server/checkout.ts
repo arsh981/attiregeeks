@@ -66,8 +66,8 @@ export type ShippingOption = {
 export async function shippingOptions(cart: PricedCart, country: string, state?: string | null): Promise<ShippingOption[]> {
   const manual = cart.hasManual ? manualShippingCents(country) : 0;
   if (!cart.hasPrintful) return [{ printfulMethod: null, name: "Standard shipping", cents: manual }];
-  if (process.env.SHIPPING_RATES !== "printful") {
-    // Same flat prices the Shopify store charged (lib/shipping-zones.ts).
+  if (process.env.SHIPPING_RATES === "flat") {
+    // Optional: the flat prices the Shopify store charged (lib/shipping-zones.ts).
     return apparelShipping(country).map((r) => ({ printfulMethod: r.method, name: r.name, cents: r.cents + manual, minDays: r.minDays, maxDays: r.maxDays }));
   }
   if (!printfulEnabled()) throw new CheckoutError("Shipping can't be calculated right now. Please try again later.");

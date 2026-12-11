@@ -100,7 +100,8 @@ async function checkout(lines: { variantId: string; quantity: number }[]) {
 }
 
 describe("checkout", () => {
-  it("charges the same flat shipping as the Shopify store, plus the hand-ship rate", async () => {
+  it("can charge the same flat shipping as the Shopify store, plus the hand-ship rate", async () => {
+    vi.stubEnv("SHIPPING_RATES", "flat");
     const c = await seedCatalog();
     await checkout([
       { variantId: c.m.id, quantity: 2 },
@@ -113,8 +114,7 @@ describe("checkout", () => {
     expect(printfulCalls.find((c) => c.path === "/shipping/rates")).toBeUndefined();
   });
 
-  it("prices the cart from the database and can offer Printful's live rates plus the hand-ship rate", async () => {
-    vi.stubEnv("SHIPPING_RATES", "printful");
+  it("prices the cart from the database and offers Printful's live rates plus the hand-ship rate", async () => {
     const c = await seedCatalog();
     const url = await checkout([
       { variantId: c.m.id, quantity: 2 },
