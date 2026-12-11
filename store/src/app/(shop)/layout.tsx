@@ -88,7 +88,14 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
   const [footerPages] = await Promise.all([
     db.select({ slug: schema.pages.slug, title: schema.pages.title }).from(schema.pages).where(eq(schema.pages.inFooter, true)).orderBy(asc(schema.pages.title)),
   ]);
-  const policies = footerPages.length ? footerPages.map((p) => ({ label: p.title, href: `/pages/${p.slug}` })) : POLICY_LINKS;
+  // Same order as the live footer: refund, privacy, terms, shipping, contact information, legal notice, then any others.
+  const rank = (href: string) => {
+    const i = POLICY_LINKS.findIndex((l) => l.href === href);
+    return i === -1 ? 99 : i;
+  };
+  const policies = footerPages.length
+    ? footerPages.map((p) => ({ label: p.title, href: `/pages/${p.slug}` })).sort((a, b) => rank(a.href) - rank(b.href))
+    : POLICY_LINKS;
   const whatsapp = whatsappLink();
   const tawk = liveChatIds();
   const currency = storeCurrency().toUpperCase();

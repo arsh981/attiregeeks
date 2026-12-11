@@ -12,11 +12,13 @@ export function ProductCard(props: { handle: string; title: string; image?: stri
       <div className="relative aspect-square overflow-hidden bg-gradient-to-b from-[#e6ecff] to-[#a9dcff]">
         {props.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- images come from Printful/Shopify CDNs
-          <img src={props.image} alt={props.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+          <img src={props.image} alt={props.title} loading="lazy" className="h-full w-full object-cover mix-blend-multiply transition duration-500 group-hover:scale-105" />
         ) : null}
         {props.hoverImage ? (
-          // eslint-disable-next-line @next/next/no-img-element -- second photo shown on hover, like the live theme
-          <img src={props.hoverImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-0 transition duration-500 group-hover:opacity-100" />
+          <span className="absolute inset-0 bg-gradient-to-b from-[#e6ecff] to-[#a9dcff] opacity-0 transition duration-500 group-hover:opacity-100">
+            {/* eslint-disable-next-line @next/next/no-img-element -- second photo shown on hover, like the live theme */}
+            <img src={props.hoverImage} alt="" loading="lazy" className="h-full w-full object-cover mix-blend-multiply" />
+          </span>
         ) : null}
       </div>
       <div className="flex flex-1 flex-col px-3 pt-3 pb-4 md:px-4">

@@ -194,3 +194,14 @@ export const pages = sqliteTable("pages", {
   inFooter: bool("in_footer").notNull().default(true),
   updatedAt: stamp("updated_at"),
 });
+
+/**
+ * What the owner assistants have already said, so each alert goes out once
+ * (key like "late:<fulfillment id>"). Also remembers when the owner last
+ * messaged the WhatsApp number ("whatsapp:last_inbound"), which decides if
+ * a free WhatsApp message can be sent.
+ */
+export const notices = sqliteTable("notices", {
+  key: text("key").primaryKey(),
+  at: stamp("at"),
+});

@@ -25,5 +25,7 @@ const nextConfig: NextConfig = {
 export default nextConfig;
 
 // Lets `next dev` use the local Cloudflare bindings (D1) from wrangler.jsonc.
+// remoteBindings off: the AI binding would otherwise need a Cloudflare login
+// during builds; locally the briefing just goes out without its AI summary.
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
-initOpenNextCloudflareForDev();
+initOpenNextCloudflareForDev({ remoteBindings: false });

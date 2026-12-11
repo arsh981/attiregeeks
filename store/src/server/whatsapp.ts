@@ -1,0 +1,93 @@
+import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+
+/**
+ * WhatsApp messages to the owner through Meta's WhatsApp Cloud API.
+ *
+ * Kept at $0: Meta only lets a business send a free-form message within 24
+ * hours of the person's last message to it (the "customer service window"),
+ * and the first 1,000 of those a month are free. Outside the window Meta
+ * requires a paid template, so we don't send at all; email still goes out.
+ * The owner reopens the window by replying anything on WhatsApp.
+ */
+const GRAPH = "https://graph.facebook.com/v23.0";
+const LAST_INBOUND = "whatsapp:last_inbound";
+/** A little under Meta's 24 hours so a message is never sent just as the window closes. */
+export const WINDOW_MS = 23.5 * 60 * 60 * 1000;
+
+export function whatsappEnabled() {
+  return !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID && ownerNumber());
+}
+
+/** The owner's number in international format without "+" or spaces, e.g. 17789099555. */
+export function ownerNumber() {
+  return (process.env.WHATSAPP_ALERTS_TO ?? "").replace(/\D/g, "");
+}
+
+export async function lastInboundAt(): Promise<Date | null> {
+  const [row] = await db.select().from(schema.notices).where(eq(schema.notices.key, LAST_INBOUND));
+  return row?.at ?? null;
+}
+
+export async function recordInbound(at = new Date()) {
+  await db
+    .insert(schema.notices)
+    .values({ key: LAST_INBOUND, at })
+    .onConflictDoUpdate({ target: schema.notices.key, set: { at: sql`max(${schema.notices.at}, excluded.at)` } });
+}
+
+export async function windowOpen(now = new Date()) {
+  const last = await lastInboundAt();
+  return !!last && now.getTime() - last.getTime() < WINDOW_MS;
+}
+
+export type WhatsAppResult = "sent" | "off" | "window_closed" | "failed";
+
+/** Send a text to the owner, only when it's free (see above). */
+export async function sendWhatsApp(text: string, now = new Date()): Promise<WhatsAppResult> {
+  if (!whatsappEnabled()) return "off";
+  if (!(await windowOpen(now))) {
+    console.info("WhatsApp not sent: owner hasn't messaged in 24h, so it would cost money");
+    return "window_closed";
+  }
+  const body = text.length > 4000 ? `${text.slice(0, 3990)}\n…` : text;
+  const res = await fetch(`${GRAPH}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to: ownerNumber(), type: "text", text: { body, preview_url: false } }),
+  });
+  if (!res.ok) {
+    console.error("WhatsApp failed", res.status, await res.text());
+    return "failed";
+  }
+  return "sent";
+}
+
+/** Meta signs webhook bodies with the app secret (X-Hub-Signature-256: sha256=<hex>). */
+export function validWebhookSignature(rawBody: string, header: string | null) {
+  const secret = process.env.WHATSAPP_APP_SECRET;
+  if (!secret || !header?.startsWith("sha256=")) return false;
+  const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
+  const given = header.slice(7);
+  return given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
+type WebhookPayload = {
+  entry?: { changes?: { value?: { messages?: { from?: string; timestamp?: string }[] } }[] }[];
+};
+
+/** Did the owner send us a message in this webhook? Returns when, or null. */
+export function ownerMessageTime(payload: WebhookPayload): Date | null {
+  const owner = ownerNumber();
+  let latest: Date | null = null;
+  for (const e of payload.entry ?? [])
+    for (const c of e.changes ?? [])
+      for (const m of c.value?.messages ?? []) {
+        if (!owner || (m.from ?? "").replace(/\D/g, "") !== owner) continue;
+        const t = m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date();
+        if (!latest || t > latest) latest = t;
+      }
+  return latest;
+}
