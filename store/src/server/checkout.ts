@@ -1,0 +1,195 @@
+import "server-only";
+import { eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import { db, schema } from "@/db";
+import type { Brand } from "@/lib/brand";
+import { toCents } from "@/lib/money";
+import { manualShippingCents, storeCurrency } from "./config";
+import { printfulEnabled, shippingRates } from "./printful";
+import { stripe } from "./stripe";
+
+export const cartSchema = z
+  .array(z.object({ variantId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(20) }))
+  .min(1, "Your cart is empty")
+  .max(50);
+export type CartLine = z.infer<typeof cartSchema>[number];
+
+/** 144 random bits, URL-safe. */
+export function randomToken() {
+  const b = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export class CheckoutError extends Error {}
+
+/** Look up every cart line in the database so prices always come from us, never the browser. */
+export async function priceCart(lines: CartLine[], brands: Brand[]) {
+  const merged = new Map<string, number>();
+  for (const l of lines) merged.set(l.variantId, Math.min(20, (merged.get(l.variantId) ?? 0) + l.quantity));
+  const ids = [...merged.keys()];
+  const rows = await db
+    .select({ variant: schema.variants, product: schema.products })
+    .from(schema.variants)
+    .innerJoin(schema.products, eq(schema.products.id, schema.variants.productId))
+    .where(inArray(schema.variants.id, ids));
+  const byId = new Map(rows.map((r) => [r.variant.id, r]));
+  const priced = ids.map((id) => {
+    const row = byId.get(id);
+    if (!row || !row.product.visible || !row.variant.available || !brands.includes(row.product.brand)) {
+      throw new CheckoutError("Something in your cart is no longer available. Please remove it and try again.");
+    }
+    if (row.product.fulfillment === "printful" && !row.variant.printfulVariantId) {
+      throw new CheckoutError(`${row.product.title} can't be ordered right now.`);
+    }
+    return { ...row, quantity: merged.get(id)!, unitPriceCents: row.variant.priceCents };
+  });
+  const subtotalCents = priced.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0);
+  return {
+    lines: priced,
+    subtotalCents,
+    hasPrintful: priced.some((l) => l.product.fulfillment === "printful"),
+    hasManual: priced.some((l) => l.product.fulfillment === "manual"),
+  };
+}
+export type PricedCart = Awaited<ReturnType<typeof priceCart>>;
+
+export type ShippingOption = {
+  printfulMethod: string | null;
+  name: string;
+  cents: number;
+  minDays?: number;
+  maxDays?: number;
+};
+
+/** Shipping choices for a country: Printful's live rates for apparel plus the flat hand-ship rate. */
+export async function shippingOptions(cart: PricedCart, country: string, state?: string | null): Promise<ShippingOption[]> {
+  const manual = cart.hasManual ? manualShippingCents(country) : 0;
+  if (!cart.hasPrintful) return [{ printfulMethod: null, name: "Standard shipping", cents: manual }];
+  if (!printfulEnabled()) throw new CheckoutError("Shipping can't be calculated right now. Please try again later.");
+  const currency = storeCurrency();
+  let rates;
+  try {
+    rates = await shippingRates({
+      country,
+      state,
+      currency,
+      items: cart.lines
+        .filter((l) => l.product.fulfillment === "printful")
+        .map((l) => ({ variantId: l.variant.printfulVariantId!, quantity: l.quantity })),
+    });
+  } catch (e) {
+    console.error("Printful shipping rates failed", e);
+    throw new CheckoutError("We couldn't get shipping prices for that address. Check the country and state, then try again.");
+  }
+  const options = rates
+    .filter((r) => r.currency?.toLowerCase() === currency && toCents(r.rate) !== null)
+    .slice(0, 5)
+    .map((r) => ({
+      printfulMethod: r.id,
+      name: r.name.replace(/\s*\(.*\)\s*$/, "") || r.id,
+      cents: toCents(r.rate)! + manual,
+      minDays: r.minDeliveryDays,
+      maxDays: r.maxDeliveryDays,
+    }));
+  if (!options.length) throw new CheckoutError("We can't ship these items to that country yet.");
+  return options;
+}
+
+/** Turn the cart into a pending order and a Stripe Checkout page. Returns the URL to send the customer to. */
+export async function startCheckout(input: {
+  lines: CartLine[];
+  country: string;
+  state?: string | null;
+  brand: Brand;
+  brands: Brand[];
+  origin: string; // e.g. https://attiregeeks.com, so the customer comes back to the same site
+}) {
+  const country = input.country.toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) throw new CheckoutError("Choose the country you're shipping to.");
+  const state = input.state?.trim().toUpperCase() || null;
+  if (["US", "CA", "AU"].includes(country) && !state) throw new CheckoutError("Choose your state or province.");
+
+  const cart = await priceCart(input.lines, input.brands);
+  const options = await shippingOptions(cart, country, state);
+  const currency = storeCurrency();
+  const token = randomToken();
+
+  // D1 has no multi-statement transactions; an order left without items is
+  // harmless because it never gets a payment page.
+  const [order] = await db
+    .insert(schema.orders)
+    .values({
+      token,
+      brand: input.brand,
+      shippingCountry: country,
+      shippingState: state,
+      currency,
+      subtotalCents: cart.subtotalCents,
+      totalCents: cart.subtotalCents,
+      manualShippingCents: cart.hasManual ? manualShippingCents(country) : 0,
+    })
+    .returning();
+  await db.insert(schema.orderItems).values(
+    cart.lines.map((l) => ({
+      orderNumber: order.number,
+      variantId: l.variant.id,
+      fulfillment: l.product.fulfillment,
+      productTitle: l.product.title,
+      variantTitle: l.variant.title,
+      imageUrl: l.variant.imageUrl ?? l.product.images[0] ?? null,
+      quantity: l.quantity,
+      unitPriceCents: l.unitPriceCents,
+    })),
+  );
+
+  const origin = input.origin.replace(/\/$/, "");
+  const session = await stripe().checkout.sessions.create(
+    {
+      mode: "payment",
+      line_items: cart.lines.map((l) => {
+        const image = l.variant.imageUrl ?? l.product.images[0];
+        return {
+          quantity: l.quantity,
+          price_data: {
+            currency,
+            unit_amount: l.unitPriceCents,
+            product_data: {
+              name: l.product.title,
+              ...(l.variant.title && l.variant.title !== "Default Title" ? { description: l.variant.title } : {}),
+              ...(image?.startsWith("https://") ? { images: [image] } : {}),
+            },
+          },
+        };
+      }),
+      shipping_address_collection: { allowed_countries: [country as never] },
+      shipping_options: options.map((o) => ({
+        shipping_rate_data: {
+          type: "fixed_amount",
+          display_name: o.name,
+          fixed_amount: { amount: o.cents, currency },
+          metadata: { printfulMethod: o.printfulMethod ?? "" },
+          ...(o.minDays && o.maxDays
+            ? {
+                delivery_estimate: {
+                  minimum: { unit: "business_day", value: o.minDays },
+                  maximum: { unit: "business_day", value: o.maxDays },
+                },
+              }
+            : {}),
+        },
+      })),
+      phone_number_collection: { enabled: true },
+      ...(process.env.STRIPE_ADAPTIVE_PRICING === "0" ? {} : { adaptive_pricing: { enabled: true } }),
+      success_url: `${origin}/orders/${token}?paid=1`,
+      cancel_url: `${origin}/cart`,
+      client_reference_id: String(order.number),
+      metadata: { orderNumber: String(order.number) },
+      payment_intent_data: { metadata: { orderNumber: String(order.number) }, description: `Order #${order.number}` },
+      expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
+    },
+    { idempotencyKey: `checkout-${order.token}` },
+  );
+  await db.update(schema.orders).set({ stripeSessionId: session.id }).where(eq(schema.orders.number, order.number));
+  if (!session.url) throw new Error("Stripe didn't return a checkout link");
+  return session.url;
+}

@@ -1,0 +1,129 @@
+import "server-only";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { db, schema } from "@/db";
+import type { Brand } from "@/lib/brand";
+import { mapShopifyProduct, type PrintfulMatch, type ShopifyProduct } from "./catalog-import";
+import { getSyncProduct, listSyncProducts } from "./printful";
+
+export async function listProducts(brands: Brand[], productType?: string) {
+  return db
+    .select()
+    .from(schema.products)
+    .where(
+      and(
+        eq(schema.products.visible, true),
+        inArray(schema.products.brand, brands),
+        productType ? eq(schema.products.productType, productType) : undefined,
+      ),
+    )
+    .orderBy(asc(schema.products.sortOrder), asc(schema.products.title));
+}
+
+export async function getProduct(handle: string, brands: Brand[]) {
+  const [product] = await db
+    .select()
+    .from(schema.products)
+    .where(and(eq(schema.products.handle, handle), eq(schema.products.visible, true), inArray(schema.products.brand, brands)));
+  if (!product) return null;
+  const variants = await db
+    .select()
+    .from(schema.variants)
+    .where(eq(schema.variants.productId, product.id))
+    .orderBy(asc(schema.variants.position));
+  return { product, variants };
+}
+
+/** Lowest price per product, for product cards. */
+export async function fromPrices(productIds: string[]) {
+  if (!productIds.length) return new Map<string, number>();
+  const rows = await db
+    .select({ productId: schema.variants.productId, price: schema.variants.priceCents })
+    .from(schema.variants)
+    .where(and(inArray(schema.variants.productId, productIds), eq(schema.variants.available, true)));
+  const m = new Map<string, number>();
+  for (const r of rows) m.set(r.productId, Math.min(m.get(r.productId) ?? Infinity, r.price));
+  return m;
+}
+
+export async function productTypes(brands: Brand[]) {
+  const rows = await db
+    .selectDistinct({ t: schema.products.productType })
+    .from(schema.products)
+    .where(and(eq(schema.products.visible, true), inArray(schema.products.brand, brands)));
+  return rows.map((r) => r.t).filter(Boolean).sort();
+}
+
+async function fetchShopifyProducts(storeUrl: string) {
+  const base = storeUrl.replace(/\/$/, "");
+  const all: ShopifyProduct[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const res = await fetch(`${base}/products.json?limit=250&page=${page}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`Couldn't read ${base}/products.json (${res.status})`);
+    const { products } = (await res.json()) as { products: ShopifyProduct[] };
+    all.push(...products);
+    if (products.length < 250) break;
+  }
+  return all;
+}
+
+async function fetchPrintfulMatches(storeId: string | null) {
+  const matches = new Map<string, PrintfulMatch>();
+  for (const p of await listSyncProducts(storeId)) {
+    const { sync_variants } = await getSyncProduct(storeId, p.id);
+    for (const v of sync_variants) {
+      if (!v.external_id) continue;
+      matches.set(String(v.external_id), {
+        syncProductId: p.id,
+        syncVariantId: v.id,
+        variantId: v.variant_id,
+        files: v.files,
+        options: v.options ?? [],
+      });
+    }
+  }
+  return matches;
+}
+
+/**
+ * One-time (re-runnable) import: products, descriptions, prices and photos from
+ * the live Shopify store's public product feed, linked to their Printful
+ * products in the Shopify-connected Printful store. Re-running updates
+ * products in place and never changes whether a product is shown.
+ */
+export async function importCatalog(opts: { shopifyUrl: string; printfulStoreId: string | null }) {
+  const [shopify, printful] = await Promise.all([fetchShopifyProducts(opts.shopifyUrl), fetchPrintfulMatches(opts.printfulStoreId)]);
+  return saveImported(shopify, printful);
+}
+
+export async function saveImported(shopify: ShopifyProduct[], printful: Map<string, PrintfulMatch>) {
+  const summary = { created: 0, updated: 0, skipped: 0, printful: 0, manual: 0, warnings: [] as string[] };
+  for (const [i, sp] of shopify.entries()) {
+    const mapped = mapShopifyProduct(sp, printful, i);
+    if (mapped.skip) {
+      summary.skipped++;
+      continue;
+    }
+    summary.warnings.push(...mapped.warnings);
+    summary[mapped.product.fulfillment]++;
+    const [existing] = await db
+      .select({ id: schema.products.id })
+      .from(schema.products)
+      .where(or(eq(schema.products.shopifyId, mapped.product.shopifyId), eq(schema.products.handle, mapped.product.handle)));
+    const productId = existing?.id ?? crypto.randomUUID();
+    const { visible: _keepVisibility, ...rest } = mapped.product; // eslint-disable-line @typescript-eslint/no-unused-vars
+    // One atomic D1 batch per product. Re-imports never change whether a product is shown.
+    await db.batch([
+      existing
+        ? db.update(schema.products).set({ ...rest, updatedAt: new Date() }).where(eq(schema.products.id, productId))
+        : db.insert(schema.products).values({ ...mapped.product, id: productId }),
+      ...mapped.variants.map((v) =>
+        db
+          .insert(schema.variants)
+          .values({ ...v, productId })
+          .onConflictDoUpdate({ target: schema.variants.shopifyVariantId, set: { ...v, productId } }),
+      ),
+    ]);
+    summary[existing ? "updated" : "created"]++;
+  }
+  return summary;
+}
