@@ -205,3 +205,9 @@ export const notices = sqliteTable("notices", {
   key: text("key").primaryKey(),
   at: stamp("at"),
 });
+
+/** Cloudflare Workers AI use per UTC day, so we stay inside the free daily allowance. */
+export const aiUsage = sqliteTable("ai_usage", {
+  day: text("day").primaryKey(), // YYYY-MM-DD (UTC, when Cloudflare's allowance resets)
+  neurons: integer("neurons").notNull().default(0),
+});

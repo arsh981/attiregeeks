@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { CartLink, CartProvider } from "@/components/cart";
 import { LiveChat } from "@/components/live-chat";
+import { SupportChat } from "@/components/support-chat";
 import { Newsletter } from "@/components/newsletter";
 import { SiteHeader } from "@/components/site-header";
 import { Starfield } from "@/components/starfield";
@@ -98,7 +99,10 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
     ? footerPages.map((p) => ({ label: p.title, href: `/pages/${p.slug}` })).sort((a, b) => rank(a.href) - rank(b.href))
     : POLICY_LINKS;
   const whatsapp = whatsappLink();
-  const tawk = liveChatIds();
+  // Our own AI assistant replaces the WhatsApp button (WhatsApp stays inside it as "Talk to a person").
+  // AI_CHAT=0 brings back the WhatsApp button and Tawk.to if it's set up.
+  const aiChat = process.env.AI_CHAT !== "0";
+  const tawk = aiChat ? null : liveChatIds();
   const currency = storeCurrency().toUpperCase();
 
   return (
@@ -235,7 +239,8 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
           </div>
         </footer>
 
-        {whatsapp && (
+        {aiChat && <SupportChat brandName={site.name} whatsapp={whatsapp} />}
+        {!aiChat && whatsapp && (
           <a
             href={whatsapp}
             target="_blank"

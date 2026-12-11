@@ -82,6 +82,8 @@ Judge.me reviews come in with **Reviews → Import**. After an order ships, the 
 | `WHATSAPP_NUMBER` | var | Number for the floating "Chat with us" button; empty hides it |
 | `TAWK_PROPERTY_ID`, `TAWK_WIDGET_ID` | var | Tawk.to live chat widget; empty hides it |
 | `RESEND_SEGMENT_ID` | var | Optional Resend segment that new subscribers are added to |
+| `AI_CHAT` | var | `0` turns off the AI chat assistant and brings back the WhatsApp button (and Tawk.to if set) |
+| `AI_DAILY_NEURONS` | var | Daily Workers AI budget, default 9000 (Cloudflare's free allowance is 10,000 a day) |
 | `BRIEFING_EMAILS` | var | Who gets the morning briefing and urgent alerts (comma separated). Empty = `ORDER_ALERT_EMAILS` |
 | `OWNER_TIME_ZONE` | var | Time zone for dates in the briefing, default `America/Vancouver` |
 | `OWNER_AI_SUMMARY` | var | `0` drops the short AI summary at the top of the briefing |
@@ -107,6 +109,12 @@ WhatsApp setup (about 10 minutes, free):
 3. In Cloudflare (Workers → attiregeeks-store → Settings → Variables and secrets) add: `WHATSAPP_PHONE_NUMBER_ID` (shown on API Setup), `WHATSAPP_ALERTS_TO` (the receiving number, digits only with country code), and as secrets `WHATSAPP_TOKEN` (a permanent token: Business settings → System users → add one → Generate token with `whatsapp_business_messaging`), `WHATSAPP_APP_SECRET` (App settings → Basic → App secret) and `WHATSAPP_VERIFY_TOKEN` (any random text you make up).
 4. Under **WhatsApp → Configuration → Webhook**, set the callback URL to `<APP_URL>/api/whatsapp/webhook`, the verify token to the same random text, and subscribe to **messages**.
 5. From the receiving phone, send "hi" to the test number. Alerts start with the next briefing or alert.
+
+## Shop assistant (AI chat)
+
+The "Chat with us" bubble is our own assistant, running on Cloudflare Workers AI (Llama 3.1 8B) inside the free daily allowance. It answers from the product list, the Shipping, Refund, FAQ and Contact information pages in `/admin/pages`, and an order's status once the shopper gives the order number **and** the email used at checkout. It never promises refunds, discounts or dates; on the wellness site it makes no health claims. "Talk to a person" opens WhatsApp (`WHATSAPP_NUMBER`) or the contact page.
+
+Every AI call is counted per UTC day in `ai_usage` and stops before `AI_DAILY_NEURONS` (one answer is roughly 15-25 neurons, so about 400 answers a day). After that, or if AI is unavailable, it answers common questions (shipping, returns, sizing, order status) with links until the next day, so it never costs money. Code: `src/server/ai.ts`, `src/server/support-chat.ts`, `src/components/support-chat.tsx`, `/api/chat`.
 
 ## Adding new products later
 
