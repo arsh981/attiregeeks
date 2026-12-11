@@ -138,7 +138,8 @@ export function orderableFiles(files: PrintfulFile[], garmentColour?: string | n
     if (f.type === "preview") return [];
     if (f.type === "label_inside_dtf") {
       const id = labelFileId(isDarkGarment(garmentColour));
-      return id ? [{ type: "label_inside_dtf", id }] : [];
+      // Printful only takes a logo file here on its "native" label template (a "custom" label is refused).
+      return id ? [{ type: "label_inside_dtf", id, options: [{ id: "template_type", value: "native" }] }] : [];
     }
     return [f];
   });
@@ -175,7 +176,11 @@ export function buildPrintfulOrder(input: {
       quantity: i.quantity,
       name: i.name,
       retail_price: (i.retailPriceCents / 100).toFixed(2),
-      files: orderableFiles(i.files, i.garmentColour).map((f) => (f.id ? { id: f.id, ...(f.type ? { type: f.type } : {}) } : { url: f.url, ...(f.type ? { type: f.type } : {}) })),
+      files: orderableFiles(i.files, i.garmentColour).map((f) => ({
+        ...(f.id ? { id: f.id } : { url: f.url }),
+        ...(f.type ? { type: f.type } : {}),
+        ...(f.options?.length ? { options: f.options } : {}),
+      })),
       ...(i.options.length ? { options: i.options } : {}),
     })),
     retail_costs: {

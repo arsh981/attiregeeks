@@ -23,7 +23,7 @@ export const FULFILLMENT_STATUSES = [
   "canceled",
 ] as const;
 
-export type PrintfulFile = { type?: string; url?: string; id?: number };
+export type PrintfulFile = { type?: string; url?: string; id?: number; options?: PrintfulOption[] };
 export type PrintfulOption = { id: string; value: unknown };
 
 export const products = sqliteTable(
