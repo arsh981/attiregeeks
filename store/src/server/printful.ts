@@ -102,6 +102,18 @@ export type PrintfulOrderItem = {
   externalId: string;
 };
 
+/**
+ * File types the Shopify-linked store uses that Printful's orders API refuses. The DTF inside label
+ * ("label_inside_dtf") was made in Printful's label designer: the API calls the file a temporary preview
+ * and the type unsupported, so orders skip it (the shirt still prints, just without the custom neck label).
+ */
+const UNORDERABLE_FILE_TYPES = new Set(["preview", "label_inside_dtf"]);
+
+/** The print files to send with an order. */
+export function orderableFiles(files: PrintfulFile[]) {
+  return files.filter((f) => !UNORDERABLE_FILE_TYPES.has(f.type ?? ""));
+}
+
 /** The body for POST /orders. Pure so it can be tested. */
 export function buildPrintfulOrder(input: {
   externalId: string;
@@ -133,7 +145,7 @@ export function buildPrintfulOrder(input: {
       quantity: i.quantity,
       name: i.name,
       retail_price: (i.retailPriceCents / 100).toFixed(2),
-      files: i.files.map((f) => (f.id ? { id: f.id, ...(f.type ? { type: f.type } : {}) } : { url: f.url, ...(f.type ? { type: f.type } : {}) })),
+      files: orderableFiles(i.files).map((f) => (f.id ? { id: f.id, ...(f.type ? { type: f.type } : {}) } : { url: f.url, ...(f.type ? { type: f.type } : {}) })),
       ...(i.options.length ? { options: i.options } : {}),
     })),
     retail_costs: {
