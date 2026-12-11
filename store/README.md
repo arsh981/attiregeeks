@@ -73,7 +73,31 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 | `LOGO_URL`, `WELLNESS_LOGO_URL` | var | Override the header logos |
 | `ANNOUNCEMENT_TEXT` | var | Text in the thin bar above the header |
 | `WHATSAPP_NUMBER` | var | Number for the floating "Chat with us" button; empty hides it |
+| `BRIEFING_EMAILS` | var | Who gets the morning briefing and urgent alerts (comma separated). Empty = `ORDER_ALERT_EMAILS` |
+| `OWNER_TIME_ZONE` | var | Time zone for dates in the briefing, default `America/Vancouver` |
+| `OWNER_AI_SUMMARY` | var | `0` drops the short AI summary at the top of the briefing |
+| `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ALERTS_TO` | var | WhatsApp alerts: the sending number's ID from Meta, and the number that receives them (digits, e.g. 1778…) |
+| `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | secret | WhatsApp alerts, see "Owner briefing and alerts" |
 | `ADMIN_PASSWORD`, `CRON_SECRET`, `STRIPE_*`, `PRINTFUL_*`, `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `ORDER_ALERT_EMAILS` | secret | See the steps above |
+
+## Owner briefing and alerts
+
+Plain automations that watch the store for you (no AI service to pay for):
+
+- **Morning briefing** at 16:00 UTC (8 AM Vancouver in winter): sales in the last 24 hours, hand-shipped orders waiting (late after 24h), Printful orders on hold or failed or slow, and Stripe disputes that need an answer. A two-sentence summary at the top comes from Cloudflare Workers AI's free daily allowance (one small request a day); if it's unavailable the briefing goes out without it.
+- **Urgent alerts** every hour: a Printful problem, a late hand-shipped order or a new dispute, each sent once.
+
+Both go by email (`BRIEFING_EMAILS`, needs Resend set up) and, if set up, WhatsApp. Routes: `/api/cron/briefing`, `/api/cron/alerts` (cron in `custom-worker.ts`).
+
+**WhatsApp stays free.** Meta only lets a business send a normal message within 24 hours of your last message to it, and the first 1,000 of those a month are free; outside that window it would need a paid template. So the store only sends on WhatsApp if you've messaged the sending number in the last 23.5 hours, and otherwise sends email only. Reply anything (e.g. "ok") to the briefing each day to keep WhatsApp coming.
+
+WhatsApp setup (about 10 minutes, free):
+
+1. On [developers.facebook.com](https://developers.facebook.com) create an app with the WhatsApp use case. Under **WhatsApp → API Setup**, Meta gives you a free test number to send from.
+2. In the **To** list there, add the phone that should receive alerts and confirm the code WhatsApp sends it.
+3. In Cloudflare (Workers → attiregeeks-store → Settings → Variables and secrets) add: `WHATSAPP_PHONE_NUMBER_ID` (shown on API Setup), `WHATSAPP_ALERTS_TO` (the receiving number, digits only with country code), and as secrets `WHATSAPP_TOKEN` (a permanent token: Business settings → System users → add one → Generate token with `whatsapp_business_messaging`), `WHATSAPP_APP_SECRET` (App settings → Basic → App secret) and `WHATSAPP_VERIFY_TOKEN` (any random text you make up).
+4. Under **WhatsApp → Configuration → Webhook**, set the callback URL to `<APP_URL>/api/whatsapp/webhook`, the verify token to the same random text, and subscribe to **messages**.
+5. From the receiving phone, send "hi" to the test number. Alerts start with the next briefing or alert.
 
 ## Adding new products later
 
