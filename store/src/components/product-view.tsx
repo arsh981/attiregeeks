@@ -35,7 +35,7 @@ export function ProductView(props: {
   const useWardrobe = colourIndex >= 0 && props.wardrobe.length >= 2;
 
   return (
-    <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-10">
+    <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,68fr)_minmax(0,32fr)] lg:gap-10">
       <div className="min-w-0 md:sticky md:top-32">
         {useWardrobe ? (
           <Wardrobe items={props.wardrobe} active={picked[colourIndex]} onPick={(c) => choose(colourIndex, c)} title={props.title} />

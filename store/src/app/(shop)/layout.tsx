@@ -4,9 +4,8 @@ import { db, schema } from "@/db";
 import { CartLink, CartProvider } from "@/components/cart";
 import { Newsletter } from "@/components/newsletter";
 import { SocialIcon } from "@/components/icons";
-import { slugify } from "@/lib/money";
+import { SHOP_MENU } from "@/lib/collections";
 import { storeCurrency } from "@/server/config";
-import { productTypes } from "@/server/catalog";
 import { getSite } from "@/server/site";
 import {
   announcement,
@@ -24,6 +23,38 @@ function Chevron() {
     <svg viewBox="0 0 10 6" className="h-2 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
       <path d="m1 1 4 4 4-4" />
     </svg>
+  );
+}
+
+/** The Shop mega menu: Essentials, Graphic T-Shirts, Graphic Hoodies, Accessories, like the live site. */
+function ShopMenu() {
+  return (
+    <li className="menu relative">
+      <button type="button" className="flex items-center gap-1.5 py-2 hover:text-white" aria-haspopup="true">
+        Shop <Chevron />
+      </button>
+      <div className="menu-pop absolute top-full left-0 z-30 pt-2">
+        <div className="panel-neon grid w-max grid-cols-4 gap-8 px-7 py-5 text-sm">
+          {SHOP_MENU.map((g) => (
+            <div key={g.title}>
+              <div className="mb-2 font-display text-xs font-bold tracking-widest text-neon-sky uppercase">{g.title}</div>
+              <ul>
+                {g.collections.map((c) => (
+                  <li key={c.slug}>
+                    <Link href={`/collections/${c.slug}`} className="block py-1.5 whitespace-nowrap text-white/80 hover:text-neon-sky">
+                      {c.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <Link href="/collections/all" className="col-span-4 border-t border-white/10 pt-3 text-white/80 hover:text-neon-sky">
+            Shop all products →
+          </Link>
+        </div>
+      </div>
+    </li>
   );
 }
 
@@ -50,11 +81,9 @@ function DropMenu({ label, links }: { label: string; links: { label: string; hre
 
 export default async function ShopLayout({ children }: LayoutProps<"/">) {
   const site = await getSite();
-  const [types, footerPages] = await Promise.all([
-    productTypes(site.brands),
+  const [footerPages] = await Promise.all([
     db.select({ slug: schema.pages.slug, title: schema.pages.title }).from(schema.pages).where(eq(schema.pages.inFooter, true)).orderBy(asc(schema.pages.title)),
   ]);
-  const shopLinks = [{ label: "All products", href: "/collections/all" }, ...types.map((t) => ({ label: t, href: `/collections/${slugify(t)}` }))];
   const policies = footerPages.length ? footerPages.map((p) => ({ label: p.title, href: `/pages/${p.slug}` })) : POLICY_LINKS;
   const whatsapp = whatsappLink();
   const currency = storeCurrency().toUpperCase();
@@ -77,7 +106,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
                     Home
                   </Link>
                 </li>
-                <DropMenu label="Shop" links={shopLinks} />
+                {site.brand === "attire" ? <ShopMenu /> : <DropMenu label="Shop" links={[{ label: "All products", href: "/collections/all" }]} />}
                 <DropMenu label="Help" links={HELP_LINKS} />
               </ul>
               <details className="relative md:hidden">
@@ -90,11 +119,20 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
                   <Link href="/" className="block rounded px-3 py-2 hover:bg-white/5">
                     Home
                   </Link>
-                  <div className="mt-2 px-3 text-xs font-bold tracking-widest text-neon-sky uppercase">Shop</div>
-                  {shopLinks.map((l) => (
-                    <Link key={l.href} href={l.href} className="block rounded px-3 py-2 hover:bg-white/5">
-                      {l.label}
-                    </Link>
+                  <Link href="/collections/all" className="block rounded px-3 py-2 hover:bg-white/5">
+                    Shop all
+                  </Link>
+                  {SHOP_MENU.map((g) => (
+                    <details key={g.title} className="group">
+                      <summary className="flex cursor-pointer list-none items-center justify-between rounded px-3 py-2 hover:bg-white/5 [&::-webkit-details-marker]:hidden">
+                        {g.title} <Chevron />
+                      </summary>
+                      {g.collections.map((c) => (
+                        <Link key={c.slug} href={`/collections/${c.slug}`} className="block rounded py-1.5 pr-3 pl-6 text-white/75 hover:bg-white/5">
+                          {c.label}
+                        </Link>
+                      ))}
+                    </details>
                   ))}
                   <div className="mt-2 px-3 text-xs font-bold tracking-widest text-neon-sky uppercase">Help</div>
                   {HELP_LINKS.map((l) => (
