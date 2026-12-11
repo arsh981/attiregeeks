@@ -22,8 +22,13 @@
   "triggers": { "crons": ["0 15 * * *"] },
   "observability": { "enabled": true },
   // Non-secret settings. Secrets (API keys, passwords) go in the dashboard or `wrangler secret put`.
+  // Settings changed in the Cloudflare dashboard survive deploys.
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
   "vars": {
-    "APP_URL": "https://attiregeeks.com",
+    // The test address until attiregeeks.com moves here (switchover step).
+    "APP_URL": "https://attiregeeks-store.rajputarsh255.workers.dev",
     "STORE_CURRENCY": "cad",
     "SHOPIFY_STORE_URL": "https://attiregeeks.com",
     "MANUAL_SHIPPING_RATES": "{\"CA\":1000,\"US\":1500,\"*\":2500}",
