@@ -68,6 +68,7 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 | `WELLNESS_HOSTS` | var | Extra hosts that should show the wellness site (e.g. a preview address) |
 | `PRINTFUL_CONFIRM_ORDERS` | var | `0` keeps Printful orders as drafts (testing) |
 | `STRIPE_ADAPTIVE_PRICING` | var | `0` turns off local currencies at checkout |
+| `GA_MEASUREMENT_ID` / `GOOGLE_ADS_ID` / `META_PIXEL_ID` | var | Tracking tags. They default to the IDs the Shopify store uses (G-1V0C74P3Y6, AW-17501535170, Meta pixel 2000468010712008); set one to `off` to remove it |
 | `HERO_VIDEO_URL` / `HERO_VIDEO_MOBILE_URL` | var | The homepage video (16:9 and 9:16). They default to the current videos on the Shopify CDN; copy them to Cloudflare before cancelling Shopify |
 | `LOGO_URL`, `WELLNESS_LOGO_URL` | var | Override the header logos |
 | `ANNOUNCEMENT_TEXT` | var | Text in the thin bar above the header |

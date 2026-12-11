@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ClearCart } from "@/components/cart";
+import { PurchaseEvent } from "@/components/purchase-event";
 import { customerStatus, Tracking } from "@/components/status";
 import { formatMoney } from "@/lib/money";
 
@@ -20,6 +21,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   return (
     <div className="mx-auto max-w-2xl px-4 py-12">
       {justPaid && <ClearCart />}
+      {justPaid && order.paymentStatus === "paid" && <PurchaseEvent orderNumber={order.number} value={order.totalCents / 100} currency={order.currency.toUpperCase()} />}
       <h1 className="heading-neon text-3xl">
         {order.paymentStatus === "paid" ? "Thank you!" : justPaid ? "Confirming your payment…" : `Order #${order.number}`}
       </h1>

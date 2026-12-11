@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { CartLink, CartProvider } from "@/components/cart";
 import { Newsletter } from "@/components/newsletter";
 import { SiteHeader } from "@/components/site-header";
+import { Analytics } from "@/components/analytics";
 import { SocialIcon } from "@/components/icons";
 import { SHOP_MENU } from "@/lib/collections";
 import { storeCurrency } from "@/server/config";
@@ -91,6 +92,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
 
   return (
     <CartProvider>
+      <Analytics />
       <div className="shop flex min-h-full flex-1 flex-col">
         {/* Announcement */}
         <Link href="/collections/all" className="block border-b border-[var(--shop-line)] bg-night-950/60 py-2.5 text-center text-sm font-medium text-white/90 hover:text-white">
