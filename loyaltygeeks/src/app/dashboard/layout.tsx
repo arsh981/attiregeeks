@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
 import { Icon, Logo } from "@/components/icons";
+import { HUB_URL } from "@/components/hub-bar";
 import { logout } from "../(auth)/actions";
 import { MobileNav, SideNav, StaticNav } from "./nav";
 
@@ -72,7 +73,10 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
   return (
     <div className="flex min-h-screen bg-slate-50">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <Link href="/dashboard" className="px-6 pt-6 pb-5">
+        <a href={HUB_URL} className="flex items-center gap-1.5 px-6 pt-4 text-xs font-medium text-slate-400 hover:text-brand-600">
+          <Icon name="arrowLeft" className="h-3.5 w-3.5" /> Geeks Hub
+        </a>
+        <Link href="/dashboard" className="px-6 pt-3 pb-5">
           <Logo />
         </Link>
         <Suspense fallback={<StaticNav />}>
@@ -85,9 +89,14 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur md:hidden">
           <div className="flex items-center justify-between px-4 py-3">
-            <Link href="/dashboard">
-              <Logo size="sm" />
-            </Link>
+            <div className="flex items-center gap-2">
+              <a href={HUB_URL} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Back to Geeks Hub">
+                <Icon name="arrowLeft" className="h-4 w-4" />
+              </a>
+              <Link href="/dashboard">
+                <Logo size="sm" />
+              </Link>
+            </div>
             <form action={logout}>
               <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">
                 <Icon name="logout" />
