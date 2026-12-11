@@ -1,0 +1,431 @@
+import "server-only";
+import { createHash, createHmac, createSign, timingSafeEqual } from "node:crypto";
+import http2 from "node:http2";
+import { after } from "next/server";
+import { and, eq, sql } from "drizzle-orm";
+import { PKPass } from "passkit-generator";
+import { db, schema } from "@/db";
+import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
+import { appUrl } from "@/server/messaging";
+import { PASS_IMAGES } from "@/server/wallet-images";
+
+/**
+ * Digital loyalty cards for Apple Wallet and Google Wallet.
+ *
+ * Each customer gets one card per business showing their points balance. The card
+ * updates by itself when points change:
+ *  - Apple: the iPhone registers with our web service (/api/wallet/apple/v1/...);
+ *    we send it an empty push and it downloads the new pass.
+ *  - Google: we PATCH the loyalty object through the Google Wallet API.
+ *
+ * Both are off until their environment variables are set (see .env.example).
+ */
+
+type Customer = typeof schema.customers.$inferSelect;
+type Org = typeof schema.organizations.$inferSelect;
+export type CardData = { customer: Customer; org: Org };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (s: string) => UUID.test(s);
+
+// ---------- Signed card links ----------
+
+function linkSecret() {
+  const s = process.env.CARD_LINK_SECRET ?? process.env.UNSUBSCRIBE_SECRET ?? process.env.CRON_SECRET;
+  if (s) return s;
+  // Never fall back to a public constant when a real database is configured.
+  if (process.env.DATABASE_URL) return createHash("sha256").update(`lg-card:${process.env.DATABASE_URL}`).digest("hex");
+  return "dev-card-secret";
+}
+
+function sign(purpose: string, customerId: string, length = 32) {
+  return createHmac("sha256", linkSecret()).update(`${purpose}:${customerId}`).digest("base64url").slice(0, length);
+}
+
+function safeEqual(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export function cardToken(customerId: string) {
+  return sign("card", customerId);
+}
+export function verifyCardToken(customerId: string, token: string) {
+  return isUuid(customerId) && safeEqual(cardToken(customerId), token);
+}
+/** Path (inside the app) of a customer's card page. */
+export function cardPath(customerId: string) {
+  return `/c/${customerId}?t=${cardToken(customerId)}`;
+}
+export function cardUrl(customerId: string) {
+  return appUrl(cardPath(customerId));
+}
+export function appleWalletUrl(customerId: string) {
+  return appUrl(`/api/wallet/apple/card/${customerId}?t=${cardToken(customerId)}`);
+}
+export function googleWalletUrl(customerId: string) {
+  return appUrl(`/api/wallet/google/${customerId}?t=${cardToken(customerId)}`);
+}
+
+/**
+ * What the card's QR code holds: the customer's page in the dashboard. Staff scan it with
+ * their phone camera and land on the customer (after logging in) to add points or redeem.
+ */
+export function scanUrl(customerId: string) {
+  return appUrl(`/dashboard/customers/${customerId}`);
+}
+
+/** Short member number printed under the QR code. */
+export function memberNumber(customerId: string) {
+  return customerId.replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
+// ---------- Configuration ----------
+
+/** Accepts a PEM as-is (with real or \n-escaped newlines) or base64 of the PEM. */
+function pemFromEnv(name: string): string | null {
+  const v = process.env[name]?.trim();
+  if (!v) return null;
+  if (v.includes("-----BEGIN")) return v.replace(/\\n/g, "\n");
+  return Buffer.from(v, "base64").toString("utf8");
+}
+
+export function appleConfig() {
+  const passTypeId = process.env.APPLE_PASS_TYPE_ID?.trim();
+  const teamId = process.env.APPLE_TEAM_ID?.trim();
+  const cert = pemFromEnv("APPLE_PASS_CERT");
+  const key = pemFromEnv("APPLE_PASS_KEY");
+  const wwdr = pemFromEnv("APPLE_WWDR_CERT");
+  if (!passTypeId || !teamId || !cert || !key || !wwdr) return null;
+  return { passTypeId, teamId, cert, key, wwdr, passphrase: process.env.APPLE_PASS_KEY_PASSPHRASE || undefined };
+}
+
+export function googleConfig() {
+  const issuerId = process.env.GOOGLE_WALLET_ISSUER_ID?.trim();
+  const raw = process.env.GOOGLE_WALLET_SERVICE_ACCOUNT?.trim();
+  if (!issuerId || !raw) return null;
+  try {
+    const json = JSON.parse(raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8"));
+    if (!json.client_email || !json.private_key) return null;
+    return { issuerId, email: String(json.client_email), privateKey: String(json.private_key) };
+  } catch {
+    return null;
+  }
+}
+
+export function walletStatus() {
+  return { apple: !!appleConfig(), google: !!googleConfig() };
+}
+
+// ---------- Card contents (shared by both wallets) ----------
+
+export async function getCardData(customerId: string): Promise<CardData | null> {
+  if (!isUuid(customerId)) return null;
+  const [row] = await db
+    .select({ customer: schema.customers, org: schema.organizations })
+    .from(schema.customers)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.customers.orgId))
+    .where(eq(schema.customers.id, customerId));
+  return row ?? null;
+}
+
+export function cardSummary({ customer, org }: CardData) {
+  const balance = customer.pointsBalance;
+  const ready = rewardsAvailable(balance, org.rewardThreshold);
+  const reward = formatMoney(org.rewardValueCents, org.currency.toUpperCase());
+  return {
+    balance,
+    name: customer.name?.trim() || "Member",
+    member: memberNumber(customer.id),
+    nextReward: ready > 0 ? (ready > 1 ? `${ready} rewards ready` : "Reward ready!") : `${pointsToNextReward(balance, org.rewardThreshold).toLocaleString("en-US")} pts to ${reward} off`,
+    howItWorks: `Earn ${org.pointsPerDollar} points for every $1. Every ${org.rewardThreshold.toLocaleString("en-US")} points gets you ${reward} off.`,
+  };
+}
+
+// ---------- Apple Wallet ----------
+
+/** Shared secret the iPhone sends back when it registers or fetches the pass (Apple needs 16+ chars). */
+export function appleAuthToken(customerId: string) {
+  return sign("apple", customerId, 40);
+}
+export function checkAppleAuth(customerId: string, header: string | null) {
+  if (!isUuid(customerId) || !header?.startsWith("ApplePass ")) return false;
+  return safeEqual(appleAuthToken(customerId), header.slice("ApplePass ".length).trim());
+}
+
+export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId: string }) {
+  const s = cardSummary(data);
+  const serviceUrl = appUrl("/api/wallet/apple");
+  return {
+    formatVersion: 1,
+    passTypeIdentifier: cfg.passTypeId,
+    teamIdentifier: cfg.teamId,
+    serialNumber: data.customer.id,
+    organizationName: data.org.name,
+    description: `${data.org.name} rewards card`,
+    logoText: data.org.name,
+    foregroundColor: "rgb(255, 255, 255)",
+    labelColor: "rgb(233, 213, 255)",
+    backgroundColor: "rgb(109, 40, 217)",
+    // Apple only talks to an https web service.
+    ...(serviceUrl.startsWith("https://") && { webServiceURL: serviceUrl, authenticationToken: appleAuthToken(data.customer.id) }),
+    barcodes: [{ format: "PKBarcodeFormatQR", message: scanUrl(data.customer.id), messageEncoding: "iso-8859-1", altText: `Member ${s.member}` }],
+    storeCard: {
+      headerFields: [{ key: "member", label: "MEMBER", value: s.member }],
+      primaryFields: [{ key: "balance", label: "POINTS", value: s.balance, changeMessage: "You now have %@ points" }],
+      secondaryFields: [
+        { key: "name", label: "NAME", value: s.name },
+        { key: "reward", label: "NEXT REWARD", value: s.nextReward, changeMessage: "%@" },
+      ],
+      backFields: [
+        { key: "how", label: "How it works", value: s.howItWorks },
+        { key: "link", label: "Your card", value: cardUrl(data.customer.id) },
+      ],
+    },
+  };
+}
+
+export function buildApplePass(data: CardData): Buffer {
+  const cfg = appleConfig();
+  if (!cfg) throw new Error("Apple Wallet isn't set up yet");
+  const files: Record<string, Buffer> = { "pass.json": Buffer.from(JSON.stringify(applePassJson(data, cfg))) };
+  for (const [name, b64] of Object.entries(PASS_IMAGES)) files[name] = Buffer.from(b64, "base64");
+  const pass = new PKPass(files, {
+    wwdr: cfg.wwdr,
+    signerCert: cfg.cert,
+    signerKey: cfg.key,
+    signerKeyPassphrase: cfg.passphrase,
+  });
+  return pass.getAsBuffer();
+}
+
+/** Device registered a pass for updates. Returns 201 (new) or 200 (already registered). */
+export async function registerAppleDevice(deviceLibraryId: string, customerId: string, pushToken: string) {
+  const [existing] = await db
+    .select({ id: schema.appleWalletRegistrations.id })
+    .from(schema.appleWalletRegistrations)
+    .where(and(eq(schema.appleWalletRegistrations.deviceLibraryId, deviceLibraryId), eq(schema.appleWalletRegistrations.customerId, customerId)));
+  if (existing) {
+    await db.update(schema.appleWalletRegistrations).set({ pushToken }).where(eq(schema.appleWalletRegistrations.id, existing.id));
+    return 200;
+  }
+  await db.insert(schema.appleWalletRegistrations).values({ deviceLibraryId, customerId, pushToken }).onConflictDoNothing();
+  return 201;
+}
+
+export async function unregisterAppleDevice(deviceLibraryId: string, customerId: string) {
+  await db
+    .delete(schema.appleWalletRegistrations)
+    .where(and(eq(schema.appleWalletRegistrations.deviceLibraryId, deviceLibraryId), eq(schema.appleWalletRegistrations.customerId, customerId)));
+}
+
+/** Serial numbers (customer ids) on this device that changed after `since` (ms tag we handed out). */
+export async function updatedApplePasses(deviceLibraryId: string, since: string | null) {
+  const changedMs = sql<string>`floor(extract(epoch from ${schema.customers.walletUpdatedAt}) * 1000)::bigint::text`;
+  const sinceMs = since && /^\d+$/.test(since) ? since : null;
+  const rows = await db
+    .select({ id: schema.customers.id, changed: changedMs })
+    .from(schema.appleWalletRegistrations)
+    .innerJoin(schema.customers, eq(schema.customers.id, schema.appleWalletRegistrations.customerId))
+    .where(
+      and(
+        eq(schema.appleWalletRegistrations.deviceLibraryId, deviceLibraryId),
+        sinceMs ? sql`floor(extract(epoch from ${schema.customers.walletUpdatedAt}) * 1000) > ${sinceMs}::bigint` : undefined,
+      ),
+    );
+  if (!rows.length) return null;
+  const lastUpdated = rows.reduce((m, r) => (BigInt(r.changed) > BigInt(m) ? r.changed : m), "0");
+  return { serialNumbers: rows.map((r) => r.id), lastUpdated };
+}
+
+/** Ask every iPhone holding this customer's pass to download it again. */
+async function pushApple(customerId: string) {
+  const cfg = appleConfig();
+  if (!cfg) return;
+  const regs = await db
+    .select()
+    .from(schema.appleWalletRegistrations)
+    .where(eq(schema.appleWalletRegistrations.customerId, customerId));
+  if (!regs.length) return;
+
+  const session = http2.connect("https://api.push.apple.com", { cert: cfg.cert, key: cfg.key, passphrase: cfg.passphrase });
+  session.on("error", (e) => console.error("[wallet] APNs connection error", e.message));
+  try {
+    await Promise.all(
+      regs.map(
+        (r) =>
+          new Promise<void>((resolve) => {
+            const req = session.request({
+              ":method": "POST",
+              ":path": `/3/device/${r.pushToken}`,
+              "apns-topic": cfg.passTypeId,
+              "content-type": "application/json",
+            });
+            let status = 0;
+            req.on("response", (h) => (status = Number(h[":status"])));
+            req.setTimeout(10_000, () => req.close());
+            req.on("error", () => resolve());
+            req.on("close", async () => {
+              // 410 = the device removed the pass or the token is no longer valid.
+              if (status === 410) await db.delete(schema.appleWalletRegistrations).where(eq(schema.appleWalletRegistrations.id, r.id)).catch(() => {});
+              else if (status && status !== 200) console.error(`[wallet] APNs push failed with ${status}`);
+              resolve();
+            });
+            req.end("{}");
+          }),
+      ),
+    );
+  } finally {
+    session.close();
+  }
+}
+
+// ---------- Google Wallet ----------
+
+function b64url(input: string | Buffer) {
+  return Buffer.from(input).toString("base64url");
+}
+
+function signJwt(claims: object, privateKey: string) {
+  const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify(claims))}`;
+  const signature = createSign("RSA-SHA256").update(unsigned).sign(privateKey);
+  return `${unsigned}.${b64url(signature)}`;
+}
+
+export function googleIds(data: CardData, issuerId: string) {
+  return { classId: `${issuerId}.lg-${data.org.id}`, objectId: `${issuerId}.lg-${data.customer.id}` };
+}
+
+export function googleLoyaltyClass(data: CardData, issuerId: string) {
+  return {
+    id: googleIds(data, issuerId).classId,
+    issuerName: data.org.name,
+    programName: `${data.org.name} Rewards`,
+    programLogo: {
+      sourceUri: { uri: appUrl("/wallet/program-logo.png") },
+      contentDescription: { defaultValue: { language: "en-US", value: `${data.org.name} logo` } },
+    },
+    hexBackgroundColor: "#6d28d9",
+    reviewStatus: "UNDER_REVIEW",
+  };
+}
+
+/** The parts of the card that change; also used for updates. */
+function googleObjectFields(data: CardData) {
+  const s = cardSummary(data);
+  return {
+    accountId: s.member,
+    accountName: s.name,
+    loyaltyPoints: { label: "Points", balance: { int: s.balance } },
+    textModulesData: [
+      { id: "reward", header: "Next reward", body: s.nextReward },
+      { id: "how", header: "How it works", body: s.howItWorks },
+    ],
+  };
+}
+
+export function googleLoyaltyObject(data: CardData, issuerId: string) {
+  const ids = googleIds(data, issuerId);
+  return {
+    id: ids.objectId,
+    classId: ids.classId,
+    state: "ACTIVE",
+    ...googleObjectFields(data),
+    barcode: { type: "QR_CODE", value: scanUrl(data.customer.id), alternateText: `Member ${memberNumber(data.customer.id)}` },
+    linksModuleData: { uris: [{ id: "card", uri: cardUrl(data.customer.id), description: "View your card" }] },
+  };
+}
+
+/** "Save to Google Wallet" link. Google creates the class and the card the first time it's opened. */
+export function googleSaveUrl(data: CardData) {
+  const cfg = googleConfig();
+  if (!cfg) throw new Error("Google Wallet isn't set up yet");
+  const origin = new URL(appUrl("/")).origin;
+  const token = signJwt(
+    {
+      iss: cfg.email,
+      aud: "google",
+      typ: "savetowallet",
+      iat: Math.floor(Date.now() / 1000),
+      origins: [origin],
+      payload: { loyaltyClasses: [googleLoyaltyClass(data, cfg.issuerId)], loyaltyObjects: [googleLoyaltyObject(data, cfg.issuerId)] },
+    },
+    cfg.privateKey,
+  );
+  return `https://pay.google.com/gp/v/save/${token}`;
+}
+
+let googleToken: { value: string; expires: number } | null = null;
+
+async function googleAccessToken() {
+  const cfg = googleConfig();
+  if (!cfg) return null;
+  if (googleToken && googleToken.expires > Date.now() + 60_000) return googleToken.value;
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = signJwt(
+    { iss: cfg.email, scope: "https://www.googleapis.com/auth/wallet_object.issuer", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 },
+    cfg.privateKey,
+  );
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+  });
+  if (!res.ok) throw new Error(`Google token request failed (${res.status})`);
+  const json = (await res.json()) as { access_token: string; expires_in: number };
+  googleToken = { value: json.access_token, expires: Date.now() + json.expires_in * 1000 };
+  return googleToken.value;
+}
+
+/** Update the points on a Google Wallet card that was already saved. */
+export async function updateGoogleCard(data: CardData) {
+  const cfg = googleConfig();
+  if (!cfg) return;
+  const token = await googleAccessToken();
+  const { objectId } = googleIds(data, cfg.issuerId);
+  const res = await fetch(`https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objectId)}`, {
+    method: "PATCH",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(googleObjectFields(data)),
+  });
+  // 404: the link was handed out but the customer never saved the card.
+  if (!res.ok && res.status !== 404) console.error(`[wallet] Google card update failed (${res.status})`);
+}
+
+export async function markGoogleCardIssued(customerId: string) {
+  await db
+    .update(schema.customers)
+    .set({ googleWalletAt: sql`coalesce(${schema.customers.googleWalletAt}, now())` })
+    .where(eq(schema.customers.id, customerId));
+}
+
+// ---------- Keeping cards up to date ----------
+
+/** Push the current balance to every wallet holding this customer's card. */
+export async function syncWalletCard(customerId: string) {
+  const apple = !!appleConfig();
+  const google = !!googleConfig();
+  if (!apple && !google) return;
+  const data = await getCardData(customerId);
+  if (!data) return;
+  await Promise.all([
+    apple ? pushApple(customerId) : null,
+    google && data.customer.googleWalletAt ? updateGoogleCard(data) : null,
+  ]);
+}
+
+/**
+ * Call after a customer's points change. Runs once the response is sent (and the
+ * transaction has committed), so the wallets fetch the new balance.
+ */
+export function scheduleWalletSync(customerId: string) {
+  if (!appleConfig() && !googleConfig()) return;
+  const run = () => syncWalletCard(customerId).catch((e) => console.error("[wallet] sync failed", e));
+  try {
+    after(run);
+  } catch {
+    // Outside a request (scripts, cron helpers): run it now without waiting.
+    setTimeout(run, 0);
+  }
+}

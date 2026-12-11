@@ -152,6 +152,10 @@ export const customers = pgTable(
     lastVisitAt: timestamp("last_visit_at", { withTimezone: true }),
     // Set when the person unsubscribes (email link) or texts STOP. Blocks all messages.
     unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
+    // Wallet cards: when the card's contents last changed (drives Apple Wallet updates),
+    // and when a Google Wallet card was first handed out (only those get pushed to Google).
+    walletUpdatedAt: timestamp("wallet_updated_at", { withTimezone: true }).notNull().defaultNow(),
+    googleWalletAt: timestamp("google_wallet_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -207,6 +211,22 @@ export const pointsTransactions = pgTable("points_transactions", {
   note: text("note"),
   createdAt: createdAt(),
 });
+
+/** An iPhone that added a customer's Apple Wallet card and wants update pushes. */
+export const appleWalletRegistrations = pgTable(
+  "apple_wallet_registrations",
+  {
+    id: id(),
+    deviceLibraryId: text("device_library_id").notNull(),
+    pushToken: text("push_token").notNull(),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("apple_wallet_device_customer").on(t.deviceLibraryId, t.customerId),
+    index("apple_wallet_customer").on(t.customerId),
+  ],
+);
 
 export type SegmentRules = {
   minVisits?: number;

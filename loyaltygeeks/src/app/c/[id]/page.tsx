@@ -1,0 +1,68 @@
+import Link from "next/link";
+import QRCode from "qrcode";
+import { WalletButtons } from "@/components/wallet-buttons";
+import { cardSummary, getCardData, scanUrl, verifyCardToken, walletStatus } from "@/server/wallet";
+
+/** A customer's loyalty card: points, progress to the next reward, QR code and wallet buttons. */
+export default async function CardPage({ params, searchParams }: PageProps<"/c/[id]">) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const t = typeof sp.t === "string" ? sp.t : "";
+  const data = verifyCardToken(id, t) ? await getCardData(id) : null;
+  if (!data) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+        <p className="rounded-2xl bg-white p-6 text-center shadow-card">This card link isn&apos;t valid.</p>
+      </div>
+    );
+  }
+  const { org, customer } = data;
+  const s = cardSummary(data);
+  const progress = Math.min(100, Math.round(((customer.pointsBalance % org.rewardThreshold) / org.rewardThreshold) * 100));
+  const ready = customer.pointsBalance >= org.rewardThreshold;
+  const qr = await QRCode.toString(scanUrl(customer.id), { type: "svg", margin: 0, color: { dark: "#1e1b4b", light: "#ffffff" } });
+  const wallets = walletStatus();
+
+  return (
+    <div className="min-h-screen bg-slate-50 px-4 py-8">
+      <div className="mx-auto max-w-sm">
+        {sp.joined === "1" && (
+          <p className="mb-4 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900 ring-1 ring-emerald-200">
+            Welcome to {org.name} Rewards! Save this card so you can show it at the counter.
+          </p>
+        )}
+        <div className="bg-brand-gradient relative overflow-hidden rounded-3xl p-6 text-white shadow-lift">
+          <div className="absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative flex items-center justify-between">
+            <div className="font-semibold">{org.name}</div>
+            <div className="text-xs text-white/70">Member {s.member}</div>
+          </div>
+          <div className="relative mt-8 text-xs font-medium tracking-wider text-white/70 uppercase">Points</div>
+          <div className="relative text-5xl font-bold tracking-tight">{s.balance.toLocaleString("en-US")}</div>
+          <div className="relative mt-4 h-2 overflow-hidden rounded-full bg-white/20">
+            <div className="h-full rounded-full bg-white" style={{ width: `${ready ? 100 : progress}%` }} />
+          </div>
+          <div className="relative mt-2 flex justify-between text-sm">
+            <span>{s.name}</span>
+            <span className="font-medium">{s.nextReward}</span>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-3xl bg-white p-6 text-center shadow-card ring-1 ring-slate-900/5">
+          <div className="mx-auto h-44 w-44" dangerouslySetInnerHTML={{ __html: qr }} />
+          <p className="mt-2 font-mono text-xs text-slate-400">Member {s.member}</p>
+          <p className="mt-2 text-sm text-slate-500">Show this at the counter to earn and use points.</p>
+          <WalletButtons customerId={customer.id} className="mt-5" />
+          {!wallets.apple && !wallets.google && (
+            <p className="mt-4 text-xs text-slate-400">Tip: bookmark this page or add it to your home screen.</p>
+          )}
+        </div>
+
+        <p className="mt-4 text-center text-sm text-slate-500">{s.howItWorks}</p>
+        <Link href={`/s/${org.slug}`} className="mt-4 block text-center text-sm font-medium text-brand-600">
+          Order ahead from {org.name}
+        </Link>
+      </div>
+    </div>
+  );
+}

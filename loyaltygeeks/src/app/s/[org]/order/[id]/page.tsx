@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { retryPayment } from "../../../actions";
+import { cardPath } from "@/server/wallet";
 
 const STEPS = ["received", "preparing", "ready", "completed"] as const;
 const LABEL = { received: "Order received", preparing: "Being prepared", ready: "Ready for pickup", completed: "Picked up", cancelled: "Cancelled" };
@@ -95,6 +96,9 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
                 ? "You have a reward ready for next time!"
                 : `${pointsToNextReward(customer.pointsBalance, org.rewardThreshold)} more to your next ${formatMoney(org.rewardValueCents)} reward.`}
             </div>
+            <Link href={cardPath(customer.id)} className="mt-2 inline-block font-semibold text-brand-700 underline">
+              View your rewards card
+            </Link>
           </div>
         )}
         {loc.address && <p className="mt-6 text-sm text-slate-500">Pickup at {loc.address}</p>}
