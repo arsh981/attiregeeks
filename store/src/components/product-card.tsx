@@ -15,8 +15,8 @@ export function ProductCard(props: { handle: string; title: string; image?: stri
           <img src={props.image} alt={props.title} loading="lazy" className="h-full w-full object-cover mix-blend-multiply transition duration-500 group-hover:scale-105" />
         ) : null}
         {props.hoverImage ? (
-          // eslint-disable-next-line @next/next/no-img-element -- second photo shown on hover, like the live theme
           <span className="absolute inset-0 bg-gradient-to-b from-[#e6ecff] to-[#a9dcff] opacity-0 transition duration-500 group-hover:opacity-100">
+            {/* eslint-disable-next-line @next/next/no-img-element -- second photo shown on hover, like the live theme */}
             <img src={props.hoverImage} alt="" loading="lazy" className="h-full w-full object-cover mix-blend-multiply" />
           </span>
         ) : null}
