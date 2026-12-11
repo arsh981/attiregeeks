@@ -10,7 +10,8 @@ import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatu
 import { applyPoints, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
-import { deliver } from "@/server/messaging";
+import { deliver, sendMessage } from "@/server/messaging";
+import { cardUrl } from "@/server/wallet";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
 import type { SegmentRules } from "@/db/schema";
 
@@ -144,6 +145,34 @@ export async function adjustPoints(fd: FormData) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
   }
   back(`/dashboard/customers/${id}`, "Points updated");
+}
+
+/** Text or email a customer the link to their loyalty card (and wallet buttons). */
+export async function sendCardLink(fd: FormData) {
+  const auth = await requireAuth();
+  const id = str(fd, "id");
+  const channel = str(fd, "channel") === "email" ? "email" : "sms";
+  try {
+    const [c] = await db
+      .select()
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
+    if (!c) throw new Error("Customer not found");
+    const to = channel === "sms" ? c.phone : c.email;
+    if (!to) throw new Error(channel === "sms" ? "This customer has no phone number" : "This customer has no email");
+    const sent = await sendMessage({
+      orgId: auth.org.id,
+      customerId: c.id,
+      channel,
+      to,
+      subject: channel === "email" ? `Your ${auth.org.name} rewards card` : null,
+      body: `Here's your ${auth.org.name} rewards card: ${cardUrl(c.id)}`,
+    });
+    if (!sent) throw new Error("Not sent: this customer has unsubscribed from messages");
+  } catch (e) {
+    back(`/dashboard/customers/${id}`, errMsg(e), "error");
+  }
+  back(`/dashboard/customers/${id}`, channel === "sms" ? "Card link texted" : "Card link emailed");
 }
 
 export async function redeemReward(fd: FormData) {
