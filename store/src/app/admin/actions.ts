@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { passwordMatches, requireAdmin, signIn, signOut } from "@/lib/admin-auth";
-import { importCatalog } from "@/server/catalog";
+import { importCatalog, parseShopifyExport } from "@/server/catalog";
 import { appUrl } from "@/server/config";
 import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPrintful } from "@/server/orders";
 import { registerPrintfulWebhook } from "@/server/printful";
@@ -68,8 +68,10 @@ export async function importCatalogAction(_: ActionState, form: FormData): Promi
   const shopifyUrl = String(form.get("shopifyUrl") ?? "").trim();
   const printfulStoreId = String(form.get("printfulStoreId") ?? "").trim() || null;
   if (!/^https:\/\//.test(shopifyUrl)) return { error: "Enter the Shopify store address, e.g. https://attiregeeks.com" };
+  const file = form.get("productsFile");
   try {
-    const s = await importCatalog({ shopifyUrl, printfulStoreId });
+    const shopifyProducts = file instanceof File && file.size > 0 ? parseShopifyExport(await file.text()) : undefined;
+    const s = await importCatalog({ shopifyUrl, printfulStoreId, shopifyProducts });
     revalidatePath("/", "layout");
     return {
       ok: `Imported ${s.created} new and updated ${s.updated} products (${s.printful} Printful, ${s.manual} shipped by hand, ${s.skipped} skipped).${

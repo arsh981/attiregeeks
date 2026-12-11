@@ -68,8 +68,17 @@ async function fetchShopifyProducts(storeUrl: string) {
   const base = storeUrl.replace(/\/$/, "");
   const all: ShopifyProduct[] = [];
   for (let page = 1; page <= 20; page++) {
-    const res = await fetch(`${base}/products.json?limit=250&page=${page}`, { cache: "no-store" });
-    if (!res.ok) throw new Error(`Couldn't read ${base}/products.json (${res.status})`);
+    const res = await fetch(`${base}/products.json?limit=250&page=${page}`, {
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; AttireGeeksImport/1.0)",
+      },
+    });
+    if (!res.ok)
+      throw new Error(
+        `Couldn't read ${base}/products.json (${res.status}). Shopify sometimes blocks servers: open ${base}/products.json?limit=250 in your browser, save the page as a file, and upload it in the "Shopify products file" box instead.`,
+      );
     const { products } = (await res.json()) as { products: ShopifyProduct[] };
     all.push(...products);
     if (products.length < 250) break;
@@ -101,12 +110,25 @@ async function fetchPrintfulMatches(storeId: string | null) {
  * products in the Shopify-connected Printful store. Re-running updates
  * products in place and never changes whether a product is shown.
  */
-export async function importCatalog(opts: { shopifyUrl: string; printfulStoreId: string | null }) {
+/** Reads a products.json saved from the browser ({ "products": [...] }). */
+export function parseShopifyExport(text: string): ShopifyProduct[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("That file isn't the products.json page. Open the address in your browser, and save it with Ctrl+S / Cmd+S.");
+  }
+  const products = (data as { products?: unknown })?.products;
+  if (!Array.isArray(products) || !products.length) throw new Error("No products found in that file.");
+  return products as ShopifyProduct[];
+}
+
+export async function importCatalog(opts: { shopifyUrl: string; printfulStoreId: string | null; shopifyProducts?: ShopifyProduct[] }) {
   // Several Printful stores can be linked to the same Shopify shop (e.g. "Canada" and "Worldwide"):
   // a comma-separated list reads them all.
   const storeIds = (opts.printfulStoreId ?? "").split(/[\s,]+/).filter(Boolean);
   const [shopify, ...perStore] = await Promise.all([
-    fetchShopifyProducts(opts.shopifyUrl),
+    opts.shopifyProducts ?? fetchShopifyProducts(opts.shopifyUrl),
     ...(storeIds.length ? storeIds : [null]).map((id) => fetchPrintfulMatches(id)),
   ]);
   const printful = new Map<string, PrintfulMatch>();
