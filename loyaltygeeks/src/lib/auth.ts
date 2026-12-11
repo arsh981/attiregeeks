@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { hashPassword, verifyPassword } from "./auth-hash";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -39,11 +39,77 @@ export type AuthContext = {
   role: "owner" | "manager" | "staff";
   /** null = all locations */
   locationScope: string | null;
+  /** True when a super admin has opened this business from /admin. */
+  impersonating?: boolean;
 };
 
-export async function getAuth(): Promise<AuthContext | null> {
+// ---- Super admin ----
+// The platform owner. Set SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD in the environment;
+// they log in at /admin/login and can see and open every business.
+
+/** Cookie holding the business a super admin has opened from /admin. */
+export const ADMIN_ORG_COOKIE = "lg_admin_org";
+
+export function superAdminEmail(): string | null {
+  return (process.env.SUPER_ADMIN_EMAIL ?? "").trim().toLowerCase() || null;
+}
+
+export function isSuperAdminEmail(email: string) {
+  const admin = superAdminEmail();
+  return !!admin && email.trim().toLowerCase() === admin;
+}
+
+/** Checks a password against SUPER_ADMIN_PASSWORD in constant time. */
+export function checkSuperAdminPassword(pw: string) {
+  const expected = process.env.SUPER_ADMIN_PASSWORD ?? "";
+  if (expected.length < 8) return false;
+  const a = createHash("sha256").update(pw).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+async function sessionUser() {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
+  const [row] = await db
+    .select({ id: schema.users.id, name: schema.users.name, email: schema.users.email })
+    .from(schema.sessions)
+    .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+    .where(and(eq(schema.sessions.id, hashToken(token)), gt(schema.sessions.expiresAt, sql`now()`)))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function getSuperAdmin() {
+  const user = await sessionUser();
+  return user && isSuperAdminEmail(user.email) ? user : null;
+}
+
+export async function requireSuperAdmin() {
+  const admin = await getSuperAdmin();
+  if (!admin) redirect("/admin/login");
+  return admin;
+}
+
+export async function getAuth(): Promise<AuthContext | null> {
+  const store = await cookies();
+  const token = store.get(COOKIE)?.value;
+  if (!token) return null;
+
+  // A super admin who opened a business from /admin acts as its owner.
+  const adminOrgId = store.get(ADMIN_ORG_COOKIE)?.value;
+  if (adminOrgId) {
+    const admin = await getSuperAdmin();
+    if (admin) {
+      const [org] = await db
+        .select()
+        .from(schema.organizations)
+        .where(sql`${schema.organizations.id}::text = ${adminOrgId}`)
+        .limit(1);
+      if (org) return { user: admin, org, role: "owner", locationScope: null, impersonating: true };
+    }
+  }
+
   const rows = await db
     .select({
       user: { id: schema.users.id, name: schema.users.name, email: schema.users.email },

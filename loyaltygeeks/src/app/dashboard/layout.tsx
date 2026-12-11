@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
 import { Icon, Logo } from "@/components/icons";
 import { logout } from "../(auth)/actions";
+import { exitStore } from "../admin/actions";
 import { MobileNav, SideNav, StaticNav } from "./nav";
 
 function initials(name: string) {
@@ -48,6 +49,22 @@ async function Account() {
   );
 }
 
+/** Shown when the platform super admin has opened this business from /admin. */
+async function AdminBanner() {
+  const auth = await getAuth();
+  if (!auth?.impersonating) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-3 bg-slate-950 px-4 py-2 text-sm text-white">
+      <span>
+        Super admin · viewing <b>{auth.org.name}</b> as owner
+      </span>
+      <form action={exitStore}>
+        <button className="rounded-lg bg-white/10 px-3 py-1 text-xs font-semibold ring-1 ring-white/20 hover:bg-white/20">Back to admin</button>
+      </form>
+    </div>
+  );
+}
+
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -63,6 +80,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
         </Suspense>
       </aside>
       <div className="min-w-0 flex-1">
+        <Suspense>
+          <AdminBanner />
+        </Suspense>
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur md:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <Link href="/dashboard">
