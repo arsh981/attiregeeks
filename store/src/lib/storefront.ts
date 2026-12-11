@@ -1,3 +1,4 @@
+import { LIVE_SWATCHES } from "./swatches";
 import type { Brand } from "./brand";
 
 /**
@@ -110,7 +111,8 @@ const SWATCHES: Record<string, string> = {
 };
 
 export function swatchFor(name: string): string | null {
-  return SWATCHES[name.trim().toLowerCase()] ?? null;
+  const key = name.trim().toLowerCase();
+  return LIVE_SWATCHES[key] ?? SWATCHES[key] ?? null;
 }
 
 export function isColourOption(name: string) {

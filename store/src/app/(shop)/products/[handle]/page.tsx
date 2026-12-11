@@ -59,7 +59,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         ];
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-8 md:px-8 md:py-10">
+    <div className="mx-auto max-w-[1200px] px-4 py-8 md:px-12 md:py-10">
       <ProductView
         handle={product.handle}
         title={product.title}

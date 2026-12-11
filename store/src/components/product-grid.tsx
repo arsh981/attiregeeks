@@ -17,7 +17,7 @@ export async function ProductGrid({ products, layout = "grid" }: { products: (ty
         const r = prices.get(p.id);
         return (
           <li key={p.id}>
-            <ProductCard handle={p.handle} title={p.title} image={p.images[0]} fromCents={r?.min} single={!!r && r.min === r.max} currency={currency} />
+            <ProductCard handle={p.handle} title={p.title} image={p.images[0]} hoverImage={p.images[1]} fromCents={r?.min} single={!!r && r.min === r.max} currency={currency} />
           </li>
         );
       })}

@@ -89,6 +89,16 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
   const srcFor = (src: string) => (cut[src] ? (cut[src] as string) : src);
   const hasBack = !!current?.back;
 
+  // Swipe the rail left/right to move through the colours (as well as tapping a garment).
+  const swipe = useRef<{ x: number; moved: boolean } | null>(null);
+  const go = (i: number) => {
+    const item = items[Math.max(0, Math.min(items.length - 1, i))];
+    if (item && item.colour !== current?.colour) {
+      setBack(false);
+      onPick(item.colour);
+    }
+  };
+
   const flip = () => {
     setTurning(true);
     setTimeout(() => setBack((b) => !b), 250);
@@ -96,7 +106,26 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
   };
 
   return (
-    <div ref={stage} className={`wd-stage${loading ? " wd-loading" : ""}${back && hasBack ? " wd-back" : ""}${turning ? " wd-turning" : ""}`} role="group" aria-label="Wardrobe">
+    <div
+      ref={stage}
+      onPointerDown={(e) => {
+        swipe.current = { x: e.clientX, moved: false };
+      }}
+      onPointerUp={(e) => {
+        const s = swipe.current;
+        if (!s) return;
+        const dx = e.clientX - s.x;
+        if (Math.abs(dx) > 40) {
+          s.moved = true;
+          go(sel + (dx < 0 ? 1 : -1));
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") go(sel + 1);
+        if (e.key === "ArrowLeft") go(sel - 1);
+      }}
+      style={{ touchAction: "pan-y" }}
+      className={`wd-stage${loading ? " wd-loading" : ""}${back && hasBack ? " wd-back" : ""}${turning ? " wd-turning" : ""}`} role="group" aria-label="Wardrobe">
       <span className="wd-rod" />
       <span className="wd-shelf" />
       {items.map((item, i) => (
@@ -109,6 +138,10 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
           aria-pressed={i === sel}
           aria-label={i === sel ? `${title} in ${item.colour}` : `Try on ${item.colour}`}
           onClick={() => {
+            if (swipe.current?.moved) {
+              swipe.current = null;
+              return;
+            }
             if (i === sel) return;
             setBack(false);
             onPick(item.colour);
