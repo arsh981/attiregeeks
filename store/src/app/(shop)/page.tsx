@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { slugify } from "@/lib/money";
-import { heroImage, logoFor } from "@/lib/storefront";
+import { heroVideo, logoFor } from "@/lib/storefront";
+import { HeroVideo } from "@/components/hero-video";
 import { formatPrice } from "@/components/product-card";
 import { fromPrices, listProducts, productTypes } from "@/server/catalog";
 import { storeCurrency } from "@/server/config";
@@ -25,7 +26,6 @@ export default async function Home() {
   const [products, types] = await Promise.all([listProducts(site.brands), productTypes(site.brands)]);
   const prices = await fromPrices(products.map((p) => p.id));
   const currency = storeCurrency();
-  const hero = heroImage();
 
   const hoodieType = pickType(types, /hoodie/i);
   const teeType = pickType(types, /t-?shirt|tee/i);
@@ -57,23 +57,7 @@ export default async function Home() {
     <>
       {/* Hero */}
       <section className="relative overflow-hidden border-b border-[var(--shop-line)]">
-        {hero ? (
-          // eslint-disable-next-line @next/next/no-img-element -- hero photo from the brand's image host
-          <img src={hero} alt="" className="h-[56vw] max-h-[640px] min-h-[360px] w-full object-cover" />
-        ) : (
-          <div className="relative h-[56vw] max-h-[640px] min-h-[360px] w-full bg-night-950">
-            {/* Neon tubes either side, like the shop's photo. */}
-            <div className="absolute inset-y-0 left-[18%] w-1.5 rounded-full bg-neon-sky shadow-[0_0_30px_8px_rgb(79_184_255/0.7)]" />
-            <div className="absolute inset-y-0 right-[18%] w-1.5 rounded-full bg-neon-purple shadow-[0_0_30px_8px_rgb(155_124_246/0.7)]" />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(60_80_200/0.35),transparent_60%)]" />
-            {featured[0]?.images[0] && (
-              <div className="absolute inset-x-0 bottom-0 mx-auto h-[82%] w-[min(60%,520px)] overflow-hidden rounded-t-3xl bg-gradient-to-b from-[#dfe6ff] to-[#9fd6ff] shadow-[0_0_60px_rgb(90_140_255/0.35)]">
-                {/* eslint-disable-next-line @next/next/no-img-element -- product photo from the CDN */}
-                <img src={featured[0].images[0]} alt="" className="h-full w-full object-cover" />
-              </div>
-            )}
-          </div>
-        )}
+        <HeroVideo {...heroVideo()} label="AttireGeeks Never Stop Trying hoodie" />
         <div className="absolute bottom-6 left-4 md:bottom-10 md:left-10">
           <Link href={hoodieType ? `/collections/${slugify(hoodieType)}` : "/collections/all"} className="btn-neon rounded-full px-6">
             Shop essentials <span aria-hidden="true">→</span>
@@ -153,7 +137,7 @@ export default async function Home() {
           <div className="panel-neon flex flex-col items-start gap-6 p-8 md:flex-row md:items-center md:justify-between md:p-10">
             <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
               {/* eslint-disable-next-line @next/next/no-img-element -- logo */}
-              <img src={logoFor("wellness")} alt="WellnessGeeks" className="logo-glow h-16 w-auto" />
+              <img src={logoFor("wellness")} alt="WellnessGeeks" className="logo-white h-16 w-auto" />
               <div>
                 <p className="text-xs font-semibold tracking-[0.3em] text-gold uppercase">Our other business</p>
                 <h2 className="font-display text-2xl font-bold text-white">WellnessGeeks</h2>

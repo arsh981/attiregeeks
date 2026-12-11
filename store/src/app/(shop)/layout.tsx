@@ -13,7 +13,6 @@ import {
   FOOTER_ABOUT,
   HELP_LINKS,
   logoFor,
-  OUR_BRANDS,
   PAYMENT_METHODS,
   POLICY_LINKS,
   SOCIALS,
@@ -63,25 +62,6 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
   return (
     <CartProvider>
       <div className="shop flex min-h-full flex-1 flex-col">
-        {/* Our brands */}
-        <nav aria-label="Our brands" className="no-scrollbar overflow-x-auto border-b border-white/10 bg-black">
-          <div className="mx-auto flex w-max items-center gap-2 px-4 py-1.5 font-display text-[11px] font-bold tracking-[0.14em] uppercase">
-            <span className="mr-2 text-white/45">Our brands</span>
-            {OUR_BRANDS.map((b) => {
-              const active = b.brand === site.brand;
-              return (
-                <Link
-                  key={b.label}
-                  href={b.href}
-                  className={`rounded-full px-3 py-1 ${active ? "bg-gradient-to-r from-[#3d3aa8] to-[#1d5f86] text-white shadow-[0_0_12px_rgb(80_120_255/0.45)]" : "text-white/80 hover:text-white"}`}
-                >
-                  {b.label}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
-
         {/* Announcement */}
         <Link href="/collections/all" className="block border-b border-[var(--shop-line)] bg-night-950/60 py-2.5 text-center text-sm font-medium text-white/90 hover:text-white">
           {announcement()} <span aria-hidden="true">→</span>
@@ -128,7 +108,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
 
             <Link href="/" aria-label={site.name} className="justify-self-center">
               {/* eslint-disable-next-line @next/next/no-img-element -- logo from the brand's image host */}
-              <img src={logoFor(site.brand)} alt={site.name} className="logo-glow h-12 w-auto md:h-[88px]" />
+              <img src={logoFor(site.brand)} alt={site.name} className="logo-white h-12 w-auto md:h-[88px]" />
             </Link>
 
             <div className="flex items-center justify-end gap-1 text-white/90 md:gap-3">
