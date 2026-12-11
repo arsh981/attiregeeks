@@ -2,7 +2,8 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { appUrl, orderAlertEmails, storeCurrency } from "@/server/config";
 import { AdminNav } from "../nav";
 import { ActionForm } from "../ui";
-import { connectPrintfulWebhookAction } from "../actions";
+import { whatsappEnabled } from "@/server/whatsapp";
+import { connectPrintfulWebhookAction, testAlertsAction } from "../actions";
 
 export const metadata = { title: "Setup", robots: { index: false } };
 
@@ -33,6 +34,7 @@ export default async function AdminSetup() {
     ["Printful webhook secret", !!process.env.PRINTFUL_WEBHOOK_SECRET, "PRINTFUL_WEBHOOK_SECRET"],
     ["Email sending (Resend)", !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM_ADDRESS, "RESEND_API_KEY and EMAIL_FROM_ADDRESS"],
     ["Hand-ship order alerts", orderAlertEmails().length > 0, "ORDER_ALERT_EMAILS"],
+    ["WhatsApp alerts", whatsappEnabled(), "WHATSAPP_TOKEN (secret), WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ALERTS_TO"],
     ["Live chat (Tawk.to)", !!process.env.TAWK_PROPERTY_ID, "TAWK_PROPERTY_ID and TAWK_WIDGET_ID (variables)"],
     ["Customer sign-in with Google", !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET, "GOOGLE_CLIENT_ID (variable) and GOOGLE_CLIENT_SECRET (secret)"],
     ["Daily Printful check", !!process.env.CRON_SECRET, "CRON_SECRET"],
@@ -54,6 +56,11 @@ export default async function AdminSetup() {
           </li>
         ))}
       </ul>
+      <section className="mt-6 rounded-2xl bg-neutral-50 p-5">
+        <h2 className="font-semibold">Test order alerts</h2>
+        <p className="mt-1 text-sm text-neutral-600">Sends one test message by WhatsApp and email. WhatsApp only arrives if you messaged the store&apos;s WhatsApp number in the last 24 hours.</p>
+        <ActionForm action={testAlertsAction} submit="Send test alert" pendingText="Sending…" className="mt-4" />
+      </section>
       <section className="mt-6 rounded-2xl bg-neutral-50 p-5">
         <h2 className="font-semibold">Printful shipping updates</h2>
         <p className="mt-1 text-sm text-neutral-600">Press once after the Printful settings are in, so Printful tells the store when orders ship.</p>

@@ -7,7 +7,9 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { passwordMatches, requireAdmin, signIn, signOut } from "@/lib/admin-auth";
 import { importCatalog, parseShopifyExport } from "@/server/catalog";
-import { appUrl } from "@/server/config";
+import { appUrl, orderAlertEmails, ownerEmails } from "@/server/config";
+import { sendEmail } from "@/server/email";
+import { sendWhatsApp } from "@/server/whatsapp";
 import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPrintful } from "@/server/orders";
 import { registerPrintfulWebhook } from "@/server/printful";
 import { deleteReview, importJudgeMeCsv, setReviewPublished } from "@/server/reviews";
@@ -186,4 +188,22 @@ export async function connectPrintfulWebhookAction(): Promise<ActionState> {
   } catch (e) {
     return { error: msg(e) };
   }
+}
+
+/** Setup page: send one test alert by WhatsApp and email so the owner can check both arrive. */
+export async function testAlertsAction(): Promise<ActionState> {
+  await requireAdmin();
+  const text = `Test alert from the store (${appUrl()}). If you got this, order alerts will reach you here.`;
+  const whatsapp = await sendWhatsApp(`*AttireGeeks test alert*\n\n${text}`).catch(() => "failed" as const);
+  const to = orderAlertEmails().length ? orderAlertEmails() : ownerEmails();
+  const email = to.length ? await sendEmail({ to, subject: "AttireGeeks test alert", text }).catch(() => false) : false;
+  const wa = {
+    sent: "WhatsApp sent ✅",
+    off: "WhatsApp is off (needs WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ALERTS_TO)",
+    window_closed: "WhatsApp not sent: message the store's WhatsApp number first, then try again within 24 hours",
+    failed: "WhatsApp failed: check the token hasn't expired (Cloudflare → Observability shows Meta's error)",
+  }[whatsapp];
+  const mail = email ? `email sent to ${to.join(", ")} ✅` : "email not sent (check ORDER_ALERT_EMAILS and Resend)";
+  const line = `${wa}; ${mail}.`;
+  return whatsapp === "sent" && email ? { ok: line } : { error: line };
 }
