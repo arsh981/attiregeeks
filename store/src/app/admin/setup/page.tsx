@@ -1,9 +1,9 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { appUrl, orderAlertEmails, storeCurrency } from "@/server/config";
 import { AdminNav } from "../nav";
-import { ActionForm } from "../ui";
+import { ActionForm, inputClass } from "../ui";
 import { whatsappEnabled } from "@/server/whatsapp";
-import { connectPrintfulWebhookAction, testAlertsAction } from "../actions";
+import { connectPrintfulWebhookAction, registerWhatsAppAction, testAlertsAction } from "../actions";
 
 export const metadata = { title: "Setup", robots: { index: false } };
 
@@ -60,6 +60,12 @@ export default async function AdminSetup() {
         <h2 className="font-semibold">Test order alerts</h2>
         <p className="mt-1 text-sm text-neutral-600">Sends one test message by WhatsApp and email. WhatsApp only arrives if you messaged the store&apos;s WhatsApp number in the last 24 hours.</p>
         <ActionForm action={testAlertsAction} submit="Send test alert" pendingText="Sending…" className="mt-4" />
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer text-neutral-600">WhatsApp says &quot;Account not registered&quot;?</summary>
+          <ActionForm action={registerWhatsAppAction} submit="Register WhatsApp number" pendingText="Registering…" className="mt-3 space-y-3">
+            <input name="pin" inputMode="numeric" maxLength={6} placeholder="Choose a 6-digit PIN" className={inputClass} />
+          </ActionForm>
+        </details>
       </section>
       <section className="mt-6 rounded-2xl bg-neutral-50 p-5">
         <h2 className="font-semibold">Printful shipping updates</h2>

@@ -100,3 +100,22 @@ export function ownerMessageTime(payload: WebhookPayload): Date | null {
       }
   return latest;
 }
+
+/**
+ * Register the sending number with the Cloud API (fixes Meta error 133010
+ * "Account not registered"). The PIN becomes the number's two-step PIN.
+ */
+export async function registerNumber(pin: string): Promise<{ ok: boolean; detail: string }> {
+  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) return { ok: false, detail: "WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID must be set first" };
+  const res = await fetch(`${GRAPH}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/register`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", pin }),
+  });
+  const text = await res.text();
+  let detail = text;
+  try {
+    detail = (JSON.parse(text) as { error?: { message?: string } }).error?.message ?? (res.ok ? "registered" : text);
+  } catch {}
+  return { ok: res.ok, detail };
+}
