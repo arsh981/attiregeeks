@@ -24,7 +24,7 @@ export default async function AdminProducts() {
           <input
             name="printfulStoreId"
             defaultValue={process.env.PRINTFUL_IMPORT_STORE_ID ?? ""}
-            placeholder="Printful Shopify store ID"
+            placeholder="Printful store ID(s), comma separated"
             className={inputClass}
             aria-label="Printful store ID of the Shopify store"
           />

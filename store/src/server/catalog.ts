@@ -102,7 +102,15 @@ async function fetchPrintfulMatches(storeId: string | null) {
  * products in place and never changes whether a product is shown.
  */
 export async function importCatalog(opts: { shopifyUrl: string; printfulStoreId: string | null }) {
-  const [shopify, printful] = await Promise.all([fetchShopifyProducts(opts.shopifyUrl), fetchPrintfulMatches(opts.printfulStoreId)]);
+  // Several Printful stores can be linked to the same Shopify shop (e.g. "Canada" and "Worldwide"):
+  // a comma-separated list reads them all.
+  const storeIds = (opts.printfulStoreId ?? "").split(/[\s,]+/).filter(Boolean);
+  const [shopify, ...perStore] = await Promise.all([
+    fetchShopifyProducts(opts.shopifyUrl),
+    ...(storeIds.length ? storeIds : [null]).map((id) => fetchPrintfulMatches(id)),
+  ]);
+  const printful = new Map<string, PrintfulMatch>();
+  for (const m of perStore) for (const [k, v] of m) if (!printful.has(k)) printful.set(k, v);
   return saveImported(shopify, printful);
 }
 
