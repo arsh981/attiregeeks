@@ -33,16 +33,27 @@ export async function getProduct(handle: string, brands: Brand[]) {
   return { product, variants };
 }
 
-/** Lowest price per product, for product cards. */
-export async function fromPrices(productIds: string[]) {
-  if (!productIds.length) return new Map<string, number>();
-  const rows = await db
-    .select({ productId: schema.variants.productId, price: schema.variants.priceCents })
-    .from(schema.variants)
-    .where(and(inArray(schema.variants.productId, productIds), eq(schema.variants.available, true)));
-  const m = new Map<string, number>();
-  for (const r of rows) m.set(r.productId, Math.min(m.get(r.productId) ?? Infinity, r.price));
+/** Lowest and highest available price per product, for product cards. */
+export async function priceRanges(productIds: string[]) {
+  const m = new Map<string, { min: number; max: number }>();
+  // D1 allows at most 100 bound parameters per query.
+  for (let i = 0; i < productIds.length; i += 90) {
+    const rows = await db
+      .select({ productId: schema.variants.productId, price: schema.variants.priceCents })
+      .from(schema.variants)
+      .where(and(inArray(schema.variants.productId, productIds.slice(i, i + 90)), eq(schema.variants.available, true)));
+    for (const r of rows) {
+      const cur = m.get(r.productId);
+      m.set(r.productId, { min: Math.min(cur?.min ?? Infinity, r.price), max: Math.max(cur?.max ?? -Infinity, r.price) });
+    }
+  }
   return m;
+}
+
+/** Lowest price per product. */
+export async function fromPrices(productIds: string[]) {
+  const ranges = await priceRanges(productIds);
+  return new Map([...ranges].map(([id, r]) => [id, r.min]));
 }
 
 export async function productTypes(brands: Brand[]) {
@@ -57,8 +68,17 @@ async function fetchShopifyProducts(storeUrl: string) {
   const base = storeUrl.replace(/\/$/, "");
   const all: ShopifyProduct[] = [];
   for (let page = 1; page <= 20; page++) {
-    const res = await fetch(`${base}/products.json?limit=250&page=${page}`, { cache: "no-store" });
-    if (!res.ok) throw new Error(`Couldn't read ${base}/products.json (${res.status})`);
+    const res = await fetch(`${base}/products.json?limit=250&page=${page}`, {
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; AttireGeeksImport/1.0)",
+      },
+    });
+    if (!res.ok)
+      throw new Error(
+        `Couldn't read ${base}/products.json (${res.status}). Shopify sometimes blocks servers: open ${base}/products.json?limit=250 in your browser, save the page as a file, and upload it in the "Shopify products file" box instead.`,
+      );
     const { products } = (await res.json()) as { products: ShopifyProduct[] };
     all.push(...products);
     if (products.length < 250) break;
@@ -90,8 +110,29 @@ async function fetchPrintfulMatches(storeId: string | null) {
  * products in the Shopify-connected Printful store. Re-running updates
  * products in place and never changes whether a product is shown.
  */
-export async function importCatalog(opts: { shopifyUrl: string; printfulStoreId: string | null }) {
-  const [shopify, printful] = await Promise.all([fetchShopifyProducts(opts.shopifyUrl), fetchPrintfulMatches(opts.printfulStoreId)]);
+/** Reads a products.json saved from the browser ({ "products": [...] }). */
+export function parseShopifyExport(text: string): ShopifyProduct[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("That file isn't the products.json page. Open the address in your browser, and save it with Ctrl+S / Cmd+S.");
+  }
+  const products = (data as { products?: unknown })?.products;
+  if (!Array.isArray(products) || !products.length) throw new Error("No products found in that file.");
+  return products as ShopifyProduct[];
+}
+
+export async function importCatalog(opts: { shopifyUrl: string; printfulStoreId: string | null; shopifyProducts?: ShopifyProduct[] }) {
+  // Several Printful stores can be linked to the same Shopify shop (e.g. "Canada" and "Worldwide"):
+  // a comma-separated list reads them all.
+  const storeIds = (opts.printfulStoreId ?? "").split(/[\s,]+/).filter(Boolean);
+  const [shopify, ...perStore] = await Promise.all([
+    opts.shopifyProducts ?? fetchShopifyProducts(opts.shopifyUrl),
+    ...(storeIds.length ? storeIds : [null]).map((id) => fetchPrintfulMatches(id)),
+  ]);
+  const printful = new Map<string, PrintfulMatch>();
+  for (const m of perStore) for (const [k, v] of m) if (!printful.has(k)) printful.set(k, v);
   return saveImported(shopify, printful);
 }
 

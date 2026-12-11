@@ -72,9 +72,16 @@ export function useCart() {
 export function CartLink() {
   const { count } = useCart();
   return (
-    <a href="/cart" className="relative inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-black/80">
-      Cart
-      <span className="grid h-5 min-w-5 place-items-center rounded-full bg-white px-1 text-xs font-semibold text-ink">{count}</span>
+    <a href="/cart" aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`} className="relative inline-flex p-2 text-white/90 hover:text-white">
+      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8L5 8Z" />
+        <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
+      </svg>
+      {count > 0 && (
+        <span className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-gradient-to-r from-neon-sky to-neon-purple px-1 text-[11px] font-bold text-night-950">
+          {count}
+        </span>
+      )}
     </a>
   );
 }

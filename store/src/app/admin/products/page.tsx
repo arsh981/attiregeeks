@@ -19,15 +19,20 @@ export default async function AdminProducts() {
           Copies every product, price, description and photo from the Shopify store and links each size and colour to its Printful product.
           Safe to run again: it updates products in place and keeps your show/hide choices.
         </p>
-        <ActionForm action={importCatalogAction} submit="Import products" pendingText="Importing… (about a minute)" className="mt-4 grid gap-3 sm:grid-cols-[1fr_200px_auto] sm:items-start">
+        <ActionForm action={importCatalogAction} submit="Import products" pendingText="Importing… (about a minute)" encType="multipart/form-data" className="mt-4 grid gap-3 sm:grid-cols-[1fr_200px_auto] sm:items-start">
           <input name="shopifyUrl" defaultValue={process.env.SHOPIFY_STORE_URL ?? "https://attiregeeks.com"} className={inputClass} aria-label="Shopify store address" />
           <input
             name="printfulStoreId"
             defaultValue={process.env.PRINTFUL_IMPORT_STORE_ID ?? ""}
-            placeholder="Printful Shopify store ID"
+            placeholder="Printful store ID(s), comma separated"
             className={inputClass}
             aria-label="Printful store ID of the Shopify store"
           />
+          <label className="text-sm text-neutral-600 sm:col-span-3">
+            Shopify products file (only if the import says Shopify blocked it): open{" "}
+            <code>https://attiregeeks.com/products.json?limit=250</code> in your browser, save the page, and choose the file here.
+            <input name="productsFile" type="file" accept=".json,application/json,text/plain" className="mt-1 block text-sm" />
+          </label>
         </ActionForm>
       </section>
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { mapShopifyProduct, type PrintfulMatch, type ShopifyProduct } from "@/server/catalog-import";
-import { saveImported } from "@/server/catalog";
+import { parseShopifyExport, saveImported } from "@/server/catalog";
 import { resetDb } from "./helpers";
 
 const variant = (id: number, size: string, price = "34.99") => ({
@@ -95,5 +95,15 @@ describe("saving the import", () => {
     expect(p).toMatchObject({ title: "Believe Hoodie v2", visible: false });
     const vs = await db.select().from(schema.variants).where(eq(schema.variants.productId, p.id));
     expect(vs).toHaveLength(3);
+  });
+});
+
+describe("parseShopifyExport", () => {
+  it("reads a products.json saved from the browser", () => {
+    expect(parseShopifyExport('{"products":[{"id":1}]}')).toHaveLength(1);
+  });
+  it("explains a wrong file", () => {
+    expect(() => parseShopifyExport("<html>")).toThrow(/products.json/);
+    expect(() => parseShopifyExport('{"products":[]}')).toThrow(/No products/);
   });
 });

@@ -18,9 +18,9 @@ export async function generateMetadata({ params }: PageProps<"/products/[handle]
 
 function Stars({ value }: { value: number }) {
   return (
-    <span className="text-accent-500" aria-label={`${value.toFixed(1)} out of 5`}>
+    <span className="text-gold" aria-label={`${value.toFixed(1)} out of 5`}>
       {"★★★★★".slice(0, Math.round(value))}
-      <span className="text-neutral-300">{"★★★★★".slice(Math.round(value))}</span>
+      <span className="text-white/25">{"★★★★★".slice(Math.round(value))}</span>
     </span>
   );
 }
@@ -32,16 +32,26 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
   if (!found) notFound();
   const { product, variants } = found;
   const reviews = await reviewsFor(product.handle);
-  const shipsBy = product.fulfillment === "manual" ? "Packed and shipped by our own team." : "Made to order and shipped worldwide.";
+  const perks =
+    product.fulfillment === "manual"
+      ? ["Packed and shipped by our own team", "Tracking included", "Secure checkout powered by Stripe"]
+      : [
+          "Made to order just for you. Ships in 1–3 business days",
+          "Canada & US delivery in 5–10 business days, tracking included",
+          "14-day returns. Free replacement if anything arrives damaged",
+          "Secure checkout powered by Stripe",
+        ];
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <ProductView
         handle={product.handle}
         title={product.title}
+        brandName={product.brand === "wellness" ? "WellnessGeeks" : "AttireGeeks"}
         images={product.images}
         optionNames={product.optionNames}
         currency={storeCurrency()}
+        perks={perks}
         variants={variants.map((v) => ({
           id: v.id,
           title: v.title,
@@ -53,24 +63,26 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         }))}
       >
         {reviews.rows.length > 0 && (
-          <a href="#reviews" className="mt-4 flex items-center gap-2 text-sm">
+          <a href="#reviews" className="mt-5 flex items-center gap-2 text-sm text-white/80">
             <Stars value={reviews.average} /> {reviews.average.toFixed(1)} ({reviews.rows.length} reviews)
           </a>
         )}
-        <p className="mt-6 text-sm text-neutral-500">{shipsBy} Prices in {storeCurrency().toUpperCase()}; you can pay in your own currency at checkout.</p>
-        <div className="prose-store mt-6 text-sm leading-relaxed text-neutral-700" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
+        <div className="prose-store mt-6 border-t border-white/10 pt-5 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
       </ProductView>
 
       {reviews.rows.length > 0 && (
-        <section id="reviews" className="mt-16 border-t border-black/5 pt-10">
-          <h2 className="text-2xl font-black">Reviews</h2>
-          <ul className="mt-6 grid gap-6 md:grid-cols-2">
+        <section id="reviews" className="mt-16">
+          <h2 className="heading-neon text-2xl">Customer Reviews</h2>
+          <div className="mt-3 flex items-center gap-3 text-white/80">
+            <Stars value={reviews.average} /> {reviews.average.toFixed(2)} out of 5 · Based on {reviews.rows.length} review{reviews.rows.length === 1 ? "" : "s"}
+          </div>
+          <ul className="mt-6 grid gap-4 md:grid-cols-2">
             {reviews.rows.slice(0, 50).map((r) => (
-              <li key={r.id} className="rounded-2xl bg-neutral-50 p-5">
+              <li key={r.id} className="card-neon p-5">
                 <Stars value={r.rating} />
-                {r.title && <div className="mt-2 font-semibold">{r.title}</div>}
-                <p className="mt-1 text-sm text-neutral-700">{r.body}</p>
-                <div className="mt-3 text-xs text-neutral-500">
+                {r.title && <div className="mt-2 font-semibold text-white">{r.title}</div>}
+                <p className="mt-1 text-sm text-white/80">{r.body}</p>
+                <div className="mt-3 text-xs text-white/50">
                   {r.reviewerName}
                   {r.reviewedAt ? ` · ${r.reviewedAt.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" })}` : ""}
                 </div>

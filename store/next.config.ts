@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The admin import can take an uploaded Shopify products.json (a few MB).
+  experimental: { serverActions: { bodySizeLimit: "15mb" } },
   // Old Shopify links keep working.
   async redirects() {
     return [
