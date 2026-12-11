@@ -76,3 +76,34 @@ describe("syncFromPrintful", () => {
     expect(vs2.find((v) => v.title === "Black / L")?.available).toBe(false);
   });
 });
+
+describe("Printful order body", () => {
+  it("leaves out print files the orders API refuses (DTF inside label, previews)", async () => {
+    const { buildPrintfulOrder } = await import("@/server/printful");
+    const body = buildPrintfulOrder({
+      externalId: "1005",
+      currency: "cad",
+      address: { name: "A", line1: "1 St", city: "Surrey", state: "BC", country: "CA", postalCode: "V3S 0A1" },
+      items: [
+        {
+          externalId: "x",
+          variantId: 15873,
+          quantity: 1,
+          name: "Tee",
+          retailPriceCents: 2000,
+          options: [],
+          files: [
+            { type: "front_dtf", id: 879132097 },
+            { type: "label_inside_dtf", id: 879139489 },
+            { type: "preview", id: 1 },
+            { type: "label_inside", id: 2 },
+          ],
+        },
+      ],
+    });
+    expect(body.items[0].files).toEqual([
+      { type: "front_dtf", id: 879132097 },
+      { type: "label_inside", id: 2 },
+    ]);
+  });
+});
