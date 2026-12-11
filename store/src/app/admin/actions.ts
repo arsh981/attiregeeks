@@ -9,7 +9,7 @@ import { passwordMatches, requireAdmin, signIn, signOut } from "@/lib/admin-auth
 import { importCatalog, parseShopifyExport } from "@/server/catalog";
 import { appUrl, orderAlertEmails, ownerEmails } from "@/server/config";
 import { sendEmail } from "@/server/email";
-import { sendWhatsApp } from "@/server/whatsapp";
+import { registerNumber, sendWhatsApp } from "@/server/whatsapp";
 import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPrintful } from "@/server/orders";
 import { registerPrintfulWebhook } from "@/server/printful";
 import { deleteReview, importJudgeMeCsv, setReviewPublished } from "@/server/reviews";
@@ -206,4 +206,13 @@ export async function testAlertsAction(): Promise<ActionState> {
   const mail = email ? `email sent to ${to.join(", ")} ✅` : "email not sent (check ORDER_ALERT_EMAILS and Resend)";
   const line = `${wa}; ${mail}.`;
   return whatsapp === "sent" && email ? { ok: line } : { error: line };
+}
+
+/** Setup page: register the WhatsApp sending number (Meta error 133010). Uses the stored token server-side. */
+export async function registerWhatsAppAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const pin = String(form.get("pin") ?? "").trim();
+  if (!/^\d{6}$/.test(pin)) return { error: "Enter a 6-digit PIN (it becomes the number's two-step PIN)." };
+  const r = await registerNumber(pin).catch((e) => ({ ok: false, detail: msg(e) }));
+  return r.ok ? { ok: "WhatsApp number registered. Press Send test alert again." } : { error: `Meta said: ${r.detail}` };
 }
