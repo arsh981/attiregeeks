@@ -20,7 +20,7 @@
   ],
   // Scheduled jobs (UTC), routed in custom-worker.ts: Printful check 15:00,
   // owner's morning briefing 16:00, urgent alerts every hour at :30.
-  "triggers": { "crons": ["0 15 * * *", "0 16 * * *", "30 * * * *"] },
+  "triggers": { "crons": ["0 15 * * *", "0 16 * * *", "30 * * * *", "45 * * * *"] },
   // Cloudflare Workers AI for the briefing's short summary (free daily allowance).
   "ai": { "binding": "AI" },
   "observability": { "enabled": true },

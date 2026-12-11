@@ -1,5 +1,6 @@
 import "server-only";
 import { swatchFor } from "@/lib/storefront";
+import { clearSavedCart } from "./reminders";
 import type Stripe from "stripe";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -72,6 +73,7 @@ export async function markOrderPaid(orderNumber: number, s: Stripe.Checkout.Sess
   ]);
   const paid = updated[0];
   if (!paid) return null; // already handled (Stripe sends events more than once)
+  if (paid.customerId) await clearSavedCart(paid.customerId);
   await afterPaid(paid.number);
   return paid;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 /** A cart line as kept in the browser. Prices are re-checked on the server at checkout. */
 export type CartItem = {
@@ -28,18 +28,45 @@ const KEY = "ag-cart-v1";
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [ready, setReady] = useState(false);
+  const synced = useRef<string | null>(null);
 
   useEffect(() => {
+    let local: CartItem[] = [];
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from localStorage after hydration
-      if (Array.isArray(saved)) setItems(saved);
+      if (Array.isArray(saved)) local = saved;
     } catch {}
-    setReady(true);
+    if (local.length) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from localStorage after hydration
+      setItems(local);
+      setReady(true);
+      return;
+    }
+    // Empty here: a signed-in shopper may have a cart saved from another device or from a reminder email.
+    fetch("/api/cart")
+      .then((r) => (r.ok ? (r.json() as Promise<{ items?: CartItem[] }>) : { items: [] }))
+      .then((d) => {
+        if (Array.isArray(d.items) && d.items.length) setItems(d.items);
+      })
+      .catch(() => {})
+      .finally(() => setReady(true));
   }, []);
 
   useEffect(() => {
-    if (ready) localStorage.setItem(KEY, JSON.stringify(items));
+    if (!ready) return;
+    const json = JSON.stringify(items);
+    localStorage.setItem(KEY, json);
+    if (synced.current === null) {
+      synced.current = json; // the cart as loaded: nothing changed yet
+      return;
+    }
+    if (synced.current === json) return;
+    synced.current = json;
+    // Signed-in shoppers: keep a copy on the server (ignored when signed out).
+    const t = setTimeout(() => {
+      fetch("/api/cart", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }), keepalive: true }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(t);
   }, [items, ready]);
 
   const add = useCallback((item: Omit<CartItem, "quantity">, quantity = 1) => {

@@ -5,7 +5,7 @@ import { renderEmailHtml } from "./email-layout";
 
 let client: Resend | null = null;
 
-export type Email = { to: string | string[]; subject: string; text: string; replyTo?: string; brand?: Brand };
+export type Email = { to: string | string[]; subject: string; text: string; replyTo?: string; brand?: Brand; unsubscribeUrl?: string };
 
 /** Send an email with Resend. Without RESEND_API_KEY it's logged instead, so nothing breaks locally. */
 export async function sendEmail(email: Email): Promise<boolean> {
@@ -20,8 +20,9 @@ export async function sendEmail(email: Email): Promise<boolean> {
     from: process.env.EMAIL_FROM_ADDRESS,
     to,
     subject: email.subject,
-    text: email.text,
+    text: email.unsubscribeUrl ? `${email.text}\n\n---\nDon't want these reminders? Unsubscribe: ${email.unsubscribeUrl}` : email.text,
     html: renderEmailHtml(email),
+    ...(email.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } } : {}),
     replyTo: email.replyTo ?? process.env.EMAIL_REPLY_TO ?? undefined,
   });
   if (error) {

@@ -200,6 +200,11 @@ export async function startCheckout(input: {
       metadata: { orderNumber: String(order.number) },
       payment_intent_data: { metadata: { orderNumber: String(order.number) }, description: `Order #${order.number}` },
       expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
+      // Abandoned checkouts: Stripe asks for promotional-email consent where the law needs it and gives a
+      // link that reopens the same checkout, which the reminder email uses (see server/reminders.ts).
+      ...(process.env.CHECKOUT_REMINDERS === "off"
+        ? {}
+        : { consent_collection: { promotions: "auto" as const }, after_expiration: { recovery: { enabled: true } } }),
     },
     { idempotencyKey: `checkout-${order.token}` },
   );

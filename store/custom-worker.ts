@@ -10,6 +10,7 @@ export const CRON_ROUTES: Record<string, string> = {
   "0 15 * * *": "/api/cron/printful", // retry unsent Printful orders, pick up missed tracking
   "0 16 * * *": "/api/cron/briefing", // owner's morning briefing (8 AM Vancouver in winter, 9 AM in summer)
   "30 * * * *": "/api/cron/alerts", // urgent alerts, each sent once
+  "45 * * * *": "/api/cron/reminders", // cart and viewed-product reminders to shoppers who opted in
 };
 
 const worker = {
