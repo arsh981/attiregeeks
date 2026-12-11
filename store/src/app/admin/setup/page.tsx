@@ -26,7 +26,7 @@ const SERVICES: { name: string; what: string; href: string; note?: string }[] = 
 export default async function AdminSetup() {
   await requireAdmin();
   const checks: [string, boolean, string][] = [
-    ["Stripe secret key", !!process.env.STRIPE_SECRET_KEY, "STRIPE_SECRET_KEY"],
+    ["Stripe secret key", /^(sk|rk)_/.test(process.env.STRIPE_SECRET_KEY ?? ""), process.env.STRIPE_SECRET_KEY?.startsWith("pk_") ? "STRIPE_SECRET_KEY holds the publishable key (pk_…). Use the secret key (sk_live_…) from Stripe → Developers → API keys." : "STRIPE_SECRET_KEY (starts with sk_live_)"],
     ["Stripe webhook secret", !!process.env.STRIPE_WEBHOOK_SECRET, "STRIPE_WEBHOOK_SECRET"],
     ["Printful API token", !!process.env.PRINTFUL_API_TOKEN, "PRINTFUL_API_TOKEN"],
     ["Printful store for new orders", !!process.env.PRINTFUL_STORE_ID, "PRINTFUL_STORE_ID (blank is fine with a store-level token)"],
