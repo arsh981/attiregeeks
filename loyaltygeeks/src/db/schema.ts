@@ -31,6 +31,7 @@ export const automationTypeEnum = pgEnum("automation_type", ["win_back", "birthd
 export const messageChannelEnum = pgEnum("message_channel", ["email", "sms"]);
 export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "failed", "skipped"]);
 export const paymentMethodEnum = pgEnum("payment_method", ["pay_at_pickup", "card"]);
+export const planEnum = pgEnum("plan", ["trial", "active"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded", "failed"]);
 
 /** A business (brand). A franchise is one organization with many locations. */
@@ -51,6 +52,10 @@ export const organizations = pgTable("organizations", {
   stripeCardPaymentsActive: boolean("stripe_card_payments_active").notNull().default(false),
   allowPayAtPickup: boolean("allow_pay_at_pickup").notNull().default(true),
   currency: text("currency").notNull().default("usd"),
+  // Access: "trial" until trialEndsAt (null = no end date), "active" = full access. suspendedAt blocks access.
+  plan: planEnum("plan").notNull().default("trial"),
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -97,6 +102,15 @@ export const sessions = pgTable("sessions", {
   id: text("id").primaryKey(), // sha256 of the cookie token
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+/** One-time links that let a new owner (created by a platform admin) choose their password. */
+export const setupTokens = pgTable("setup_tokens", {
+  id: text("id").primaryKey(), // sha256 of the token in the link
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 

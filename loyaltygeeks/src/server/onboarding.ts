@@ -2,7 +2,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { slugify } from "@/lib/loyalty";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword } from "@/lib/auth-hash";
 import { ensureAutomations } from "./automations";
 
 async function uniqueOrgSlug(base: string) {

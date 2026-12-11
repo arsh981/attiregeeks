@@ -1,10 +1,11 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword, verifyPassword } from "./auth-hash";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { accessSql, isPlatformAdmin } from "@/server/platform";
 
 const COOKIE = "lg_session";
 const SESSION_DAYS = 30;
@@ -39,6 +40,12 @@ export type AuthContext = {
   role: "owner" | "manager" | "staff";
   /** null = all locations */
   locationScope: string | null;
+  /** false when the trial ended or the business is suspended */
+  access: boolean;
+  /** days left on a trial with an end date, else null */
+  trialDaysLeft: number | null;
+  /** can open /admin */
+  isAdmin: boolean;
 };
 
 export async function getAuth(): Promise<AuthContext | null> {
@@ -50,6 +57,8 @@ export async function getAuth(): Promise<AuthContext | null> {
       org: schema.organizations,
       role: schema.memberships.role,
       locationScope: schema.memberships.locationId,
+      access: accessSql.ok,
+      trialDaysLeft: accessSql.daysLeft,
     })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
@@ -57,12 +66,14 @@ export async function getAuth(): Promise<AuthContext | null> {
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.memberships.orgId))
     .where(and(eq(schema.sessions.id, hashToken(token)), gt(schema.sessions.expiresAt, sql`now()`)))
     .limit(1);
-  return rows[0] ?? null;
+  const row = rows[0];
+  return row ? { ...row, isAdmin: isPlatformAdmin(row.user.email) } : null;
 }
 
 export async function requireAuth(minRole: "owner" | "manager" | "staff" = "staff"): Promise<AuthContext> {
   const auth = await getAuth();
   if (!auth) redirect("/login");
+  if (!auth.access && !auth.isAdmin) redirect("/expired");
   const rank = { staff: 0, manager: 1, owner: 2 } as const;
   if (rank[auth.role] < rank[minRole]) redirect(`/dashboard?error=${encodeURIComponent("You don't have access to that page")}`);
   return auth;
@@ -73,4 +84,11 @@ export function assertLocationAccess(auth: AuthContext, locationId: string) {
   if (auth.locationScope && auth.locationScope !== locationId) {
     throw new Error("You don't have access to this location");
   }
+}
+
+/** Only platform admins get through; everyone else sees a 404 so the page stays hidden. */
+export async function requirePlatformAdmin(): Promise<AuthContext> {
+  const auth = await getAuth();
+  if (!auth?.isAdmin) notFound();
+  return auth;
 }

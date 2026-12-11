@@ -6,6 +6,7 @@ import { Storefront } from "./storefront";
 import { StoreHero } from "@/components/store-hero";
 import { formatMoney } from "@/lib/loyalty";
 import { canTakeCardPayments } from "@/server/payments";
+import { orgHasAccess } from "@/server/platform";
 
 export default async function LocationMenu({ params }: PageProps<"/s/[org]/[location]">) {
   const { org: orgSlug, location: locSlug } = await params;
@@ -45,7 +46,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
         </div>
       </StoreHero>
       <div className="mx-auto max-w-5xl px-4 md:px-6">
-      {!row.loc.acceptingOrders ? (
+      {!row.loc.acceptingOrders || !(await orgHasAccess(row.org.id)) ? (
         <p className="mt-6 rounded-2xl bg-amber-50 p-4 text-amber-900 ring-1 ring-amber-200">This location isn&apos;t taking online orders right now.</p>
       ) : (
         <Storefront

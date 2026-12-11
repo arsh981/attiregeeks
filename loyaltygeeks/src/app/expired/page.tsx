@@ -1,0 +1,39 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { Logo } from "@/components/icons";
+import { getAuth } from "@/lib/auth";
+import { logout } from "../(auth)/actions";
+
+async function Message() {
+  const auth = await getAuth();
+  if (!auth) redirect("/login");
+  if (auth.access) redirect("/dashboard");
+  const suspended = auth.org.suspendedAt !== null;
+  return (
+    <>
+      <h1 className="mt-8 text-2xl font-bold tracking-tight">{suspended ? "Account paused" : "Your free trial has ended"}</h1>
+      <p className="mt-2 text-slate-500">
+        {suspended
+          ? `${auth.org.name} is paused right now. Your data is safe.`
+          : `Thanks for trying LoyaltyGeeks with ${auth.org.name}. Your data is safe and your account is ready to pick up where you left off.`}{" "}
+        Contact us to {suspended ? "turn it back on" : "keep going"}.
+      </p>
+      <form action={logout} className="mt-8">
+        <button className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50">Log out</button>
+      </form>
+    </>
+  );
+}
+
+export default function ExpiredPage() {
+  return (
+    <div className="bg-dots flex min-h-screen items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-card ring-1 ring-slate-900/5">
+        <Logo className="justify-center" />
+        <Suspense fallback={<div className="h-40" />}>
+          <Message />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
