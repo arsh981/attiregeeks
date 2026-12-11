@@ -10,6 +10,16 @@ const nextConfig: NextConfig = {
       { source: "/collections/:c/products/:handle", destination: "/products/:handle", permanent: true },
       { source: "/products", destination: "/collections/all", permanent: true },
       { source: "/collections", destination: "/collections/all", permanent: false },
+      // Shopify collections and pages whose address changed (from the live sitemap, Dec 2026).
+      { source: "/collections/attiregeeks-love-tees-wear-what-you-feel", destination: "/collections/love-t-shirts", permanent: true },
+      { source: "/collections/attiregeeks-motivational-hoodies-wear-the-mindset", destination: "/collections/motivational-hoodies", permanent: true },
+      { source: "/collections/attiregeeks-graphics-t-shirts-designed-to-speak-built-to-last", destination: "/collections/typography-t-shirts", permanent: true },
+      { source: "/collections/attiregeeks-graphics-hoodies-designed-to-speak-built-to-last", destination: "/collections/typography-hoodies", permanent: true },
+      { source: "/collections/clothing-sale", destination: "/collections/all", permanent: true },
+      { source: "/collections/frontpage", destination: "/", permanent: true },
+      { source: "/pages/faq-attiregeeks-believe-in-god", destination: "/pages/faq", permanent: true },
+      { source: "/search", destination: "/collections/all", permanent: false },
+      { source: "/account/addresses", destination: "/account", permanent: true },
     ];
   },
   turbopack: {

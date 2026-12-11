@@ -1,6 +1,15 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+
+export async function generateMetadata({ params }: PageProps<"/pages/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  const [page] = await db.select().from(schema.pages).where(eq(schema.pages.slug, slug));
+  if (!page) return {};
+  const description = page.body.replace(/\s+/g, " ").trim().slice(0, 160);
+  return { title: page.title, description, alternates: { canonical: `/pages/${slug}` }, openGraph: { title: page.title, description, url: `/pages/${slug}` } };
+}
 
 export default async function ContentPage({ params }: PageProps<"/pages/[slug]">) {
   const { slug } = await params;
