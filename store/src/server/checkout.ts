@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import type { Brand } from "@/lib/brand";
 import { toCents } from "@/lib/money";
+import { absoluteUrl } from "@/lib/storefront";
 import { apparelShipping } from "@/lib/shipping-zones";
 import { manualShippingCents, storeCurrency } from "./config";
 import { printfulEnabled, shippingRates } from "./printful";
@@ -161,7 +162,8 @@ export async function startCheckout(input: {
   const params: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
       line_items: cart.lines.map((l) => {
-        const image = l.variant.imageUrl ?? l.product.images[0];
+        const listed = l.variant.imageUrl ?? l.product.images[0];
+        const image = listed ? absoluteUrl(listed, origin) : undefined;
         return {
           quantity: l.quantity,
           price_data: {

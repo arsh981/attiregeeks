@@ -116,7 +116,7 @@ export async function saveCart(customerId: string, items: SavedCartItem[]) {
     title: String(i.title).slice(0, 200),
     variantTitle: String(i.variantTitle ?? "").slice(0, 120),
     priceCents: Math.max(0, Math.floor(Number(i.priceCents) || 0)),
-    imageUrl: typeof i.imageUrl === "string" && i.imageUrl.startsWith("https://") ? i.imageUrl.slice(0, 500) : null,
+    imageUrl: typeof i.imageUrl === "string" && (i.imageUrl.startsWith("https://") || i.imageUrl.startsWith("/media/")) ? i.imageUrl.slice(0, 500) : null,
     handle: String(i.handle).slice(0, 200),
   }));
   await db
