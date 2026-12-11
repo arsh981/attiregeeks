@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { AdminNav } from "../nav";
 import { ActionForm, inputClass } from "../ui";
-import { importCatalogAction, updateProductAction } from "../actions";
+import { importCatalogAction, syncPrintfulAction, updateProductAction } from "../actions";
 
 export const metadata = { title: "Products", robots: { index: false } };
 
@@ -13,6 +13,14 @@ export default async function AdminProducts() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
       <AdminNav active="/admin/products" />
+      <section className="mb-6 rounded-2xl bg-neutral-50 p-5">
+        <h2 className="font-semibold">Sync from Printful</h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          For new products: design them in Printful&apos;s Manual order / API store (the one in PRINTFUL_STORE_ID), set the retail prices in CAD,
+          then press this. New products are added and shown; existing ones get new colours, sizes, prices and mockups.
+        </p>
+        <ActionForm action={syncPrintfulAction} submit="Sync from Printful" pendingText="Syncing…" className="mt-4 space-y-3" />
+      </section>
       <section className="rounded-2xl bg-neutral-50 p-5">
         <h2 className="font-semibold">Import from Shopify and Printful</h2>
         <p className="mt-1 text-sm text-neutral-600">

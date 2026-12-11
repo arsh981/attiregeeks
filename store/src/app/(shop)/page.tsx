@@ -31,8 +31,10 @@ export default async function Home() {
   const teeType = pickType(types, /t-?shirt|tee/i);
   const hoodieFrom = lowest(products, hoodieType, prices);
   const teeFrom = lowest(products, teeType, prices);
-  const featured = (hoodieType ? products.filter((p) => p.productType === hoodieType) : products).slice(0, 8);
+  const apparel = products.filter((p) => p.brand === "attire");
+  const featured = (hoodieType ? apparel.filter((p) => p.productType === hoodieType) : apparel).slice(0, 8);
   const tiles = types
+    .filter((t) => t !== "Wellness")
     .map((t) => ({ type: t, image: products.find((p) => p.productType === t && p.images[0])?.images[0] }))
     .filter((t) => t.image)
     .slice(0, 3);

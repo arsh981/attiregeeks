@@ -11,6 +11,7 @@ import { appUrl } from "@/server/config";
 import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPrintful } from "@/server/orders";
 import { registerPrintfulWebhook } from "@/server/printful";
 import { importJudgeMeCsv } from "@/server/reviews";
+import { syncFromPrintful } from "@/server/printful-sync";
 
 export type ActionState = { ok?: string; error?: string } | null;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -61,6 +62,17 @@ export async function refreshPrintfulAction(_: ActionState, form: FormData): Pro
   }
   revalidatePath("/admin", "layout");
   return { ok: "Updated from Printful." };
+}
+
+export async function syncPrintfulAction(): Promise<ActionState> {
+  await requireAdmin();
+  try {
+    const s = await syncFromPrintful();
+    revalidatePath("/", "layout");
+    return { ok: `Added ${s.created} new and updated ${s.updated} products from Printful.${s.warnings.length ? ` Check: ${s.warnings.join("; ")}` : ""}` };
+  } catch (e) {
+    return { error: msg(e) };
+  }
 }
 
 export async function importCatalogAction(_: ActionState, form: FormData): Promise<ActionState> {

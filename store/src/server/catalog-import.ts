@@ -79,6 +79,22 @@ const SIGNAGE = /signage/i;
  * shilajit is WellnessGeeks and shipped by hand; SignageGeeks plans are skipped
  * (they move to Stripe in the signage app).
  */
+/** Shopify left product_type empty for most products; guess a category from the title so menus and collections work. */
+export function inferProductType(title: string, productType: string | null | undefined) {
+  if (productType?.trim()) return productType.trim();
+  const rules: [RegExp, string][] = [
+    [/shilajit|resin/i, "Wellness"],
+    [/crop/i, "Cropped Hoodies"],
+    [/hoodie/i, "Hoodies"],
+    [/sweatshirt|crewneck/i, "Sweatshirts"],
+    [/polo/i, "Polo T-Shirts"],
+    [/button/i, "Button-Up Shirts"],
+    [/t-?shirt|\btee\b/i, "T-Shirts"],
+    [/fanny|bag|hat|cap|beanie|mug|sticker/i, "Accessories"],
+  ];
+  return rules.find(([re]) => re.test(title))?.[1] ?? "";
+}
+
 export function mapShopifyProduct(sp: ShopifyProduct, printful: Map<string, PrintfulMatch>, sortOrder = 0): MappedProduct {
   const tags = Array.isArray(sp.tags) ? sp.tags : sp.tags.split(",").map((t) => t.trim()).filter(Boolean);
   const haystack = `${sp.title} ${sp.product_type} ${tags.join(" ")}`;
@@ -101,7 +117,7 @@ export function mapShopifyProduct(sp: ShopifyProduct, printful: Map<string, Prin
       descriptionHtml: sp.body_html ?? "",
       brand: isWellness ? "wellness" : "attire",
       fulfillment: isPrintful ? "printful" : "manual",
-      productType: sp.product_type ?? "",
+      productType: inferProductType(sp.title, sp.product_type),
       tags,
       images: sp.images.map((i) => i.src),
       optionNames: sp.options.filter((o) => o.name !== "Title").map((o) => o.name),

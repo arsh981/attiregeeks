@@ -32,6 +32,6 @@
     "STORE_CURRENCY": "cad",
     "SHOPIFY_STORE_URL": "https://attiregeeks.com",
     "MANUAL_SHIPPING_RATES": "{\"CA\":1000,\"US\":1500,\"*\":2500}",
-    "WELLNESS_SITE_LIVE": "0"
+    "WELLNESS_SITE_LIVE": "1"
   }
 }

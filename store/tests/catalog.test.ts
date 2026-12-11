@@ -107,3 +107,16 @@ describe("parseShopifyExport", () => {
     expect(() => parseShopifyExport('{"products":[]}')).toThrow(/No products/);
   });
 });
+
+describe("inferProductType", () => {
+  it("keeps Shopify's type, otherwise guesses from the title", async () => {
+    const { inferProductType } = await import("@/server/catalog-import");
+    expect(inferProductType("Anything", "Hoodies")).toBe("Hoodies");
+    expect(inferProductType("Holy Spirit Hoodie", "")).toBe("Hoodies");
+    expect(inferProductType("AttireGeeks Original Crop Hoodie", "")).toBe("Cropped Hoodies");
+    expect(inferProductType("Push Harder T-Shirt", null)).toBe("T-Shirts");
+    expect(inferProductType("AttireGeeks Premium Polo", "")).toBe("Polo T-Shirts");
+    expect(inferProductType("GC Herbal Himalayan Shilajit Resin", "")).toBe("Wellness");
+    expect(inferProductType("Attiregeeks- Fanny Pack", "")).toBe("Accessories");
+  });
+});

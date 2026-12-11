@@ -64,7 +64,7 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 | `STORE_CURRENCY` | var | Currency prices are stored in (`cad`) |
 | `SHOPIFY_STORE_URL` | var | Pre-fills the import form |
 | `MANUAL_SHIPPING_RATES` | var | Flat shipping for hand-shipped items, in cents per country, `*` = everywhere else |
-| `WELLNESS_SITE_LIVE` | var | `1` once wellness.attiregeeks.com is live (stops showing shilajit on the main store) |
+| `WELLNESS_SITE_LIVE` | var | `1` keeps shilajit off the main store (only wellness.* hosts show it). Set to `1` on Arsh's request, Dec 2026 |
 | `WELLNESS_HOSTS` | var | Extra hosts that should show the wellness site (e.g. a preview address) |
 | `PRINTFUL_CONFIRM_ORDERS` | var | `0` keeps Printful orders as drafts (testing) |
 | `STRIPE_ADAPTIVE_PRICING` | var | `0` turns off local currencies at checkout |
@@ -73,6 +73,11 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 | `ANNOUNCEMENT_TEXT` | var | Text in the thin bar above the header |
 | `WHATSAPP_NUMBER` | var | Number for the floating "Chat with us" button; empty hides it |
 | `ADMIN_PASSWORD`, `CRON_SECRET`, `STRIPE_*`, `PRINTFUL_*`, `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `ORDER_ALERT_EMAILS` | secret | See the steps above |
+
+## Adding new products later
+
+1. In Printful, open the **Manual order / API** store (the one in `PRINTFUL_STORE_ID`), click **Add product**, design it and set retail prices in CAD.
+2. In `/admin/products`, press **Sync from Printful**. New products appear on the shop; running it again updates colours, sizes, prices and mockups but keeps the category, brand and show/hide you set in the admin.
 
 ## Look
 
