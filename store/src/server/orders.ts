@@ -7,7 +7,8 @@ import { db, schema } from "@/db";
 import type { Address } from "@/db/schema";
 import { BRANDS } from "@/lib/brand";
 import { formatMoney } from "@/lib/money";
-import { appUrl, orderAlertEmails } from "./config";
+import { appUrl, orderAlertEmails, ownerEmails } from "./config";
+import { sendWhatsApp } from "./whatsapp";
 import { sendEmail } from "./email";
 import { buildPrintfulOrder, createPrintfulOrder, getPrintfulOrder, type PrintfulOrder } from "./printful";
 
@@ -115,27 +116,25 @@ export async function loadOrder(orderNumber: number) {
 }
 
 async function alertTeamToShip(order: Order, items: (typeof schema.orderItems.$inferSelect)[]) {
-  const to = orderAlertEmails();
-  if (!to.length) {
-    console.warn(`Order #${order.number} needs shipping by hand but ORDER_ALERT_EMAILS is empty`);
-    return;
-  }
+  const manual = items.filter((i) => i.fulfillment === "manual");
   const a = order.shippingAddress;
-  await sendEmail({
-    to,
-    subject: `Ship order #${order.number} (${items.filter((i) => i.fulfillment === "manual").map((i) => i.productTitle).join(", ")})`,
-    text: [
-      `New order #${order.number} has items your team ships by hand:`,
-      "",
-      ...items.filter((i) => i.fulfillment === "manual").map((i) => `${i.quantity} × ${i.productTitle}${variantSuffix(i.variantTitle)}`),
-      "",
-      "Ship to:",
-      a ? [a.name, a.line1, a.line2, `${a.city} ${a.state ?? ""} ${a.postalCode}`, a.country, a.phone].filter(Boolean).join("\n") : "(no address)",
-      order.email ?? "",
-      "",
-      `Mark it shipped here: ${appUrl(`/admin/orders/${order.number}`)}`,
-    ].join("\n"),
-  });
+  const subject = `Ship order #${order.number} (${manual.map((i) => i.productTitle).join(", ")})`;
+  const text = [
+    `New order #${order.number} has items your team ships by hand:`,
+    "",
+    ...manual.map((i) => `${i.quantity} × ${i.productTitle}${variantSuffix(i.variantTitle)}`),
+    "",
+    "Ship to:",
+    a ? [a.name, a.line1, a.line2, `${a.city} ${a.state ?? ""} ${a.postalCode}`, a.country, a.phone].filter(Boolean).join("\n") : "(no address)",
+    order.email ?? "",
+    "",
+    `Mark it shipped here: ${appUrl(`/admin/orders/${order.number}`)}`,
+  ].join("\n");
+  // Email (ORDER_ALERT_EMAILS, else the owner's briefing address) and WhatsApp when it's free to send.
+  const to = orderAlertEmails().length ? orderAlertEmails() : ownerEmails();
+  if (to.length) await sendEmail({ to, subject, text });
+  else console.warn(`Order #${order.number} needs shipping by hand but no alert email is set`);
+  await sendWhatsApp(`*${subject}*\n\n${text}`).catch((e) => console.error("WhatsApp ship alert failed", e));
 }
 
 /** Map Printful's order status onto ours. */
