@@ -136,6 +136,9 @@ export async function listBusinesses() {
       ownerName: owners.name,
       locations: sql<number>`(select count(*)::int from ${schema.locations} l where l.org_id = ${org.id})`,
       customers: sql<number>`(select count(*)::int from ${schema.customers} c where c.org_id = ${org.id})`,
+      orders30d: sql<number>`(select count(*)::int from ${schema.orders} o where o.org_id = ${org.id} and o.created_at > now() - interval '30 days')`,
+      lastLogin: sql<string | null>`(select to_char(max(s.created_at), 'Mon DD, YYYY') from ${schema.sessions} s
+        join ${schema.memberships} m on m.user_id = s.user_id where m.org_id = ${org.id})`,
     })
     .from(org)
     .leftJoin(owners, eq(owners.orgId, org.id))

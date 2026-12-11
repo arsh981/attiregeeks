@@ -5,11 +5,23 @@ import { requirePlatformAdmin } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { listBusinesses } from "@/server/platform";
 import { Logo } from "@/components/icons";
-import { Badge, Card, Empty, Flash, PageHeader, Stat, Table, Td } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  Empty,
+  Flash,
+  PageHeader,
+  Stat,
+  Table,
+  Td,
+} from "@/components/ui";
 import { updateAccessAction } from "./actions";
 import { CreateBusinessForm, SetupLinkButton } from "./forms";
 
-export const metadata: Metadata = { title: "LoyaltyGeeks", robots: { index: false, follow: false } };
+export const metadata: Metadata = {
+  title: "LoyaltyGeeks",
+  robots: { index: false, follow: false },
+};
 
 type Biz = Awaited<ReturnType<typeof listBusinesses>>[number];
 
@@ -18,7 +30,11 @@ function Status({ b }: { b: Biz }) {
   if (b.plan === "active") return <Badge tone="green">Full access</Badge>;
   if (!b.ok) return <Badge tone="gray">Trial ended</Badge>;
   if (b.daysLeft === null) return <Badge tone="blue">Trial</Badge>;
-  return <Badge tone={b.daysLeft <= 3 ? "amber" : "blue"}>Trial · {b.daysLeft}d left</Badge>;
+  return (
+    <Badge tone={b.daysLeft <= 3 ? "amber" : "blue"}>
+      Trial · {b.daysLeft}d left
+    </Badge>
+  );
 }
 
 function AccessForm({ b }: { b: Biz }) {
@@ -27,23 +43,46 @@ function AccessForm({ b }: { b: Biz }) {
       <form action={updateAccessAction} className="flex items-center gap-1">
         <input type="hidden" name="orgId" value={b.id} />
         <input type="hidden" name="op" value="extend" />
-        <select name="days" defaultValue="14" className="rounded-lg bg-white py-1 pr-7 pl-2 text-xs ring-1 ring-slate-300" aria-label="Days to add">
+        <select
+          name="days"
+          defaultValue="14"
+          className="rounded-lg bg-white py-1 pr-7 pl-2 text-xs ring-1 ring-slate-300"
+          aria-label="Days to add"
+        >
           {[7, 14, 30, 60, 90, 180, 365].map((d) => (
             <option key={d} value={d}>
               +{d} days
             </option>
           ))}
         </select>
-        <button className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">Add trial</button>
+        <button className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+          Add trial
+        </button>
       </form>
       {b.plan !== "active" && <OpButton b={b} op="full" label="Full access" />}
-      {b.plan === "trial" && b.ok && <OpButton b={b} op="end_trial" label="End trial" />}
-      {b.suspended ? <OpButton b={b} op="resume" label="Resume" /> : <OpButton b={b} op="suspend" label="Pause" danger />}
+      {b.plan === "trial" && b.ok && (
+        <OpButton b={b} op="end_trial" label="End trial" />
+      )}
+      {b.suspended ? (
+        <OpButton b={b} op="resume" label="Resume" />
+      ) : (
+        <OpButton b={b} op="suspend" label="Pause" danger />
+      )}
     </div>
   );
 }
 
-function OpButton({ b, op, label, danger }: { b: Biz; op: string; label: string; danger?: boolean }) {
+function OpButton({
+  b,
+  op,
+  label,
+  danger,
+}: {
+  b: Biz;
+  op: string;
+  label: string;
+  danger?: boolean;
+}) {
   return (
     <form action={updateAccessAction}>
       <input type="hidden" name="orgId" value={b.id} />
@@ -57,13 +96,30 @@ function OpButton({ b, op, label, danger }: { b: Biz; op: string; label: string;
   );
 }
 
-async function AdminContent({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
+const VIEWS = {
+  active: { label: "Active", test: (b: Biz) => b.ok },
+  trial: { label: "On trial", test: (b: Biz) => b.ok && b.plan === "trial" },
+  full: { label: "Full access", test: (b: Biz) => b.ok && b.plan === "active" },
+  ended: { label: "Ended or paused", test: (b: Biz) => !b.ok },
+  all: { label: "All", test: () => true },
+} as const;
+type View = keyof typeof VIEWS;
+
+async function AdminContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/admin">["searchParams"];
+}) {
   const auth = await requirePlatformAdmin();
-  const flash = flashFrom(await searchParams);
-  const list = await listBusinesses();
-  const onTrial = list.filter((b) => b.plan === "trial" && b.ok && !b.suspended).length;
-  const full = list.filter((b) => b.plan === "active" && !b.suspended).length;
-  const ended = list.filter((b) => !b.ok).length;
+  const sp = await searchParams;
+  const flash = flashFrom(sp);
+  const view: View =
+    typeof sp.view === "string" && sp.view in VIEWS
+      ? (sp.view as View)
+      : "active";
+  const all = await listBusinesses();
+  const count = (v: View) => all.filter(VIEWS[v].test).length;
+  const list = all.filter(VIEWS[view].test);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -74,62 +130,134 @@ async function AdminContent({ searchParams }: { searchParams: PageProps<"/admin"
             <Badge tone="brand">Admin</Badge>
           </div>
           <div className="flex items-center gap-4 text-sm">
-            <span className="hidden text-slate-500 sm:inline">{auth.user.email}</span>
-            <Link href="/dashboard" className="font-semibold text-brand-600 hover:underline">
+            <span className="hidden text-slate-500 sm:inline">
+              {auth.user.email}
+            </span>
+            <Link
+              href="/dashboard"
+              className="font-semibold text-brand-600 hover:underline"
+            >
               My dashboard →
             </Link>
           </div>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-10">
-        <PageHeader title="Businesses" subtitle="Create accounts, give trials and control access. Only you can see this page." />
+        <PageHeader
+          title="Businesses"
+          subtitle="Create accounts, give trials and control access. Only you can see this page."
+        />
         <Flash {...flash} />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Stat icon="pin" label="Businesses" value={list.length} />
-          <Stat icon="clock" tone="sky" label="On trial" value={onTrial} />
-          <Stat icon="check" tone="green" label="Full access" value={full} />
-          <Stat icon="gift" tone="amber" label="Trial ended or paused" value={ended} />
+          <Link href="/admin?view=active#accounts">
+            <Stat
+              icon="check"
+              tone="green"
+              label="Active accounts"
+              value={count("active")}
+              hint="Trial or full access"
+            />
+          </Link>
+          <Link href="/admin?view=trial#accounts">
+            <Stat
+              icon="clock"
+              tone="sky"
+              label="On trial"
+              value={count("trial")}
+            />
+          </Link>
+          <Link href="/admin?view=full#accounts">
+            <Stat icon="gift" label="Full access" value={count("full")} />
+          </Link>
+          <Link href="/admin?view=ended#accounts">
+            <Stat
+              icon="pin"
+              tone="amber"
+              label="Ended or paused"
+              value={count("ended")}
+            />
+          </Link>
         </div>
 
         <Card title="Create a business" className="mt-6">
           <CreateBusinessForm />
         </Card>
 
-        <Card title="All businesses" className="mt-6">
-          {list.length === 0 ? (
-            <Empty>No businesses yet.</Empty>
-          ) : (
-            <Table head={["Business", "Owner", "Access", "Trial ends", "Size", "Manage"]}>
-              {list.map((b) => (
-                <tr key={b.id}>
-                  <Td>
-                    <div className="font-semibold text-slate-900">{b.name}</div>
-                    <div className="text-xs text-slate-500">Joined {b.createdAt}</div>
-                  </Td>
-                  <Td>
-                    <div>{b.ownerName ?? "—"}</div>
-                    <div className="text-xs text-slate-500">{b.ownerEmail}</div>
-                    <div className="mt-1">
-                      <SetupLinkButton orgId={b.id} />
-                    </div>
-                  </Td>
-                  <Td>
-                    <Status b={b} />
-                  </Td>
-                  <Td className="whitespace-nowrap text-slate-600">{b.plan === "trial" ? (b.trialEndsAt ?? "No end date") : "—"}</Td>
-                  <Td className="whitespace-nowrap text-xs text-slate-500">
-                    {b.locations} location{b.locations === 1 ? "" : "s"}
-                    <br />
-                    {b.customers} customer{b.customers === 1 ? "" : "s"}
-                  </Td>
-                  <Td>
-                    <AccessForm b={b} />
-                  </Td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
+        <div id="accounts" className="mt-6 scroll-mt-4">
+          <Card
+            title={`${VIEWS[view].label} accounts (${list.length})`}
+            actions={
+              <nav className="flex flex-wrap gap-1">
+                {(Object.keys(VIEWS) as View[]).map((v) => (
+                  <Link
+                    key={v}
+                    href={`/admin?view=${v}#accounts`}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${v === view ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                  >
+                    {VIEWS[v].label} · {count(v)}
+                  </Link>
+                ))}
+              </nav>
+            }
+          >
+            {list.length === 0 ? (
+              <Empty>No accounts here.</Empty>
+            ) : (
+              <Table
+                head={[
+                  "Business",
+                  "Owner",
+                  "Access",
+                  "Trial ends",
+                  "Activity",
+                  "Manage",
+                ]}
+              >
+                {list.map((b) => (
+                  <tr key={b.id}>
+                    <Td>
+                      <div className="font-semibold text-slate-900">
+                        {b.name}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        Joined {b.createdAt}
+                      </div>
+                    </Td>
+                    <Td>
+                      <div>{b.ownerName ?? "—"}</div>
+                      <div className="text-xs text-slate-500">
+                        {b.ownerEmail}
+                      </div>
+                      <div className="mt-1">
+                        <SetupLinkButton orgId={b.id} />
+                      </div>
+                    </Td>
+                    <Td>
+                      <Status b={b} />
+                    </Td>
+                    <Td className="whitespace-nowrap text-slate-600">
+                      {b.plan === "trial"
+                        ? (b.trialEndsAt ?? "No end date")
+                        : "—"}
+                    </Td>
+                    <Td className="whitespace-nowrap text-xs text-slate-500">
+                      {b.orders30d} order{b.orders30d === 1 ? "" : "s"} (30
+                      days)
+                      <br />
+                      {b.customers} customer{b.customers === 1 ? "" : "s"} ·{" "}
+                      {b.locations} location{b.locations === 1 ? "" : "s"}
+                      <br />
+                      Last login: {b.lastLogin ?? "never"}
+                    </Td>
+                    <Td>
+                      <AccessForm b={b} />
+                    </Td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Card>
+        </div>
       </main>
     </div>
   );
