@@ -14,7 +14,7 @@ import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPri
 import { registerPrintfulWebhook } from "@/server/printful";
 import { deleteReview, importJudgeMeCsv, setReviewPublished } from "@/server/reviews";
 import { removeSubscriber, syncAllToResend } from "@/server/subscribers";
-import { syncFromPrintful } from "@/server/printful-sync";
+import { copyToPrintful, syncFromPrintful } from "@/server/printful-sync";
 
 export type ActionState = { ok?: string; error?: string } | null;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -73,6 +73,20 @@ export async function syncPrintfulAction(): Promise<ActionState> {
     const s = await syncFromPrintful();
     revalidatePath("/", "layout");
     return { ok: `Added ${s.created} new and updated ${s.updated} products from Printful.${s.warnings.length ? ` Check: ${s.warnings.join("; ")}` : ""}` };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function copyToPrintfulAction(): Promise<ActionState> {
+  await requireAdmin();
+  try {
+    const s = await copyToPrintful();
+    const parts = [`Copied ${s.copied} products to Printful.`];
+    if (s.left) parts.push(`${s.left} still to go: press the button again.`);
+    else if (!s.failed.length) parts.push("All products are in Printful now.");
+    if (s.failed.length) parts.push(`Couldn't copy: ${s.failed.join("; ")}`);
+    return s.failed.length && !s.copied ? { error: parts.join(" ") } : { ok: parts.join(" ") };
   } catch (e) {
     return { error: msg(e) };
   }
