@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { hashPassword } from "@/lib/auth-hash";
@@ -71,6 +71,54 @@ export async function createSetupLink(userId: string) {
     expiresAt: sql`now() + make_interval(days => ${SETUP_LINK_DAYS})`,
   });
   return token;
+}
+
+const RESET_LINK_MINUTES = 60;
+const RESETS_PER_HOUR = 3;
+
+/**
+ * "Forgot password": a one-time link valid for an hour. Returns null when there's no
+ * account with that email or too many links were asked for recently (the caller shows
+ * the same message either way, so nobody can find out which emails have accounts).
+ */
+export async function createPasswordResetLink(email: string) {
+  const [user] = await db
+    .select({ id: schema.users.id, name: schema.users.name, email: schema.users.email })
+    .from(schema.users)
+    .where(eq(schema.users.email, email.trim().toLowerCase()));
+  if (!user) return null;
+  const [{ recent }] = await db
+    .select({ recent: sql<number>`count(*)::int` })
+    .from(schema.setupTokens)
+    .where(and(eq(schema.setupTokens.userId, user.id), gt(schema.setupTokens.createdAt, sql`now() - interval '1 hour'`)));
+  if (recent >= RESETS_PER_HOUR) return null;
+  const token = randomBytes(24).toString("base64url");
+  await db.insert(schema.setupTokens).values({
+    id: hashToken(token),
+    userId: user.id,
+    expiresAt: sql`now() + make_interval(mins => ${RESET_LINK_MINUTES})`,
+  });
+  return { token, user };
+}
+
+/**
+ * Break-glass login recovery for platform admins when email isn't set up.
+ * The owner of the hosting account sets ADMIN_RECOVERY_CODE (16+ characters) as a secret,
+ * uses it once on /recover, then deletes it. Only emails in PLATFORM_ADMIN_EMAILS qualify.
+ */
+export function adminRecoveryEnabled() {
+  return (process.env.ADMIN_RECOVERY_CODE ?? "").trim().length >= 16;
+}
+
+export async function recoverAdminLogin(email: string, code: string) {
+  const want = (process.env.ADMIN_RECOVERY_CODE ?? "").trim();
+  const a = createHash("sha256").update(code.trim()).digest();
+  const b = createHash("sha256").update(want).digest();
+  const codeOk = want.length >= 16 && timingSafeEqual(a, b);
+  if (!codeOk || !isPlatformAdmin(email)) return null;
+  const [user] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email.trim().toLowerCase()));
+  if (!user) return null;
+  return createSetupLink(user.id);
 }
 
 /** Admin creates a business for someone else. The owner picks a password with the returned link. */
@@ -177,8 +225,14 @@ export async function redeemSetupToken(token: string, password: string) {
         ),
       )
       .returning({ userId: schema.setupTokens.userId });
-    if (!t) throw new Error("This setup link has expired or was already used. Ask for a new one.");
+    if (!t) throw new Error("This link has expired or was already used. Ask for a new one.");
     await tx.update(schema.users).set({ passwordHash }).where(eq(schema.users.id, t.userId));
+    // A new password logs out every other session, and other unused links stop working.
+    await tx.delete(schema.sessions).where(eq(schema.sessions.userId, t.userId));
+    await tx
+      .update(schema.setupTokens)
+      .set({ usedAt: sql`now()` })
+      .where(and(eq(schema.setupTokens.userId, t.userId), isNull(schema.setupTokens.usedAt)));
     return t.userId;
   });
 }
