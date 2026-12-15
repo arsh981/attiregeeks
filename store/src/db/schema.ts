@@ -296,3 +296,10 @@ export const authTokens = sqliteTable(
   },
   (t) => [index("auth_tokens_customer").on(t.customerId, t.kind)],
 );
+
+/** Owner-editable settings, one JSON value per key (e.g. "theme": the homepage look set in /admin/theme). */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value", { mode: "json" }).$type<unknown>().notNull(),
+  updatedAt: stamp("updated_at"),
+});

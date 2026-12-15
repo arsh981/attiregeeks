@@ -12,6 +12,7 @@ import { SocialIcon } from "@/components/icons";
 import { SHOP_MENU } from "@/lib/collections";
 import { storeCurrency } from "@/server/config";
 import { getSite } from "@/server/site";
+import { getTheme } from "@/server/theme";
 import {
   announcement,
   FOOTER_ABOUT,
@@ -87,6 +88,9 @@ function DropMenu({ label, links }: { label: string; links: { label: string; hre
 
 export default async function ShopLayout({ children }: LayoutProps<"/">) {
   const site = await getSite();
+  const theme = await getTheme();
+  // The announcement bar is set in /admin/theme (WellnessGeeks keeps the default text).
+  const bar = site.brand === "attire" ? theme.announcement : { text: announcement(), link: "/collections/all" };
   const [footerPages] = await Promise.all([
     db.select({ slug: schema.pages.slug, title: schema.pages.title }).from(schema.pages).where(eq(schema.pages.inFooter, true)).orderBy(asc(schema.pages.title)),
   ]);
@@ -111,8 +115,8 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       <div className="shop flex min-h-full flex-1 flex-col">
         <Starfield />
         {/* Announcement */}
-        <Link href="/collections/all" className="block border-b border-[var(--shop-line)] bg-night-950/60 py-2.5 text-center text-sm font-medium text-white/90 hover:text-white">
-          {announcement()} <span aria-hidden="true">→</span>
+        <Link href={bar.link || "/collections/all"} className="block border-b border-[var(--shop-line)] bg-night-950/60 py-2.5 text-center text-sm font-medium text-white/90 hover:text-white">
+          {bar.text} <span aria-hidden="true">→</span>
         </Link>
 
         {/* Header */}

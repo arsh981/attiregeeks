@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { findCollection } from "@/lib/collections";
-import { heroVideo } from "@/lib/storefront";
 import { HeroVideo } from "@/components/hero-video";
 import { formatPrice } from "@/components/product-card";
 import { fromPrices, listProducts } from "@/server/catalog";
 import { storeCurrency } from "@/server/config";
 import { getSite } from "@/server/site";
 import { ProductGrid } from "@/components/product-grid";
+import { getTheme } from "@/server/theme";
 
 type Product = Awaited<ReturnType<typeof listProducts>>[number];
 
@@ -19,24 +19,29 @@ export default async function Home() {
   const prices = await fromPrices(products.map((p) => p.id));
   const currency = storeCurrency();
 
-  // Same sections and links as the live homepage.
+  const theme = await getTheme();
+
+  // Sections as on the old Shopify homepage; what's in them is set in /admin/theme.
   const byHandle = new Map(products.map((p) => [p.handle, p]));
   const inCollection = (slug: string) => (findCollection(slug)?.handles ?? []).map((h) => byHandle.get(h)).filter((p): p is Product => !!p);
-  const lowestOf = (list: Product[]) => {
+  const collectionOf = (href: string) => href.match(/^\/collections\/([^/?#]+)/)?.[1];
+  /** "from $X" for a button that links to a collection. */
+  const fromPrice = (href: string) => {
+    const slug = collectionOf(href);
+    const list = slug === "all" ? products : slug ? inCollection(slug) : [];
     const all = list.map((p) => prices.get(p.id)).filter((n): n is number => n !== undefined);
     return all.length ? Math.min(...all) : undefined;
   };
-  const hoodies = inCollection("essential-hoodies");
-  const tees = inCollection("men-t-shirts-attiregeeks");
-  const hoodieFrom = lowestOf(hoodies);
-  const teeFrom = lowestOf(tees);
-  const featured = hoodies.slice(0, 4);
-  const tiles = [
-    { slug: "cropped-graphic-hoodies-bold-comfy-unapologetically-you", title: "Women’s Cropped Graphic Hoodies" },
-    { slug: "love-t-shirts", title: "Love Tees" },
-    { slug: "motivational-hoodies", title: "Motivational Hoodies" },
-  ]
-    .map((t) => ({ ...t, image: inCollection(t.slug).find((p) => p.images[0])?.images[0] }))
+  const strip = theme.strip;
+  const primaryFrom = fromPrice(strip.primaryLink);
+  const secondaryFrom = fromPrice(strip.secondaryLink);
+  const picked = theme.featured.handles.map((h) => byHandle.get(h)).filter((p): p is Product => !!p);
+  const featuredSlug = collectionOf(theme.featured.buttonLink);
+  const featured = picked.length
+    ? picked
+    : (featuredSlug && featuredSlug !== "all" ? inCollection(featuredSlug) : products).slice(0, theme.featured.count);
+  const tiles = theme.collections.tiles
+    .map((t) => ({ slug: t.slug, title: t.title || findCollection(t.slug)?.title || t.slug, image: t.image || inCollection(t.slug).find((p) => p.images[0])?.images[0] }))
     .filter((t) => t.image);
 
   if (site.brand === "wellness") {
@@ -56,10 +61,10 @@ export default async function Home() {
     <>
       {/* Hero */}
       <section className="home-hero relative overflow-hidden">
-        <HeroVideo {...heroVideo()} label="AttireGeeks Never Stop Trying hoodie" />
+        <HeroVideo desktop={theme.hero.desktopVideo} mobile={theme.hero.mobileVideo} poster={theme.hero.poster || undefined} label="AttireGeeks hero video" />
         <div className="absolute bottom-6 left-4 md:bottom-10 md:left-10">
-          <Link href="/collections/essential-hoodies" className="hero-pill">
-            Shop Essentials <span aria-hidden="true">→</span>
+          <Link href={theme.hero.buttonLink} className="hero-pill">
+            {theme.hero.buttonText} <span aria-hidden="true">→</span>
           </Link>
         </div>
       </section>
@@ -68,40 +73,36 @@ export default async function Home() {
       <section className="home-strip border-b border-[var(--shop-line)]">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-5 py-[22px] lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="text-xs tracking-[0.2em] text-gold uppercase">Believe in God</p>
-            <h1 className="font-display text-lg font-extrabold tracking-wide whitespace-nowrap text-white uppercase md:text-xl">Faith-inspired streetwear</h1>
+            <p className="text-xs tracking-[0.2em] text-gold uppercase">{strip.eyebrow}</p>
+            <h1 className="font-display text-lg font-extrabold tracking-wide whitespace-nowrap text-white uppercase md:text-xl">{strip.title}</h1>
           </div>
           <div className="flex flex-wrap gap-3 xl:flex-nowrap">
-            <Link href="/collections/essential-hoodies" className="btn-neon whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
-              Shop hoodies {hoodieFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(hoodieFrom, currency)}</span>}
+            <Link href={strip.primaryLink} className="btn-neon whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
+              {strip.primaryText} {primaryFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(primaryFrom, currency)}</span>}
             </Link>
-            <Link href="/collections/men-t-shirts-attiregeeks" className="btn-outline-neon whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
-              Shop tees {teeFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(teeFrom, currency)}</span>}
+            <Link href={strip.secondaryLink} className="btn-outline-neon whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
+              {strip.secondaryText} {secondaryFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(secondaryFrom, currency)}</span>}
             </Link>
           </div>
           <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm whitespace-nowrap text-[#8f9ad0]">
-            <li>
-              <span className="text-neon-sky">✦</span> Made to order
-            </li>
-            <li>
-              <span className="text-neon-sky">✦</span> Ships Worldwide
-            </li>
-            <li>
-              <span className="text-neon-sky">✦</span> 14-day returns
-            </li>
+            {strip.points.map((point) => (
+              <li key={point}>
+                <span className="text-neon-sky">✦</span> {point}
+              </li>
+            ))}
           </ul>
         </div>
       </section>
 
       {/* Wear what you believe */}
       <section className="pt-16">
-        <h2 className="heading-neon mx-auto max-w-6xl px-4 text-2xl md:text-3xl">Wear What You Believe</h2>
+        <h2 className="heading-neon mx-auto max-w-6xl px-4 text-2xl md:text-3xl">{theme.featured.title}</h2>
         <div className="mx-auto mt-8 max-w-6xl px-4">
           <ProductGrid products={featured} />
         </div>
         <div className="mt-6 text-center">
-          <Link href="/collections/essential-hoodies" className="btn-neon">
-            View all
+          <Link href={theme.featured.buttonLink} className="btn-neon">
+            {theme.featured.buttonText}
           </Link>
         </div>
       </section>
@@ -109,7 +110,7 @@ export default async function Home() {
       {/* Collections */}
       {tiles.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 pt-20">
-          <h2 className="heading-neon text-3xl md:text-5xl">Collections</h2>
+          <h2 className="heading-neon text-3xl md:text-5xl">{theme.collections.title}</h2>
           <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {tiles.map((t) => (
               <li key={t.slug}>

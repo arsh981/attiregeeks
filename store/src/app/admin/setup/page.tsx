@@ -1,7 +1,8 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { appUrl, orderAlertEmails, storeCurrency } from "@/server/config";
 import { AdminNav } from "../nav";
-import { ActionForm, inputClass } from "../ui";
+import { ActionForm } from "../ui";
+import { inputClass } from "../input-class";
 import { whatsappEnabled } from "@/server/whatsapp";
 import { connectPrintfulWebhookAction, registerWhatsAppAction, testAlertsAction } from "../actions";
 

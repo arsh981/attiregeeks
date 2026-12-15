@@ -5,7 +5,7 @@ import type { Brand } from "./brand";
  * Look-and-feel settings copied from the AttireGeeks Shopify theme.
  * The logo, share image, hero videos and product photos were copied off
  * Shopify into public/media, so nothing breaks when Shopify is cancelled.
- * LOGO_URL / HERO_VIDEO_URL / HERO_VIDEO_MOBILE_URL in Cloudflare still override them.
+ * LOGO_URL in Cloudflare still overrides the logo. The homepage video, featured items and texts are set in /admin/theme.
  */
 export const LOGOS: Record<Brand, string> = {
   attire: "/media/brand/attire_geeks_black.png",
@@ -26,14 +26,6 @@ export function absoluteUrl(url: string, origin = process.env.APP_URL || "http:/
 /** Full address of the logo (emails need one). */
 export function logoFor(brand: Brand) {
   return absoluteUrl((brand === "attire" ? process.env.LOGO_URL : process.env.WELLNESS_LOGO_URL) || LOGOS[brand]);
-}
-
-/** The homepage hero: the neon "Never Stop Trying" hoodie video from the Shopify theme (16:9 desktop, 9:16 phone). */
-export function heroVideo() {
-  return {
-    desktop: process.env.HERO_VIDEO_URL || "/media/video/hero-desktop.mp4",
-    mobile: process.env.HERO_VIDEO_MOBILE_URL || "/media/video/hero-mobile.mp4",
-  };
 }
 
 export function announcement() {
