@@ -16,7 +16,7 @@ const SERVICES: { name: string; what: string; href: string; note?: string }[] = 
   { name: "Resend", what: "Sends order receipts, shipping emails and hand-ship (shilajit) alerts. Also holds the newsletter list (Contacts) and sends newsletters (Broadcasts), free up to 1,000 contacts.", href: "https://resend.com/emails" },
   { name: "Tawk.to", what: "Free live chat bubble on the store. Answer chats in the dashboard or the tawk.to phone app.", href: "https://dashboard.tawk.to/", note: "Administration → Chat Widget has the property and widget IDs" },
   { name: "Google Cloud", what: "The OAuth client behind \"Continue with Google\" on customer log-in.", href: "https://console.cloud.google.com/auth/clients", note: "Google Auth Platform → Clients; redirect URI is <store address>/api/auth/google/callback" },
-  { name: "Google Analytics", what: "Visitor and sales tracking (G-1V0C74P3Y6).", href: "https://analytics.google.com/" },
+  { name: "Google Analytics", what: "Visitor and sales tracking. IDs are set in Admin › Theme › Tracking codes.", href: "https://analytics.google.com/" },
   { name: "Google Ads", what: "Ad conversion tracking (AW-17501535170).", href: "https://ads.google.com/" },
   { name: "Meta (Facebook/Instagram)", what: "Meta pixel 2000468010712008 for ads, plus the shop's Facebook and Instagram pages.", href: "https://business.facebook.com/events_manager2" },
   { name: "WhatsApp", what: "\"Talk to a person\" in the Ayra chat (and the green button when AI_CHAT=0) opens WhatsApp +1 778 909 9555.", href: "https://business.whatsapp.com/" },

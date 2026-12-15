@@ -28,6 +28,12 @@ export const themeSchema = z.object({
   }),
   featured: z.object({ title: short, handles: z.array(short).max(24), count: z.number().int().min(1).max(24), buttonText: short, buttonLink: link }),
   collections: z.object({ title: short, tiles: z.array(tileSchema).max(9) }),
+  // Tracking IDs go into an inline script, so only their exact shapes are accepted. "off" turns one off.
+  tracking: z.object({
+    ga: z.string().trim().regex(/^(G-[A-Z0-9]{4,20}|off)$/i, "Google Analytics ID looks like G-XXXXXXX (or off)"),
+    ads: z.string().trim().regex(/^(AW-\d{4,20}|off)$/i, "Google Ads ID looks like AW-1234567890 (or off)"),
+    meta: z.string().trim().regex(/^(\d{6,20}|off)$/i, "Meta Pixel ID is only numbers (or off)"),
+  }),
 });
 
 export type Theme = z.infer<typeof themeSchema>;
@@ -55,14 +61,19 @@ export const DEFAULT_THEME: Theme = {
       { slug: "motivational-hoodies", title: "Motivational Hoodies", image: "" },
     ],
   },
+  // The IDs from the old Shopify store.
+  tracking: { ga: "G-1V0C74P3Y6", ads: "AW-17501535170", meta: "2000468010712008" },
 };
 
 /** Saved values over the defaults. Blank text falls back; lists (featured picks, tiles, points) are kept as saved. */
-export function mergeTheme(saved: unknown, envDefaults: Partial<{ desktopVideo: string; mobileVideo: string; announcement: string }> = {}): Theme {
+type EnvDefaults = Partial<{ desktopVideo: string; mobileVideo: string; announcement: string; ga: string; ads: string; meta: string }>;
+
+export function mergeTheme(saved: unknown, envDefaults: EnvDefaults = {}): Theme {
   const base: Theme = structuredClone(DEFAULT_THEME);
   if (envDefaults.desktopVideo) base.hero.desktopVideo = envDefaults.desktopVideo;
   if (envDefaults.mobileVideo) base.hero.mobileVideo = envDefaults.mobileVideo;
   if (envDefaults.announcement) base.announcement.text = envDefaults.announcement;
+  for (const k of ["ga", "ads", "meta"] as const) if (envDefaults[k]) base.tracking[k] = envDefaults[k];
   if (!saved || typeof saved !== "object") return base;
   const out = base as unknown as Record<string, Record<string, unknown>>;
   for (const [section, values] of Object.entries(saved as Record<string, unknown>)) {
@@ -80,7 +91,14 @@ export function mergeTheme(saved: unknown, envDefaults: Partial<{ desktopVideo: 
 
 /** The current homepage look (once per request). */
 export const getTheme = cache(async (): Promise<Theme> => {
-  const env = { desktopVideo: process.env.HERO_VIDEO_URL, mobileVideo: process.env.HERO_VIDEO_MOBILE_URL, announcement: process.env.ANNOUNCEMENT_TEXT };
+  const env = {
+    desktopVideo: process.env.HERO_VIDEO_URL,
+    mobileVideo: process.env.HERO_VIDEO_MOBILE_URL,
+    announcement: process.env.ANNOUNCEMENT_TEXT,
+    ga: process.env.GA_MEASUREMENT_ID,
+    ads: process.env.GOOGLE_ADS_ID,
+    meta: process.env.META_PIXEL_ID,
+  };
   try {
     const [row] = await db.select().from(schema.settings).where(eq(schema.settings.key, "theme"));
     return mergeTheme(row?.value, env);

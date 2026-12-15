@@ -1,20 +1,20 @@
 import Script from "next/script";
+import { getTheme } from "@/server/theme";
 
 /**
  * The same tracking as the Shopify store: Google Analytics 4 + Google Ads (one gtag) and the Meta pixel.
- * IDs come from the live attiregeeks.com; set GA_MEASUREMENT_ID / GOOGLE_ADS_ID / META_PIXEL_ID to "off" to turn one off.
+ * IDs are set in /admin/theme ("Tracking codes"); "off" turns one off. Blank there = GA_MEASUREMENT_ID /
+ * GOOGLE_ADS_ID / META_PIXEL_ID in Cloudflare, else the IDs from the old Shopify store.
  */
-export function trackingIds() {
-  const pick = (v: string | undefined, fallback: string) => (v === "off" ? null : v || fallback);
-  return {
-    ga: pick(process.env.GA_MEASUREMENT_ID, "G-1V0C74P3Y6"),
-    ads: pick(process.env.GOOGLE_ADS_ID, "AW-17501535170"),
-    meta: pick(process.env.META_PIXEL_ID, "2000468010712008"),
-  };
+export async function trackingIds() {
+  const { tracking } = await getTheme();
+  const valid = { ga: /^G-[A-Z0-9]+$/i, ads: /^AW-\d+$/i, meta: /^\d+$/ };
+  const pick = (k: keyof typeof valid) => (valid[k].test(tracking[k]) ? tracking[k] : null);
+  return { ga: pick("ga"), ads: pick("ads"), meta: pick("meta") };
 }
 
-export function Analytics() {
-  const { ga, ads, meta } = trackingIds();
+export async function Analytics() {
+  const { ga, ads, meta } = await trackingIds();
   const first = ga ?? ads;
   return (
     <>
