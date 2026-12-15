@@ -49,6 +49,7 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
       buttonLink: str(form, "featured.buttonLink"),
     },
     collections: { title: str(form, "collections.title"), tiles },
+    tracking: { ga: str(form, "tracking.ga") || "off", ads: str(form, "tracking.ads") || "off", meta: str(form, "tracking.meta") || "off" },
   });
 }
 
@@ -59,7 +60,7 @@ export async function saveThemeAction(_: ActionState, form: FormData): Promise<A
     theme = await themeFromForm(form);
   } catch (e) {
     const issue = (e as { issues?: { path: (string | number)[]; message: string }[] }).issues?.[0];
-    return { error: issue ? `${issue.path.join(" › ")}: ${issue.message}` : "Couldn't read the form." };
+    return { error: issue ? issue.message : "Couldn't read the form." };
   }
   await saveTheme(theme);
   revalidatePath("/", "layout");

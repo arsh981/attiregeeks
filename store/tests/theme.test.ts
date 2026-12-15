@@ -53,3 +53,24 @@ describe("theme settings", () => {
     expect(uploadKey("x.svg")).toBeNull();
   });
 });
+
+describe("tracking codes", () => {
+  beforeEach(resetDb);
+
+  it("defaults to the Shopify IDs, saves new ones, and turns an emptied box off", async () => {
+    const { trackingIds } = await import("@/components/analytics");
+    expect(await trackingIds()).toEqual({ ga: "G-1V0C74P3Y6", ads: "AW-17501535170", meta: "2000468010712008" });
+    const f = new FormData();
+    f.set("tracking.ga", "G-NEW12345");
+    f.set("tracking.ads", "");
+    f.set("tracking.meta", "123456789");
+    await saveTheme(await themeFromForm(f));
+    expect(await trackingIds()).toEqual({ ga: "G-NEW12345", ads: null, meta: "123456789" });
+  });
+
+  it("refuses anything that isn't an ID (it goes into a script)", async () => {
+    const f = new FormData();
+    f.set("tracking.ga", "G-1');alert(1);//");
+    await expect(themeFromForm(f)).rejects.toThrow();
+  });
+});

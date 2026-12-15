@@ -48,7 +48,7 @@ export default async function AdminTheme() {
       <AdminNav active="/admin/theme" />
       <h1 className="text-2xl font-black">Theme</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Change the homepage without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
+        Change the homepage and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
       </p>
       {!uploads && (
         <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -172,6 +172,20 @@ export default async function AdminTheme() {
               ))}
             </div>
           </Field>
+        </Section>
+        <Section title="Tracking codes (Google Analytics, Google Ads, Meta Pixel)">
+          <p className="text-xs text-neutral-500">These go on every page of the store. Empty a box to turn that one off. Purchases are reported to each one automatically.</p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Google Analytics ID" hint="Starts with G-. Analytics › Admin › Data streams.">
+              <input name="tracking.ga" defaultValue={theme.tracking.ga === "off" ? "" : theme.tracking.ga} placeholder="G-XXXXXXXXXX" className={inputClass} />
+            </Field>
+            <Field label="Google Ads ID" hint="Starts with AW-. Google Ads › Tools › Google tag.">
+              <input name="tracking.ads" defaultValue={theme.tracking.ads === "off" ? "" : theme.tracking.ads} placeholder="AW-1234567890" className={inputClass} />
+            </Field>
+            <Field label="Meta Pixel ID" hint="Numbers only. Meta Events Manager › Data sources.">
+              <input name="tracking.meta" defaultValue={theme.tracking.meta === "off" ? "" : theme.tracking.meta} placeholder="1234567890123456" className={inputClass} />
+            </Field>
+          </div>
         </Section>
       </ActionForm>
 
