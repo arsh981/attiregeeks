@@ -1,4 +1,5 @@
-import { ActionForm, inputClass } from "../ui";
+import { ActionForm } from "../ui";
+import { inputClass } from "../input-class";
 import { loginAction } from "../actions";
 
 export const metadata = { title: "Admin sign in", robots: { index: false } };

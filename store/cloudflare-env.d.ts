@@ -4,6 +4,7 @@
 interface __BaseEnv_CloudflareEnv {
 	DB: D1Database;
 	AI: Ai;
+	MEDIA?: R2Bucket;
 	ASSETS: Fetcher;
 	APP_URL: string;
 	STORE_CURRENCY: string;

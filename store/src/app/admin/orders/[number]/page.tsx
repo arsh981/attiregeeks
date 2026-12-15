@@ -5,7 +5,8 @@ import { formatMoney } from "@/lib/money";
 import { loadOrder } from "@/server/orders";
 import { orderUrl } from "@/server/orders";
 import { AdminNav } from "../../nav";
-import { ActionForm, inputClass } from "../../ui";
+import { ActionForm } from "../../ui";
+import { inputClass } from "../../input-class";
 import { markShippedAction, refreshPrintfulAction, retryPrintfulAction } from "../../actions";
 
 export const metadata = { title: "Order", robots: { index: false } };

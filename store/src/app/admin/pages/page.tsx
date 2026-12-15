@@ -2,7 +2,8 @@ import { asc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { AdminNav } from "../nav";
-import { ActionForm, inputClass } from "../ui";
+import { ActionForm } from "../ui";
+import { inputClass } from "../input-class";
 import { deletePageAction, savePageAction } from "../actions";
 
 export const metadata = { title: "Pages", robots: { index: false } };
