@@ -115,10 +115,30 @@ export async function recoverAdminLogin(email: string, code: string) {
   const a = createHash("sha256").update(code.trim()).digest();
   const b = createHash("sha256").update(want).digest();
   const codeOk = want.length >= 16 && timingSafeEqual(a, b);
-  if (!codeOk || !isPlatformAdmin(email)) return null;
-  const [user] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email.trim().toLowerCase()));
-  if (!user) return null;
-  return createSetupLink(user.id);
+  // Log which check failed (never the values) so a failed recovery can be diagnosed.
+  if (!codeOk) {
+    console.warn(`admin recovery: code mismatch (entered ${code.trim().length} chars, expected ${want.length})`);
+    return null;
+  }
+  if (!isPlatformAdmin(email)) {
+    console.warn("admin recovery: email is not in PLATFORM_ADMIN_EMAILS");
+    return null;
+  }
+  const clean = email.trim().toLowerCase();
+  const [user] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, clean));
+  if (user) return createSetupLink(user.id);
+  // The admin never had an account: make one (with its own HQ business, full access) and
+  // let them choose the password on the setup page.
+  console.warn("admin recovery: no account for admin email, creating one");
+  const r = await createBusiness({
+    businessName: "LoyaltyGeeks HQ",
+    locationName: "Main",
+    ownerName: "Admin",
+    email: clean,
+    password: randomBytes(32).toString("base64url"),
+  });
+  await setFullAccess(r.org.id);
+  return createSetupLink(r.user.id);
 }
 
 /** Admin creates a business for someone else. The owner picks a password with the returned link. */

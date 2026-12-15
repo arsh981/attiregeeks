@@ -50,4 +50,14 @@ describe("password reset", () => {
     delete process.env.ADMIN_RECOVERY_CODE;
     process.env.PLATFORM_ADMIN_EMAILS = "";
   });
+
+  it("creates the admin's account when the admin email has none yet", async () => {
+    const email = `admin-${randomUUID()}@test.dev`;
+    process.env.PLATFORM_ADMIN_EMAILS = email;
+    process.env.ADMIN_RECOVERY_CODE = "a-long-recovery-code-123";
+    const token = await recoverAdminLogin(` ${email.toUpperCase()} `, "a-long-recovery-code-123");
+    expect(token && (await findSetupToken(token))?.email).toBe(email);
+    delete process.env.ADMIN_RECOVERY_CODE;
+    process.env.PLATFORM_ADMIN_EMAILS = "";
+  });
 });
