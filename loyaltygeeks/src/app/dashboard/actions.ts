@@ -12,6 +12,7 @@ import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
 import { deliver, sendMessage } from "@/server/messaging";
 import { cardUrl } from "@/server/wallet";
+import { syncSubscriptionQuantity } from "@/server/billing";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
 import type { SegmentRules } from "@/db/schema";
 
@@ -330,6 +331,7 @@ export async function saveLocation(fd: FormData) {
         .where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)));
     } else {
       await db.insert(schema.locations).values({ ...values, orgId: auth.org.id, slug: slugify(name) });
+      await syncSubscriptionQuantity(auth.org.id);
     }
   } catch (e) {
     back("/dashboard/locations", /unique/i.test(errMsg(e)) ? "A location with that name already exists" : errMsg(e), "error");

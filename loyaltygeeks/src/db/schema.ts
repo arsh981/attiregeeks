@@ -56,6 +56,12 @@ export const organizations = pgTable("organizations", {
   plan: planEnum("plan").notNull().default("trial"),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  // LoyaltyGeeks plan billing (subscription on the platform's own Stripe account)
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  billingPlan: text("billing_plan"), // starter | growth | pro
+  subscriptionStatus: text("subscription_status"), // Stripe status: active, trialing, past_due, canceled...
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
