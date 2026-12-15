@@ -28,7 +28,10 @@ function current(): DrizzleDb {
     const { ctx } = getCloudflareContext();
     let d = perRequest.get(ctx);
     if (!d) {
-      d = make({ max: 5, fetch_types: false });
+      // Workers sockets can't expose the server certificate that SCRAM channel binding
+      // needs, so a Neon URL with channel_binding=require fails there. "prefer" still
+      // uses TLS and SCRAM-SHA-256 password auth, just without the binding.
+      d = make({ max: 5, fetch_types: false, channel_binding: "prefer" } as postgres.Options<Record<string, never>>);
       perRequest.set(ctx, d);
     }
     return d;
