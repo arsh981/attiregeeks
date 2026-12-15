@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { pickProductType, syncFromPrintful, variantOptions } from "@/server/printful-sync";
+import { resetDb } from "./helpers";
+
+describe("variantOptions", () => {
+  it("uses Printful's colour and size fields when present", () => {
+    expect(variantOptions({ name: "x", color: "Black", size: "M" }, "Faith Hoodie")).toEqual({ color: "Black", size: "M" });
+  });
+  it("otherwise reads them from the variant name", () => {
+    expect(variantOptions({ name: "Faith Hoodie - Black / M" }, "Faith Hoodie")).toEqual({ color: "Black", size: "M" });
+    expect(variantOptions({ name: "Faith Cap - One size" }, "Faith Cap")).toEqual({ color: null, size: "One size" });
+  });
+});
+
+describe("pickProductType", () => {
+  it("reuses an existing category", () => {
+    expect(pickProductType("Hoodie", ["Hoodies", "T-Shirts"])).toBe("Hoodies");
+    expect(pickProductType("T-Shirt", ["Hoodies", "T-Shirts"])).toBe("T-Shirts");
+    expect(pickProductType("Mug", ["Hoodies"])).toBe("Mug");
+  });
+});
+
+describe("syncFromPrintful", () => {
+  let price = "55.00";
+  let withL = true;
+  beforeEach(async () => {
+    await resetDb();
+    await db.insert(schema.products).values({ handle: "old-hoodie", title: "Old", productType: "Hoodies" });
+    process.env.PRINTFUL_API_TOKEN = "pf_test";
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = new URL(url).pathname + new URL(url).search;
+      const json = (result: unknown) => new Response(JSON.stringify({ code: 200, result }), { headers: { "content-type": "application/json" } });
+      if (path.startsWith("/store/products?")) return json([{ id: 77, external_id: null, name: "Faith Hoodie" }]);
+      if (path === "/store/products/77")
+        return json({
+          sync_product: { id: 77, external_id: null, name: "Faith Hoodie", thumbnail_url: "https://img.test/thumb.png" },
+          sync_variants: [
+            { id: 1, name: "Faith Hoodie - Black / M", retail_price: price, currency: "CAD", variant_id: 10779, sku: "A", files: [{ id: 5, type: "default", url: "https://files.test/print.png", preview_url: null }, { id: 6, type: "preview", url: null, preview_url: "https://img.test/black.png" }], options: [], product: { variant_id: 10779, product_id: 146 }, external_id: null },
+            ...(withL
+              ? [{ id: 2, name: "Faith Hoodie - Black / L", retail_price: price, currency: "CAD", variant_id: 10780, sku: "B", files: [{ id: 5, type: "default", url: "https://files.test/print.png", preview_url: null }], options: [], product: { variant_id: 10780, product_id: 146 }, external_id: null }]
+              : []),
+          ],
+        });
+      if (path === "/products/146") return json({ product: { id: 146, type_name: "Hoodie", description: "Soft.\n\nWarm & cosy." } });
+      return new Response("not found", { status: 404 });
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.PRINTFUL_API_TOKEN;
+  });
+
+  it("adds new products and updates them later without losing admin choices", async () => {
+    expect(await syncFromPrintful()).toMatchObject({ created: 1, updated: 0 });
+    const [p] = await db.select().from(schema.products).where(eq(schema.products.handle, "faith-hoodie"));
+    expect(p).toMatchObject({ title: "Faith Hoodie", productType: "Hoodies", optionNames: ["Color", "Size"], visible: true, fulfillment: "printful" });
+    expect(p.descriptionHtml).toBe("<p>Soft.</p><p>Warm &amp; cosy.</p>");
+    const vs = await db.select().from(schema.variants).where(eq(schema.variants.productId, p.id));
+    expect(vs.map((v) => [v.title, v.priceCents, v.printfulVariantId])).toEqual([
+      ["Black / M", 5500, 10779],
+      ["Black / L", 5500, 10780],
+    ]);
+    expect(vs[0].printfulFiles).toEqual([{ type: "default", url: "https://files.test/print.png" }]);
+
+    await db.update(schema.products).set({ visible: false, productType: "Graphic Hoodies" }).where(eq(schema.products.id, p.id));
+    const mId = vs[0].id;
+    price = "60.00";
+    withL = false;
+    expect(await syncFromPrintful()).toMatchObject({ created: 0, updated: 1 });
+    const [p2] = await db.select().from(schema.products).where(eq(schema.products.id, p.id));
+    expect(p2).toMatchObject({ visible: false, productType: "Graphic Hoodies" });
+    const vs2 = await db.select().from(schema.variants).where(eq(schema.variants.productId, p.id));
+    expect(vs2.find((v) => v.id === mId)?.priceCents).toBe(6000);
+    expect(vs2.find((v) => v.title === "Black / L")?.available).toBe(false);
+  });
+});
+
+describe("Printful order body", () => {
+  const item = (garmentColour: string) => ({
+    externalId: "x",
+    variantId: 15873,
+    quantity: 1,
+    name: "Tee",
+    retailPriceCents: 2000,
+    options: [],
+    garmentColour,
+    files: [
+      { type: "front_dtf", id: 879132097 },
+      { type: "label_inside_dtf", id: 879139489 },
+      { type: "preview", id: 1 },
+    ],
+  });
+  const body = async (colour: string) => {
+    const { buildPrintfulOrder } = await import("@/server/printful");
+    return buildPrintfulOrder({
+      externalId: "1005",
+      currency: "cad",
+      address: { name: "A", line1: "1 St", city: "Surrey", state: "BC", country: "CA", postalCode: "V3S 0A1" },
+      items: [item(colour)],
+    });
+  };
+
+  it("swaps the designer neck label for the white logo on dark shirts and drops previews", async () => {
+    expect((await body("Purple")).items[0].files).toEqual([
+      { type: "front_dtf", id: 879132097 },
+      { type: "label_inside_dtf", id: 659919572, options: [{ id: "template_type", value: "native" }] },
+    ]);
+  });
+  it("uses the black logo on light shirts", async () => {
+    expect((await body("White")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825, options: [{ id: "template_type", value: "native" }] });
+    expect((await body("Daisy")).items[0].files[1]).toEqual({ type: "label_inside_dtf", id: 660254825, options: [{ id: "template_type", value: "native" }] });
+  });
+  it("can turn the label off", async () => {
+    vi.stubEnv("PRINTFUL_LABEL_WHITE_FILE_ID", "off");
+    expect((await body("Black")).items[0].files).toEqual([{ type: "front_dtf", id: 879132097 }]);
+    vi.unstubAllEnvs();
+  });
+});

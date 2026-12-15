@@ -76,6 +76,15 @@ function transport(): Transport {
   return override ?? { email: resendTransport(), sms: twilioTransport() };
 }
 
+/** Account emails (password resets). Not tied to a business and not logged in the outbox. */
+export async function sendAccountEmail(to: string, subject: string, text: string): Promise<boolean> {
+  const send = transport().email;
+  if (!send) return false;
+  const r = await send({ from: `LoyaltyGeeks <${process.env.EMAIL_FROM_ADDRESS ?? "hello@example.com"}>`, to, subject, text, headers: {} });
+  if (!r.ok) console.error("[email] account email failed:", r.error);
+  return r.ok;
+}
+
 export function deliveryConfigured() {
   const t = transport();
   return { email: !!t.email, sms: !!t.sms };

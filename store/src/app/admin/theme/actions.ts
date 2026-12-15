@@ -1,0 +1,73 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/admin-auth";
+import { resetTheme, saveTheme, themeSchema, type Theme } from "@/server/theme";
+import type { ActionState } from "../actions";
+
+const str = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+
+/** Reads the Theme form (see page.tsx for the field names). */
+export async function themeFromForm(form: FormData): Promise<Theme> {
+  // Featured: ticked products, ordered by the number next to them (then by list order).
+  const picked = form.getAll("featured").map(String);
+  const handles = picked
+    .map((h, i) => ({ h, i, pos: Number(form.get(`pos:${h}`)) || 999 }))
+    .sort((a, b) => a.pos - b.pos || a.i - b.i)
+    .map((x) => x.h);
+
+  const tiles = [];
+  for (let i = 0; i < 9; i++) {
+    const slug = str(form, `tile${i}.slug`);
+    if (!slug) continue;
+    tiles.push({ slug, title: str(form, `tile${i}.title`), image: str(form, `tile${i}.image`) });
+  }
+
+  return themeSchema.parse({
+    announcement: { text: str(form, "announcement.text"), link: str(form, "announcement.link") },
+    hero: {
+      desktopVideo: str(form, "hero.desktopVideo"),
+      mobileVideo: str(form, "hero.mobileVideo"),
+      poster: str(form, "hero.poster"),
+      buttonText: str(form, "hero.buttonText"),
+      buttonLink: str(form, "hero.buttonLink"),
+    },
+    strip: {
+      eyebrow: str(form, "strip.eyebrow"),
+      title: str(form, "strip.title"),
+      primaryText: str(form, "strip.primaryText"),
+      primaryLink: str(form, "strip.primaryLink"),
+      secondaryText: str(form, "strip.secondaryText"),
+      secondaryLink: str(form, "strip.secondaryLink"),
+      points: [0, 1, 2].map((i) => str(form, `strip.point${i}`)).filter(Boolean),
+    },
+    featured: {
+      title: str(form, "featured.title"),
+      handles,
+      count: Math.min(24, Math.max(1, Number(form.get("featured.count")) || 4)),
+      buttonText: str(form, "featured.buttonText"),
+      buttonLink: str(form, "featured.buttonLink"),
+    },
+    collections: { title: str(form, "collections.title"), tiles },
+  });
+}
+
+export async function saveThemeAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  let theme: Theme;
+  try {
+    theme = await themeFromForm(form);
+  } catch (e) {
+    const issue = (e as { issues?: { path: (string | number)[]; message: string }[] }).issues?.[0];
+    return { error: issue ? `${issue.path.join(" › ")}: ${issue.message}` : "Couldn't read the form." };
+  }
+  await saveTheme(theme);
+  revalidatePath("/", "layout");
+  return { ok: "Saved. The homepage shows it now (refresh attiregeeks.com)." };
+}
+
+export async function resetThemeAction() {
+  await requireAdmin();
+  await resetTheme();
+  revalidatePath("/", "layout");
+}

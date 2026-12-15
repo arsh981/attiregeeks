@@ -45,7 +45,27 @@ Without these keys the app still runs: messages wait in the outbox as "queued" a
 
 Automations run when something calls `POST /api/cron/automations` with `Authorization: Bearer $CRON_SECRET` (hourly is plenty), or from **Run now** on the Automations page.
 
-## Deploy (Vercel, at hub.attiregeeks.com/loyalty)
+## Deploy (Cloudflare Workers, at hub.attiregeeks.com/loyalty)
+
+The app runs as its own Cloudflare Worker named `loyaltygeeks` (built with OpenNext). The hub Worker at `hub.attiregeeks.com` forwards `/loyalty/*` to it. The database stays on Neon Postgres.
+
+1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Import a repository**. Pick this repo and set:
+   - **Root directory**: `loyaltygeeks`
+   - **Build command**: `npx drizzle-kit migrate && npx opennextjs-cloudflare build`
+   - **Deploy command**: `npx opennextjs-cloudflare deploy`
+   - **Build variables**: `DATABASE_URL` (for migrations) and `BASE_PATH=/loyalty`, `ALLOWED_ORIGINS=hub.attiregeeks.com` (read at build time).
+2. Worker **Settings > Variables and Secrets** (type *Secret*): `DATABASE_URL`, `CRON_SECRET`, and any keys from `.env.example` you use. Plain settings (`BASE_PATH`, `APP_URL`, `ALLOWED_ORIGINS`, `HUB_URL`) are in `wrangler.jsonc`.
+3. The daily automations run from the cron trigger in `wrangler.jsonc` (17:00 UTC), which calls `/api/cron/automations` inside the Worker with `CRON_SECRET`.
+4. In the hub Worker (repo `arsh981/signage`, `cloudflare/worker.js`), point the `/loyalty` proxy at this Worker's `*.workers.dev` address.
+5. Webhook URLs: `https://hub.attiregeeks.com/loyalty/api/stripe/webhook` and `https://hub.attiregeeks.com/loyalty/api/twilio/inbound`.
+
+Try the Cloudflare build locally with `npm run cf:preview` (put local secrets in `.dev.vars`).
+
+Locked out? `/forgot` emails a reset link (needs email set up). Without email, a platform admin can set an `ADMIN_RECOVERY_CODE` secret (16+ characters), use it once at `/recover`, then delete it.
+
+### Vercel (previous host)
+
+`vercel.json` still works for Vercel until the move is complete.
 
 The app runs as its own Vercel project, and the hub project at `hub.attiregeeks.com` forwards `/loyalty` to it (Next.js multi-zones).
 

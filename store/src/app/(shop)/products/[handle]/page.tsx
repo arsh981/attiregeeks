@@ -1,0 +1,126 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getProduct } from "@/server/catalog";
+import { currentCustomer } from "@/lib/customer-auth";
+import { recordProductView } from "@/server/reminders";
+import { storeCurrency } from "@/server/config";
+import { reviewsFor } from "@/server/reviews";
+import { getSite } from "@/server/site";
+import { sanitizeHtml } from "@/lib/sanitize";
+import { slugify } from "@/lib/money";
+import { isColourOption } from "@/lib/storefront";
+import { ProductView } from "@/components/product-view";
+import type { WardrobeItem } from "@/components/wardrobe";
+
+export async function generateMetadata({ params }: PageProps<"/products/[handle]">): Promise<Metadata> {
+  const { handle } = await params;
+  const site = await getSite();
+  const found = await getProduct(handle, site.brands);
+  if (!found) return {};
+  const text = found.product.descriptionHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+  const images = found.product.images.slice(0, 1);
+  return {
+    title: found.product.title,
+    description: text,
+    alternates: { canonical: `/products/${handle}` },
+    openGraph: { title: found.product.title, description: text, images, url: `/products/${handle}` },
+    twitter: { card: "summary_large_image", title: found.product.title, description: text, images },
+  };
+}
+
+function Stars({ value }: { value: number }) {
+  return (
+    <span className="text-gold" aria-label={`${value.toFixed(1)} out of 5`}>
+      {"★★★★★".slice(0, Math.round(value))}
+      <span className="text-white/25">{"★★★★★".slice(Math.round(value))}</span>
+    </span>
+  );
+}
+
+export default async function ProductPage({ params }: PageProps<"/products/[handle]">) {
+  const { handle } = await params;
+  const site = await getSite();
+  const found = await getProduct(handle, site.brands);
+  if (!found) notFound();
+  const { product, variants } = found;
+  const reviews = await reviewsFor(product.handle);
+  const shopper = await currentCustomer();
+  if (shopper) await recordProductView(shopper.id, product.id).catch(() => {});
+
+  // One hanger per colour: its front mockup, and a back mockup if the photos have one ("…-black-back-…").
+  const colourIndex = product.optionNames.findIndex(isColourOption);
+  const wardrobe: WardrobeItem[] = [];
+  if (colourIndex >= 0) {
+    for (const v of variants) {
+      const colour = v.options[colourIndex];
+      if (!colour || !v.imageUrl || wardrobe.some((w) => w.colour === colour)) continue;
+      const slug = slugify(colour);
+      const back = product.images.find((u) => new RegExp(`${slug}[-_]back|back[-_]${slug}`, "i").test(u.split("?")[0])) ?? null;
+      wardrobe.push({ colour, front: v.imageUrl, back });
+    }
+  }
+  const perks =
+    product.fulfillment === "manual"
+      ? ["Packed and shipped by our own team", "Tracking included", "Secure checkout powered by Stripe"]
+      : [
+          "Made to order just for you. Ships in 1–3 business days",
+          "Canada & US delivery in 5–10 business days, tracking included",
+          "14-day returns. Free replacement if anything arrives damaged",
+          "Secure checkout powered by Stripe",
+        ];
+
+  return (
+    <div className="mx-auto max-w-[1200px] px-4 py-8 md:px-12 md:py-10">
+      <ProductView
+        handle={product.handle}
+        title={product.title}
+        brandName={product.brand === "wellness" ? "WellnessGeeks" : "AttireGeeks"}
+        images={product.images}
+        optionNames={product.optionNames}
+        currency={storeCurrency()}
+        perks={perks}
+        wardrobe={wardrobe}
+        variants={variants.map((v) => ({
+          id: v.id,
+          title: v.title,
+          options: v.options,
+          priceCents: v.priceCents,
+          compareAtCents: v.compareAtCents,
+          imageUrl: v.imageUrl,
+          available: v.available,
+        }))}
+      >
+        {reviews.rows.length > 0 && (
+          <a href="#reviews" className="mt-5 flex items-center gap-2 text-sm text-white/80">
+            <Stars value={reviews.average} /> {reviews.average.toFixed(1)} ({reviews.rows.length} reviews)
+          </a>
+        )}
+        <div className="prose-store mt-6 border-t border-white/10 pt-5 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
+      </ProductView>
+
+      {reviews.rows.length > 0 && (
+        <section id="reviews" className="mt-16">
+          <h2 className="heading-neon text-2xl">Customer Reviews</h2>
+          <div className="mt-3 flex items-center gap-3 text-white/80">
+            <Stars value={reviews.average} /> {reviews.average.toFixed(2)} out of 5 · Based on {reviews.rows.length} review{reviews.rows.length === 1 ? "" : "s"}
+          </div>
+          <ul className="mt-6 grid gap-4 md:grid-cols-2">
+            {reviews.rows.slice(0, 50).map((r) => (
+              <li key={r.id} className="card-neon p-5">
+                <Stars value={r.rating} />
+                {r.title && <div className="mt-2 font-semibold text-white">{r.title}</div>}
+                <p className="mt-1 text-sm text-white/80">{r.body}</p>
+                <div className="mt-3 text-xs text-white/50">
+                  {r.reviewerName}
+                  {r.verified && <span className="text-neon-sky"> · Verified buyer</span>}
+                  {r.reviewedAt ? ` · ${r.reviewedAt.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" })}` : ""}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-xs text-white/50">Bought this? Review it from the link in your shipping email.</p>
+        </section>
+      )}
+    </div>
+  );
+}

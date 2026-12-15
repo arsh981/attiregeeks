@@ -23,6 +23,11 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         <Field label="Password">
           <Input name="password" type="password" required autoComplete="current-password" />
         </Field>
+        <div className="-mt-2 text-right text-sm">
+          <Link href="/forgot" className="font-medium text-brand-600 hover:underline">
+            Forgot password?
+          </Link>
+        </div>
         <Button className="w-full py-2.5">Log in</Button>
       </form>
       <p className="mt-6 text-center text-sm text-slate-500">

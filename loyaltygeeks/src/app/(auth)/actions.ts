@@ -6,7 +6,8 @@ import { db, schema } from "@/db";
 import { createSession, destroySession, verifyPassword } from "@/lib/auth";
 import { back, errMsg, str } from "@/lib/forms";
 import { createBusiness } from "@/server/onboarding";
-import { SELF_SIGNUP_TRIAL_DAYS, setTrialEnd, redeemSetupToken } from "@/server/platform";
+import { SELF_SIGNUP_TRIAL_DAYS, setTrialEnd, redeemSetupToken, createPasswordResetLink, recoverAdminLogin } from "@/server/platform";
+import { appUrl, sendAccountEmail } from "@/server/messaging";
 
 export async function login(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
@@ -53,8 +54,34 @@ export async function finishSetup(fd: FormData) {
   try {
     userId = await redeemSetupToken(token, str(fd, "password"));
   } catch (e) {
-    back(`/setup/${encodeURIComponent(token)}`, errMsg(e), "error");
+    back(`/setup/${encodeURIComponent(token)}${fd.get("reset") ? "?reset=1" : ""}`, errMsg(e), "error");
   }
   await createSession(userId);
-  redirect("/dashboard?msg=You're all set. Welcome to LoyaltyGeeks!");
+  redirect(fd.get("reset") ? "/dashboard?msg=Password changed." : "/dashboard?msg=You're all set. Welcome to LoyaltyGeeks!");
+}
+
+/** "Forgot password": emails a one-time link. Same answer whether or not the email has an account. */
+export async function requestPasswordReset(fd: FormData) {
+  const email = str(fd, "email").toLowerCase();
+  if (!email.includes("@")) back("/forgot", "Enter the email you log in with", "error");
+  const link = await createPasswordResetLink(email);
+  if (link) {
+    await sendAccountEmail(
+      link.user.email,
+      "Reset your LoyaltyGeeks password",
+      `Hi ${link.user.name.split(" ")[0]},\n\nUse this link to choose a new password. It works once and expires in 1 hour:\n${appUrl(`/setup/${link.token}?reset=1`)}\n\nIf you didn't ask for this, you can ignore this email.`,
+    );
+  }
+  redirect("/forgot?sent=1");
+}
+
+/** Admin recovery with the ADMIN_RECOVERY_CODE secret: goes straight to "choose a new password". */
+export async function recoverWithCode(fd: FormData) {
+  const token = await recoverAdminLogin(str(fd, "email"), str(fd, "code"));
+  if (!token) {
+    // Slow down guessing.
+    await new Promise((r) => setTimeout(r, 1500));
+    back("/recover", "That email and recovery code don't match", "error");
+  }
+  redirect(`/setup/${token}?reset=1`);
 }

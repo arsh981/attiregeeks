@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "attiregeeks-store",
+  // custom-worker.ts wraps the OpenNext build and adds the daily Printful check (cron below).
+  "main": "custom-worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "attiregeeks-store" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "attiregeeks-store",
+      "database_id": "a77a2e21-3d64-4e2f-acf7-e921afb1d2dd",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Scheduled jobs (UTC), routed in custom-worker.ts: Printful check 15:00,
+  // owner's morning briefing 16:00, urgent alerts every hour at :30.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "attiregeeks-media" }],
+  "triggers": { "crons": ["0 15 * * *", "0 16 * * *", "30 * * * *", "45 * * * *"] },
+  // Cloudflare Workers AI for the briefing's short summary (free daily allowance).
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true },
+  // Non-secret settings. Secrets (API keys, passwords) go in the dashboard or `wrangler secret put`.
+  // Settings changed in the Cloudflare dashboard survive deploys.
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    // The live address (attiregeeks.com moved here from Shopify on Dec 11, 2026).
+    "APP_URL": "https://attiregeeks.com",
+    "STORE_CURRENCY": "cad",
+    "SHOPIFY_STORE_URL": "https://attiregeeks.com",
+    "MANUAL_SHIPPING_RATES": "{\"CA\":1000,\"US\":1500,\"*\":2500}",
+    "WELLNESS_SITE_LIVE": "1"
+  }
+}
