@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   basePath,
   // Cache Components aren't fully supported on Cloudflare Workers yet (OpenNext), so
   // every page renders per request instead (see `dynamic` in src/app/layout.tsx).
+  // Keep the Postgres driver out of the Next bundle so the Cloudflare build picks its
+  // "workerd" entry, which talks to the database over Workers sockets (with TLS for Neon).
+  // Bundled, it would use the Node entry, whose TLS upgrade doesn't work on Workers.
+  serverExternalPackages: ["postgres"],
   experimental: allowedOrigins.length ? { serverActions: { allowedOrigins } } : undefined,
   turbopack: {
     rules: {
