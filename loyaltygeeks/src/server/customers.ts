@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, or, sql } from "drizzle-orm";
 import { schema, type Tx, db } from "@/db";
 import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
+import { scheduleWalletSync } from "@/server/wallet";
 
 export type ContactInput = {
   name?: string | null;
@@ -91,6 +92,7 @@ export async function applyPoints(
         args.points > 0
           ? sql`${schema.customers.lifetimePoints} + ${args.points}`
           : schema.customers.lifetimePoints,
+      walletUpdatedAt: sql`now()`,
     })
     .where(and(eq(schema.customers.id, args.customerId), eq(schema.customers.orgId, args.orgId)))
     .returning({ balance: schema.customers.pointsBalance });
@@ -105,6 +107,7 @@ export async function applyPoints(
     points: args.points,
     note: args.note ?? null,
   });
+  scheduleWalletSync(args.customerId);
 }
 
 export async function recordVisit(tx: Tx, customerId: string, spentCents: number) {

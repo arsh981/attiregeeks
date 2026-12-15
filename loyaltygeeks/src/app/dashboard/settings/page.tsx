@@ -5,6 +5,7 @@ import { Button, Card, Field, Flash, Input, PageHeader, Textarea } from "@/compo
 import { checkStripe, connectStripe, saveSettings, savePaymentSettings } from "../actions";
 import { refreshStripeStatus, stripeEnabled } from "@/server/payments";
 import { deliveryConfigured } from "@/server/messaging";
+import { walletStatus } from "@/server/wallet";
 import { Badge } from "@/components/ui";
 
 export default async function SettingsPage({ searchParams }: PageProps<"/dashboard/settings">) {
@@ -18,6 +19,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
     o = { ...o, stripeCardPaymentsActive: active };
   }
   const delivery = deliveryConfigured();
+  const wallet = walletStatus();
   const spendForReward = o.rewardThreshold / o.pointsPerDollar;
 
   return (
@@ -70,6 +72,19 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
           </ul>
           <p className="mt-3 text-xs text-slate-500">
             Every email has an unsubscribe link and every text says “Reply STOP to opt out”. People who unsubscribe are never messaged again.
+          </p>
+        </Card>
+        <Card title="Wallet cards">
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-center justify-between">
+              Apple Wallet <Badge tone={wallet.apple ? "green" : "amber"}>{wallet.apple ? "On" : "Not set up"}</Badge>
+            </li>
+            <li className="flex items-center justify-between">
+              Google Wallet <Badge tone={wallet.google ? "green" : "amber"}>{wallet.google ? "On" : "Not set up"}</Badge>
+            </li>
+          </ul>
+          <p className="mt-3 text-xs text-slate-500">
+            Customers get a rewards card from your Join rewards page or after an order, and can add it to their phone&apos;s wallet. The points on it update by themselves.
           </p>
         </Card>
       </div>

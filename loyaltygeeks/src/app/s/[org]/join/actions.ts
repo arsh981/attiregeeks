@@ -1,0 +1,87 @@
+"use server";
+
+import { and, eq, or } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { db, schema } from "@/db";
+import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
+import { upsertCustomer } from "@/server/customers";
+import { sendMessage } from "@/server/messaging";
+import { cardPath, cardUrl } from "@/server/wallet";
+
+const JoinInput = z.object({
+  orgSlug: z.string().min(1),
+  name: z.string().trim().min(1, "Enter your name").max(80),
+  phone: z.string().trim().max(30).optional(),
+  email: z.union([z.email("Check your email address"), z.literal("")]).optional(),
+  birthday: z.union([z.iso.date(), z.literal("")]).optional(),
+  optIn: z.boolean(),
+});
+
+export type JoinState = { error?: string; sent?: "sms" | "email" | "none" };
+
+/**
+ * Customer signs up for rewards from the store page. New members go straight to their card.
+ * Someone already on file only gets the link sent to the phone/email we have, so typing in
+ * another person's number never shows their card.
+ */
+export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinState> {
+  const parsed = JoinInput.safeParse({
+    orgSlug: fd.get("orgSlug"),
+    name: fd.get("name"),
+    phone: fd.get("phone") || undefined,
+    email: fd.get("email") || "",
+    birthday: fd.get("birthday") || "",
+    optIn: fd.get("optIn") === "on",
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your details" };
+  const input = parsed.data;
+  const phone = normalizePhone(input.phone);
+  const email = normalizeEmail(input.email);
+  if (!phone && !email) return { error: "Enter a phone number or email so we can find your card" };
+
+  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.slug, input.orgSlug));
+  if (!org) return { error: "This store wasn't found" };
+
+  const matchers = [];
+  if (phone) matchers.push(eq(schema.customers.phone, phone));
+  if (email) matchers.push(eq(schema.customers.email, email));
+  const [existing] = await db
+    .select()
+    .from(schema.customers)
+    .where(and(eq(schema.customers.orgId, org.id), or(...matchers)))
+    .limit(1);
+
+  if (existing) {
+    const day = new Date().toISOString().slice(0, 10);
+    const body = `Here's your ${org.name} rewards card: ${cardUrl(existing.id)}`;
+    // Prefer the channel the person just typed, and only send to what's already on file.
+    if (phone && existing.phone === phone) {
+      await sendMessage({ orgId: org.id, customerId: existing.id, channel: "sms", to: phone, body, dedupeKey: `card-link:sms:${existing.id}:${day}` });
+      return { sent: "sms" };
+    }
+    if (email && existing.email === email) {
+      await sendMessage({
+        orgId: org.id,
+        customerId: existing.id,
+        channel: "email",
+        to: email,
+        subject: `Your ${org.name} rewards card`,
+        body,
+        dedupeKey: `card-link:email:${existing.id}:${day}`,
+      });
+      return { sent: "email" };
+    }
+    return { sent: "none" };
+  }
+
+  const customer = await upsertCustomer(db, org.id, {
+    name: input.name,
+    phone,
+    email,
+    birthday: input.birthday || null,
+    marketingOptIn: input.optIn,
+    selfOptIn: input.optIn,
+  });
+  redirect(`${cardPath(customer.id)}&joined=1`);
+}

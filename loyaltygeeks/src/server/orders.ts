@@ -4,6 +4,7 @@ import { db, schema, type Tx } from "@/db";
 import { priceOrder, pointsForSpend } from "@/lib/loyalty";
 import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
 import { orgHasAccess } from "./platform";
+import { scheduleWalletSync } from "./wallet";
 
 export type PlaceOrderInput = {
   orgId: string;
@@ -215,8 +216,9 @@ export async function setOrderStatus(orgId: string, orderId: string, status: Ord
       if (net !== 0) {
         await tx
           .update(schema.customers)
-          .set({ pointsBalance: sql`greatest(0, ${schema.customers.pointsBalance} + ${net})` })
+          .set({ pointsBalance: sql`greatest(0, ${schema.customers.pointsBalance} + ${net})`, walletUpdatedAt: sql`now()` })
           .where(eq(schema.customers.id, before.customerId));
+        scheduleWalletSync(before.customerId);
         await tx.insert(schema.pointsTransactions).values({
           orgId,
           customerId: before.customerId,

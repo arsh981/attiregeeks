@@ -45,6 +45,19 @@ export default async function StorePicker({ params }: PageProps<"/s/[org]">) {
             ))}
           </ul>
         </div>
+        <Link
+          href={`/s/${org.slug}/join`}
+          className="mt-4 flex items-center gap-4 rounded-3xl bg-white p-5 shadow-card ring-1 ring-slate-900/5 transition hover:ring-brand-300"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+            <Icon name="gift" />
+          </span>
+          <div className="flex-1">
+            <div className="font-semibold">Join our rewards</div>
+            <div className="text-sm text-slate-500">Get a free rewards card and earn points every visit.</div>
+          </div>
+          <Icon name="arrowRight" className="h-5 w-5 text-slate-300" />
+        </Link>
       </div>
     </>
   );

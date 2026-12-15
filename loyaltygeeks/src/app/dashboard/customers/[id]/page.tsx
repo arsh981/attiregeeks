@@ -6,7 +6,8 @@ import { flashFrom } from "@/lib/forms";
 import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
 import { getLocations } from "@/server/queries";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, Stat, Table, Td } from "@/components/ui";
-import { adjustPoints, redeemReward, requestReview, updateCustomer } from "../../actions";
+import { adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
+import { cardUrl, walletStatus } from "@/server/wallet";
 import { StatusBadge } from "../../orders/status";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/dashboard/customers/[id]">) {
@@ -39,6 +40,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     getLocations(auth),
   ]);
   const org = auth.org;
+  const wallet = walletStatus();
   const canRedeem = rewardsAvailable(c.pointsBalance, org.rewardThreshold) > 0;
 
   return (
@@ -113,6 +115,33 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         </div>
 
         <div className="space-y-6">
+          <Card title="Loyalty card">
+            <p className="text-sm text-slate-500">
+              {wallet.apple || wallet.google
+                ? `The customer's card, with ${[wallet.apple && "Apple Wallet", wallet.google && "Google Wallet"].filter(Boolean).join(" and ")} buttons. Points on it update by themselves.`
+                : "The customer's card with their points and QR code. Wallet buttons appear once Apple or Google Wallet is set up."}
+            </p>
+            <Input readOnly value={cardUrl(c.id)} className="mt-3 font-mono text-xs" aria-label="Card link" />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <a href={cardUrl(c.id)} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-600 hover:underline">
+                Open card
+              </a>
+              {c.phone && (
+                <form action={sendCardLink}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="channel" value="sms" />
+                  <button className="text-sm font-medium text-brand-600 hover:underline">Text it</button>
+                </form>
+              )}
+              {c.email && (
+                <form action={sendCardLink}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="channel" value="email" />
+                  <button className="text-sm font-medium text-brand-600 hover:underline">Email it</button>
+                </form>
+              )}
+            </div>
+          </Card>
           <Card title="Rewards">
             <form action={redeemReward} className="space-y-3">
               <input type="hidden" name="id" value={c.id} />
