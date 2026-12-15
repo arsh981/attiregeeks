@@ -1,6 +1,5 @@
 import "server-only";
 import { createHash, createHmac, createSign, timingSafeEqual } from "node:crypto";
-import http2 from "node:http2";
 import { after } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { PKPass } from "passkit-generator";
@@ -249,6 +248,15 @@ async function pushApple(customerId: string) {
     .where(eq(schema.appleWalletRegistrations.customerId, customerId));
   if (!regs.length) return;
 
+  // Loaded only when Apple Wallet is set up. TODO: node:http2 isn't available on Cloudflare
+  // Workers, so Apple pass updates need another APNs route there (pushes fail, logged).
+  let http2: typeof import("node:http2");
+  try {
+    http2 = await import("node:http2");
+  } catch (e) {
+    console.error("[wallet] APNs push unavailable on this runtime", (e as Error).message);
+    return;
+  }
   const session = http2.connect("https://api.push.apple.com", { cert: cfg.cert, key: cfg.key, passphrase: cfg.passphrase });
   session.on("error", (e) => console.error("[wallet] APNs connection error", e.message));
   try {
