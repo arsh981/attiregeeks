@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
       { source: "/pages/faq-attiregeeks-believe-in-god", destination: "/pages/faq", permanent: true },
       { source: "/search", destination: "/collections/all", permanent: false },
       { source: "/account/addresses", destination: "/account", permanent: true },
+      // Shopify pages that moved off attiregeeks.com (Shopify closed Dec 14, 2026).
+      { source: "/pages/signage:rest(.*)", destination: "https://hub.attiregeeks.com/signage/", permanent: true },
+      { source: "/pages/loyalty:rest(.*)", destination: "https://hub.attiregeeks.com/loyalty", permanent: true },
+      { source: "/pages/wellness:rest(.*)", destination: "/", permanent: false },
     ];
   },
   turbopack: {
