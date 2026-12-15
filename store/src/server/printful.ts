@@ -265,6 +265,16 @@ export async function getStoreProduct(id: number) {
   return printful<{ sync_product: PrintfulSyncProduct; sync_variants: PrintfulStoreVariant[] }>(`/store/products/${id}`);
 }
 
+export type PrintfulNewSyncProduct = {
+  sync_product: { external_id: string; name: string; thumbnail?: string };
+  sync_variants: { external_id: string; variant_id: number; retail_price: string; files: unknown[]; options?: PrintfulOption[] }[];
+};
+
+/** Create a product in the Manual order / API store (PRINTFUL_STORE_ID). */
+export async function createStoreProduct(body: PrintfulNewSyncProduct) {
+  return printful<{ id: number; external_id: string; name: string }>("/store/products", { method: "POST", body });
+}
+
 /** Catalog info (type and description) for a blank product, e.g. "Unisex Hoodie". */
 export async function getCatalogProduct(productId: number) {
   return printful<{ product: { id: number; type_name?: string; type?: string; description?: string } }>(`/products/${productId}`);

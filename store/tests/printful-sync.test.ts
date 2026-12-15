@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { pickProductType, syncFromPrintful, variantOptions } from "@/server/printful-sync";
+import { copyToPrintful, pickProductType, syncFromPrintful, variantOptions } from "@/server/printful-sync";
 import { resetDb } from "./helpers";
 
 describe("variantOptions", () => {
@@ -116,5 +116,67 @@ describe("Printful order body", () => {
     vi.stubEnv("PRINTFUL_LABEL_WHITE_FILE_ID", "off");
     expect((await body("Black")).items[0].files).toEqual([{ type: "front_dtf", id: 879132097 }]);
     vi.unstubAllEnvs();
+  });
+});
+
+describe("copyToPrintful", () => {
+  let posted: { sync_product: Record<string, unknown>; sync_variants: Record<string, unknown>[] }[] = [];
+  let storeIds: number[] = [];
+  beforeEach(async () => {
+    await resetDb();
+    posted = [];
+    storeIds = [];
+    process.env.PRINTFUL_API_TOKEN = "pf_test";
+    vi.stubGlobal("fetch", async (url: string, init?: { method?: string; body?: string }) => {
+      const path = new URL(url).pathname + new URL(url).search;
+      const json = (result: unknown) => new Response(JSON.stringify({ code: 200, result }), { headers: { "content-type": "application/json" } });
+      if (path.startsWith("/store/products?")) return json(storeIds.map((id) => ({ id, external_id: null, name: "x" })));
+      if (path === "/store/products" && init?.method === "POST") {
+        const body = JSON.parse(init.body!);
+        posted.push(body);
+        const id = 900 + posted.length;
+        storeIds.push(id);
+        return json({ id, external_id: body.sync_product.external_id, name: body.sync_product.name });
+      }
+      const m = path.match(/^\/store\/products\/(\d+)$/);
+      if (m) {
+        const body = posted[Number(m[1]) - 901];
+        return json({ sync_product: { id: Number(m[1]) }, sync_variants: body.sync_variants.map((v, i) => ({ id: 5000 + i, external_id: v.external_id })) });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    const [p] = await db
+      .insert(schema.products)
+      .values({ handle: "faith-tee", title: "Faith Tee", fulfillment: "printful", optionNames: ["Color", "Size"], images: ["/media/products/tee.png"], printfulSyncProductId: "123" })
+      .returning();
+    await db.insert(schema.variants).values([
+      { productId: p.id, title: "Black / M", options: ["Black", "M"], priceCents: 3499, printfulVariantId: 4012, printfulFiles: [{ type: "front_dtf", id: 11 }, { type: "label_inside_dtf", id: 12 }], position: 1 },
+      { productId: p.id, title: "Black / L", options: ["Black", "L"], priceCents: 3499, printfulVariantId: 4013, printfulFiles: [{ type: "front_dtf", id: 11 }], position: 2, available: false },
+    ]);
+    await db.insert(schema.products).values({ handle: "shilajit", title: "Shilajit", fulfillment: "manual" });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.PRINTFUL_API_TOKEN;
+  });
+
+  it("copies printful products once and links them for later syncs", async () => {
+    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 1, left: 0, failed: [] });
+    expect(posted).toHaveLength(1);
+    expect(posted[0].sync_product).toMatchObject({ name: "Faith Tee", thumbnail: "https://shop.test/media/products/tee.png" });
+    expect(posted[0].sync_variants).toEqual([
+      expect.objectContaining({
+        variant_id: 4012,
+        retail_price: "34.99",
+        files: [{ type: "front_dtf", id: 11 }, { type: "label_inside_dtf", id: 659919572, options: [{ id: "template_type", value: "native" }] }],
+      }),
+    ]);
+    const [p] = await db.select().from(schema.products).where(eq(schema.products.handle, "faith-tee"));
+    expect(p.printfulSyncProductId).toBe("901");
+    const vs = await db.select().from(schema.variants).where(eq(schema.variants.productId, p.id));
+    expect(vs.find((v) => v.title === "Black / M")?.printfulSyncVariantId).toBe("5000");
+
+    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 0, left: 0, failed: [] });
+    expect(posted).toHaveLength(1);
   });
 });

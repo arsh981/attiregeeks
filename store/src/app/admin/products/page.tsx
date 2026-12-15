@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { AdminNav } from "../nav";
 import { ActionForm } from "../ui";
 import { inputClass } from "../input-class";
-import { importCatalogAction, syncPrintfulAction, updateProductAction } from "../actions";
+import { copyToPrintfulAction, importCatalogAction, syncPrintfulAction, updateProductAction } from "../actions";
 
 export const metadata = { title: "Products", robots: { index: false } };
 
@@ -21,6 +21,14 @@ export default async function AdminProducts() {
           then press this. New products are added and shown; existing ones get new colours, sizes, prices and mockups.
         </p>
         <ActionForm action={syncPrintfulAction} submit="Sync from Printful" pendingText="Syncing…" className="mt-4 space-y-3" />
+      </section>
+      <section className="mb-6 rounded-2xl bg-neutral-50 p-5">
+        <h2 className="font-semibold">Copy to Printful</h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          Puts the shop&apos;s products into that same Printful store so you can see and edit them there. Copies 15 at a time: press again
+          until it says all are done. Your photos, categories and show/hide choices here stay as they are.
+        </p>
+        <ActionForm action={copyToPrintfulAction} submit="Copy to Printful" pendingText="Copying… (about a minute)" className="mt-4 space-y-3" />
       </section>
       <section className="rounded-2xl bg-neutral-50 p-5">
         <h2 className="font-semibold">Import from Shopify and Printful</h2>
