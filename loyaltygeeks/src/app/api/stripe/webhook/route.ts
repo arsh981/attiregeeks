@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const body = await req.text();
   let event;
   try {
-    event = parseWebhook(body, req.headers.get("stripe-signature") ?? "");
+    event = await parseWebhook(body, req.headers.get("stripe-signature") ?? "");
   } catch {
     return new Response("Invalid signature", { status: 400 });
   }

@@ -29,6 +29,13 @@
       "when": 1796962692817,
       "tag": "0003_wallet_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797325700382,
+      "tag": "0004_plan_billing",
+      "breakpoints": true
     }
   ]
 }

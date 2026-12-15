@@ -35,6 +35,7 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
       { href: "/dashboard/locations", label: "Locations", icon: "pin" },
       { href: "/dashboard/team", label: "Team", icon: "team" },
       { href: "/dashboard/settings", label: "Settings", icon: "settings" },
+      { href: "/dashboard/billing", label: "Plan & billing", icon: "coins" },
     ],
   },
 ];

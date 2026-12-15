@@ -65,6 +65,11 @@ async function TrialBanner() {
     <div className="mb-6 flex items-center gap-2 rounded-xl bg-brand-50 px-4 py-2.5 text-sm text-brand-800 ring-1 ring-brand-200">
       <Icon name="clock" className="h-4 w-4" />
       {d > 0 ? `Free trial: ${d} day${d === 1 ? "" : "s"} left.` : "Your free trial ends today."}
+      {auth.role === "owner" && (
+        <Link href="/dashboard/billing" className="ml-auto font-semibold text-brand-700 hover:underline">
+          Choose a plan
+        </Link>
+      )}
     </div>
   );
 }

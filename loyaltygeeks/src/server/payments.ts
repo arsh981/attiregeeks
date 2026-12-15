@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { appUrl } from "./messaging";
+import { stripe, stripeEnabled, verifyStripeWebhook } from "./stripe";
 import { markOrderPaid, setOrderStatus } from "./orders";
 
 /**
@@ -11,15 +12,7 @@ import { markOrderPaid, setOrderStatus } from "./orders";
  * LoyaltyGeeks can take an optional platform fee (PLATFORM_FEE_BPS, 100 = 1%).
  */
 
-let client: Stripe | null = null;
-export function stripeEnabled() {
-  return !!process.env.STRIPE_SECRET_KEY;
-}
-function stripe() {
-  if (!process.env.STRIPE_SECRET_KEY) throw new Error("Online payments aren't set up yet (STRIPE_SECRET_KEY)");
-  client ??= new Stripe(process.env.STRIPE_SECRET_KEY);
-  return client;
-}
+export { stripeEnabled };
 
 type Org = typeof schema.organizations.$inferSelect;
 
@@ -137,9 +130,7 @@ export async function refundOrder(orderId: string) {
 
 /** Verify and parse a webhook from Stripe (Connect endpoint: events from connected accounts). */
 export function parseWebhook(rawBody: string, signature: string) {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!secret) throw new Error("STRIPE_WEBHOOK_SECRET not set");
-  return stripe().webhooks.constructEvent(rawBody, signature, secret);
+  return verifyStripeWebhook(rawBody, signature, process.env.STRIPE_WEBHOOK_SECRET);
 }
 
 export async function handleStripeEvent(event: Stripe.Event) {
