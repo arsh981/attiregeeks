@@ -11,8 +11,8 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? "")
 
 const nextConfig: NextConfig = {
   basePath,
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Cache Components aren't fully supported on Cloudflare Workers yet (OpenNext), so
+  // every page renders per request instead (see `dynamic` in src/app/layout.tsx).
   experimental: allowedOrigins.length ? { serverActions: { allowedOrigins } } : undefined,
   turbopack: {
     rules: {
