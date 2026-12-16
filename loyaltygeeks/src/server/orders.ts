@@ -137,13 +137,14 @@ export async function recordInStoreSale(input: {
   orgId: string;
   locationId: string;
   amountCents: number;
-  customer: ContactInput;
+  /** Contact details (found or created), or { id } for a customer already on file, e.g. after a card scan. */
+  customer: ContactInput | { id: string };
 }) {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error("Enter the sale amount");
   return db.transaction(async (tx) => {
     const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
     if (!org) throw new Error("Business not found");
-    const customer = await upsertCustomer(tx, org.id, { ...input.customer, homeLocationId: input.locationId });
+    const customer = await findOrUpsert(tx, org.id, input.customer, input.locationId);
     const points = withTierBonus(pointsForSpend(input.amountCents, org.pointsPerDollar), tierFor(customer.lifetimePoints, org.tiers).tier);
     const [order] = await tx
       .insert(schema.orders)
@@ -248,4 +249,16 @@ export async function setOrderStatus(orgId: string, orderId: string, status: Ord
     }
     return o;
   });
+}
+
+async function findOrUpsert(tx: Tx, orgId: string, c: ContactInput | { id: string }, locationId: string) {
+  if ("id" in c) {
+    const [row] = await tx
+      .select()
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, c.id), eq(schema.customers.orgId, orgId)));
+    if (!row) throw new Error("Customer not found");
+    return row;
+  }
+  return upsertCustomer(tx, orgId, { ...c, homeLocationId: locationId });
 }

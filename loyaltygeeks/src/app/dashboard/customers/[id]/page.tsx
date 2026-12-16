@@ -7,7 +7,7 @@ import { formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/li
 import { getRewards } from "@/server/customers";
 import { getLocations } from "@/server/queries";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, Stat, Table, Td } from "@/components/ui";
-import { adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
+import { addCustomerPurchase, adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
 import { cardUrl, walletStatus } from "@/server/wallet";
 import { StatusBadge } from "../../orders/status";
 
@@ -148,6 +148,20 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 </form>
               )}
             </div>
+          </Card>
+          <Card title="Add purchase">
+            <form action={addCustomerPurchase} className="space-y-3">
+              <input type="hidden" name="id" value={c.id} />
+              <Input name="amount" inputMode="decimal" required placeholder="Amount, e.g. 12.50" aria-label="Purchase amount" />
+              <Select name="locationId" aria-label="Location">
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+              <Button className="w-full">Add points</Button>
+            </form>
           </Card>
           <Card title="Rewards">
             <form action={redeemReward} className="space-y-3">

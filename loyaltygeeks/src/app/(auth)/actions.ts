@@ -13,10 +13,13 @@ export async function login(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
   const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email));
   if (!user || !(await verifyPassword(str(fd, "password"), user.passwordHash))) {
-    back("/login", "Wrong email or password", "error");
+    const n = str(fd, "next");
+    back(n ? `/login?next=${encodeURIComponent(n)}` : "/login", "Wrong email or password", "error");
   }
   await createSession(user.id);
-  redirect("/dashboard");
+  // Only same-app paths (e.g. back to the staff scanner), never another site.
+  const next = str(fd, "next");
+  redirect(/^\/(?!\/)[\w\-/]*$/.test(next) ? next : "/dashboard");
 }
 
 export async function signup(fd: FormData) {

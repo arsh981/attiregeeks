@@ -125,11 +125,19 @@ describe("Loyalty program", () => {
     expect(c.pointsBalance).toBe(750);
     expect(c.lifetimePoints).toBe(1150);
 
+    // Scanned card: points for a purchase on the customer by id, Gold bonus included.
+    const scanned = await recordInStoreSale({ orgId: org.id, locationId: locA.id, amountCents: 2000, customer: { id: first.customer.id } });
+    expect(scanned.points).toBe(300);
+    expect(scanned.customer.id).toBe(first.customer.id);
+
     const [other] = await db.insert(schema.organizations).values({ name: "Other", slug: `o-${randomUUID()}` }).returning();
     const [foreign] = await db.insert(schema.rewards).values({ orgId: other.id, name: "Theirs", pointsCost: 1 }).returning();
     await expect(
       redeemRewardInStore({ orgId: org.id, locationId: locA.id, customerId: first.customer.id, rewardId: foreign.id }),
     ).rejects.toThrow(/isn't available/);
+    await expect(
+      recordInStoreSale({ orgId: other.id, locationId: locA.id, amountCents: 100, customer: { id: first.customer.id } }),
+    ).rejects.toThrow(/Customer not found/);
   });
 });
 

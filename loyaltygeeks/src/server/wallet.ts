@@ -68,11 +68,11 @@ export function googleWalletUrl(customerId: string) {
 }
 
 /**
- * What the card's QR code holds: the customer's page in the dashboard. Staff scan it with
- * their phone camera and land on the customer (after logging in) to add points or redeem.
+ * What the card's QR code holds: the customer's page in the staff scanner. Staff scan it with
+ * the scanner (or their phone camera) and land on the customer to add a purchase or redeem.
  */
 export function scanUrl(customerId: string) {
-  return appUrl(`/dashboard/customers/${customerId}`);
+  return appUrl(`/scanner/c/${customerId}`);
 }
 
 /** Short member number printed under the QR code. */
