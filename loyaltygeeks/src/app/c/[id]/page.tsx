@@ -1,6 +1,7 @@
 import Link from "next/link";
 import QRCode from "qrcode";
 import { WalletButtons } from "@/components/wallet-buttons";
+import { getRewards } from "@/server/customers";
 import { cardSummary, getCardData, scanUrl, verifyCardToken, walletStatus } from "@/server/wallet";
 
 /** A customer's loyalty card: points, progress to the next reward, QR code and wallet buttons. */
@@ -22,6 +23,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
   const ready = customer.pointsBalance >= org.rewardThreshold;
   const qr = await QRCode.toString(scanUrl(customer.id), { type: "svg", margin: 0, color: { dark: "#1e1b4b", light: "#ffffff" } });
   const wallets = walletStatus();
+  const rewards = await getRewards(org.id);
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8">
@@ -35,7 +37,11 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
           <div className="absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
           <div className="relative flex items-center justify-between">
             <div className="font-semibold">{org.name}</div>
-            <div className="text-xs text-white/70">Member {s.member}</div>
+            {s.tier ? (
+              <div className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-semibold tracking-wide uppercase">{s.tier}</div>
+            ) : (
+              <div className="text-xs text-white/70">Member {s.member}</div>
+            )}
           </div>
           <div className="relative mt-8 text-xs font-medium tracking-wider text-white/70 uppercase">Points</div>
           <div className="relative text-5xl font-bold tracking-tight">{s.balance.toLocaleString("en-US")}</div>
@@ -57,6 +63,35 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
             <p className="mt-4 text-xs text-slate-400">Tip: bookmark this page or add it to your home screen.</p>
           )}
         </div>
+
+        {(rewards.length > 0 || s.tierLine) && (
+          <div className="mt-4 rounded-3xl bg-white p-6 shadow-card ring-1 ring-slate-900/5">
+            {s.tierLine && (
+              <p className="text-sm text-slate-600">
+                <span className="font-semibold text-slate-900">{s.tier}</span> · {s.tierLine}
+              </p>
+            )}
+            {rewards.length > 0 && (
+              <>
+                <div className={`text-sm font-semibold ${s.tierLine ? "mt-4" : ""}`}>Rewards</div>
+                <ul className="mt-2 divide-y divide-slate-100 text-sm">
+                  {rewards.map((r) => {
+                    const left = r.pointsCost - customer.pointsBalance;
+                    return (
+                      <li key={r.id} className="flex items-center justify-between py-2">
+                        <span>{r.name}</span>
+                        <span className={left <= 0 ? "font-semibold text-emerald-600" : "text-slate-400"}>
+                          {left <= 0 ? "Ready" : `${left.toLocaleString("en-US")} pts to go`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 text-xs text-slate-400">Ask at the counter to use a reward.</p>
+              </>
+            )}
+          </div>
+        )}
 
         <p className="mt-4 text-center text-sm text-slate-500">{s.howItWorks}</p>
         <Link href={`/s/${org.slug}`} className="mt-4 block text-center text-sm font-medium text-brand-600">

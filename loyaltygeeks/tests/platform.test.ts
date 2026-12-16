@@ -107,6 +107,32 @@ describe("online ordering + loyalty", () => {
   });
 });
 
+describe("Loyalty program", () => {
+  it("gives VIP tiers bonus points and redeems rewards from the menu", async () => {
+    await db
+      .update(schema.organizations)
+      .set({ tiers: [{ name: "Gold", minPoints: 1000, bonusPct: 50 }] })
+      .where(eq(schema.organizations.id, org.id));
+    const first = await recordInStoreSale({ orgId: org.id, locationId: locA.id, amountCents: 10000, customer: { phone: "6045550190" } });
+    expect(first.points).toBe(1000); // not Gold yet
+    const second = await recordInStoreSale({ orgId: org.id, locationId: locA.id, amountCents: 1000, customer: { phone: "6045550190" } });
+    expect(second.points).toBe(150); // Gold: +50%
+
+    const [coffee] = await db.insert(schema.rewards).values({ orgId: org.id, name: "Free coffee", pointsCost: 400 }).returning();
+    const { redeemRewardInStore } = await import("@/server/orders");
+    await redeemRewardInStore({ orgId: org.id, locationId: locA.id, customerId: first.customer.id, rewardId: coffee.id });
+    const c = await getCustomer(first.customer.id);
+    expect(c.pointsBalance).toBe(750);
+    expect(c.lifetimePoints).toBe(1150);
+
+    const [other] = await db.insert(schema.organizations).values({ name: "Other", slug: `o-${randomUUID()}` }).returning();
+    const [foreign] = await db.insert(schema.rewards).values({ orgId: other.id, name: "Theirs", pointsCost: 1 }).returning();
+    await expect(
+      redeemRewardInStore({ orgId: org.id, locationId: locA.id, customerId: first.customer.id, rewardId: foreign.id }),
+    ).rejects.toThrow(/isn't available/);
+  });
+});
+
 describe("CRM", () => {
   it("dedupes contacts by phone or email and fills blanks", async () => {
     const a = await upsertCustomer(db, org.id, { phone: "604 555 0123" });

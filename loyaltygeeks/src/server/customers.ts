@@ -120,3 +120,12 @@ export async function recordVisit(tx: Tx, customerId: string, spentCents: number
     })
     .where(eq(schema.customers.id, customerId));
 }
+
+/** Active rewards menu for a business, cheapest first. */
+export async function getRewards(orgId: string) {
+  return db
+    .select()
+    .from(schema.rewards)
+    .where(and(eq(schema.rewards.orgId, orgId), eq(schema.rewards.active, true)))
+    .orderBy(schema.rewards.pointsCost);
+}
