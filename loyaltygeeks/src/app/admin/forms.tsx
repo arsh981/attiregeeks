@@ -2,15 +2,24 @@
 
 import { useActionState, useState } from "react";
 import { Button, Field, Input, Select } from "@/components/ui";
-import { createBusinessAction, newSetupLinkAction, type LinkState } from "./actions";
+import {
+  addAdminAction,
+  adminSetupLinkAction,
+  createBusinessAction,
+  newSetupLinkAction,
+  type LinkState,
+} from "./actions";
 
 function CopyLink({ state }: { state: LinkState }) {
   const [copied, setCopied] = useState(false);
-  if (!state.link) return null;
+  if (!state.link) {
+    if (!state.note) return null;
+    return <p className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-900 ring-1 ring-emerald-200">{state.note}</p>;
+  }
   return (
     <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm ring-1 ring-emerald-200">
       <div className="font-semibold text-emerald-900">
-        {state.created ? `${state.created} is ready.` : "New setup link ready."} Send this link to {state.email}:
+        {state.note ?? (state.created ? `${state.created} is ready.` : "New setup link ready.")} Send this link to {state.email}:
       </div>
       <div className="mt-2 flex gap-2">
         <input readOnly value={state.link} className="min-w-0 flex-1 rounded-lg bg-white px-3 py-2 font-mono text-xs ring-1 ring-emerald-200" onFocus={(e) => e.currentTarget.select()} />
@@ -76,6 +85,39 @@ export function SetupLinkButton({ orgId }: { orgId: string }) {
   return (
     <form action={action}>
       <input type="hidden" name="orgId" value={orgId} />
+      <button disabled={pending} className="text-xs font-semibold text-brand-600 hover:underline disabled:opacity-50">
+        {pending ? "Making link…" : "New setup link"}
+      </button>
+      {state.error && <p className="mt-1 text-xs text-red-600">{state.error}</p>}
+      <CopyLink state={state} />
+    </form>
+  );
+}
+
+export function AddAdminForm() {
+  const [state, action, pending] = useActionState(addAdminAction, {});
+  return (
+    <form action={action} className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
+      <Field label="Name">
+        <Input name="name" placeholder="Only needed if they don't have a login yet" />
+      </Field>
+      <Field label="Email">
+        <Input name="email" type="email" required />
+      </Field>
+      <Button disabled={pending}>{pending ? "Adding…" : "Add admin"}</Button>
+      <div className="md:col-span-3">
+        {state.error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-200">{state.error}</p>}
+        <CopyLink state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function AdminSetupLinkButton({ email }: { email: string }) {
+  const [state, action, pending] = useActionState(adminSetupLinkAction, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="email" value={email} />
       <button disabled={pending} className="text-xs font-semibold text-brand-600 hover:underline disabled:opacity-50">
         {pending ? "Making link…" : "New setup link"}
       </button>

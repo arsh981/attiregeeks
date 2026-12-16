@@ -116,6 +116,16 @@ export const sessions = pgTable("sessions", {
   createdAt: createdAt(),
 });
 
+/**
+ * Platform admins added from /admin. Everyone in PLATFORM_ADMIN_EMAILS is an admin too;
+ * those can't be removed from the UI.
+ */
+export const platformAdmins = pgTable("platform_admins", {
+  email: text("email").primaryKey(),
+  addedBy: text("added_by"),
+  createdAt: createdAt(),
+});
+
 /** One-time links that let a new owner (created by a platform admin) choose their password. */
 export const setupTokens = pgTable("setup_tokens", {
   id: text("id").primaryKey(), // sha256 of the token in the link

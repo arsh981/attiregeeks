@@ -5,7 +5,11 @@ import { db, schema } from "@/db";
 import { verifyPassword } from "@/lib/auth-hash";
 import { placeOrder } from "@/server/orders";
 import {
+  addPlatformAdmin,
   adminCreateBusiness,
+  adminSetupLink,
+  listPlatformAdmins,
+  removePlatformAdmin,
   createSetupLink,
   extendTrial,
   findSetupToken,
@@ -21,12 +25,49 @@ import {
 const email = () => `owner-${randomUUID()}@test.dev`;
 
 describe("platform admin", () => {
-  it("recognises admins from PLATFORM_ADMIN_EMAILS, case-insensitively", () => {
+  it("recognises admins from PLATFORM_ADMIN_EMAILS, case-insensitively", async () => {
     process.env.PLATFORM_ADMIN_EMAILS = " Boss@Example.com , other@example.com";
-    expect(isPlatformAdmin("boss@example.com")).toBe(true);
-    expect(isPlatformAdmin("nobody@example.com")).toBe(false);
+    expect(await isPlatformAdmin("boss@example.com")).toBe(true);
+    expect(await isPlatformAdmin("nobody@example.com")).toBe(false);
     process.env.PLATFORM_ADMIN_EMAILS = "";
-    expect(isPlatformAdmin("boss@example.com")).toBe(false);
+    expect(await isPlatformAdmin("boss@example.com")).toBe(false);
+  });
+
+  it("adds a brand-new admin with a setup link, lists them, and removes them", async () => {
+    process.env.PLATFORM_ADMIN_EMAILS = "boss@example.com";
+    const e = email();
+    await expect(addPlatformAdmin({ name: "", email: e, addedBy: "boss@example.com" })).rejects.toThrow(/name/);
+    const r = await addPlatformAdmin({ name: "Nia", email: e.toUpperCase(), addedBy: "Boss@Example.com" });
+    expect(r.email).toBe(e);
+    expect(r.token).toBeTruthy();
+    expect((await findSetupToken(r.token!))?.email).toBe(e);
+    expect(await isPlatformAdmin(e)).toBe(true);
+    await expect(addPlatformAdmin({ name: "Nia", email: e, addedBy: "boss@example.com" })).rejects.toThrow(/already an admin/);
+
+    // Their own workspace has full access so they can always sign in.
+    const [m] = await db.select().from(schema.memberships).innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId)).where(eq(schema.users.email, e));
+    expect(await orgHasAccess(m.memberships.orgId)).toBe(true);
+
+    const list = await listPlatformAdmins();
+    expect(list.find((a) => a.email === "boss@example.com")?.fromEnv).toBe(true);
+    const row = list.find((a) => a.email === e)!;
+    expect(row).toMatchObject({ name: "Nia", fromEnv: false, addedBy: "boss@example.com", hasLogin: true });
+
+    await expect(removePlatformAdmin(e, e)).rejects.toThrow(/yourself/);
+    await expect(removePlatformAdmin("boss@example.com", e)).rejects.toThrow(/PLATFORM_ADMIN_EMAILS/);
+    await removePlatformAdmin(e, "boss@example.com");
+    expect(await isPlatformAdmin(e)).toBe(false);
+    await expect(removePlatformAdmin(e, "boss@example.com")).rejects.toThrow(/isn't an admin/);
+    process.env.PLATFORM_ADMIN_EMAILS = "";
+  });
+
+  it("makes an existing business owner an admin without a new login", async () => {
+    const b = await adminCreateBusiness({ businessName: "Owner Admin", locationName: "Main", ownerName: "Oz", email: email(), trialDays: 14 });
+    const r = await addPlatformAdmin({ name: "", email: b.user.email, addedBy: "boss@example.com" });
+    expect(r.token).toBeNull();
+    expect(await isPlatformAdmin(b.user.email)).toBe(true);
+    expect(await adminSetupLink(b.user.email)).toBeTruthy();
+    await expect(adminSetupLink("nobody@example.com")).rejects.toThrow(/isn't an admin/);
   });
 
   it("creates a business on a trial with a one-time setup link", async () => {

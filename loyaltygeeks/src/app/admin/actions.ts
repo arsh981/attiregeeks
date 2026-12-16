@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { back, errMsg, int, str } from "@/lib/forms";
 import {
+  addPlatformAdmin,
   adminCreateBusiness,
+  adminSetupLink,
+  removePlatformAdmin,
   createSetupLink,
   extendTrial,
   ownerOf,
@@ -13,7 +16,15 @@ import {
   setTrialEnd,
 } from "@/server/platform";
 
-export type LinkState = { link?: string; email?: string; error?: string; created?: string };
+export type LinkState = {
+  link?: string;
+  email?: string;
+  error?: string;
+  /** name of the business just created */
+  created?: string;
+  /** success message to show instead of the default heading */
+  note?: string;
+};
 
 function appUrl() {
   return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -81,4 +92,41 @@ export async function updateAccessAction(fd: FormData) {
   }
   revalidatePath("/admin");
   back("/admin", "Updated");
+}
+
+export async function addAdminAction(_prev: LinkState, fd: FormData): Promise<LinkState> {
+  const auth = await requirePlatformAdmin();
+  try {
+    const email = str(fd, "email");
+    if (!email) throw new Error("Enter the new admin's email");
+    const r = await addPlatformAdmin({ name: str(fd, "name"), email, addedBy: auth.user.email });
+    revalidatePath("/admin");
+    return r.token
+      ? { note: `${r.email} is now an admin.`, email: r.email, link: `${appUrl()}/setup/${r.token}` }
+      : { note: `${r.email} is now an admin. They already have a login, so the Admin link shows up in their dashboard.`, email: r.email };
+  } catch (e) {
+    return { error: errMsg(e) };
+  }
+}
+
+export async function adminSetupLinkAction(_prev: LinkState, fd: FormData): Promise<LinkState> {
+  await requirePlatformAdmin();
+  try {
+    const email = str(fd, "email");
+    const token = await adminSetupLink(email);
+    return { email, link: `${appUrl()}/setup/${token}` };
+  } catch (e) {
+    return { error: errMsg(e) };
+  }
+}
+
+export async function removeAdminAction(fd: FormData) {
+  const auth = await requirePlatformAdmin();
+  try {
+    await removePlatformAdmin(str(fd, "email"), auth.user.email);
+  } catch (e) {
+    back("/admin", errMsg(e), "error");
+  }
+  revalidatePath("/admin");
+  back("/admin", "Admin removed");
 }
