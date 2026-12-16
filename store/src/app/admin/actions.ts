@@ -23,7 +23,7 @@ export async function loginAction(_: ActionState, form: FormData): Promise<Actio
   if (!process.env.ADMIN_PASSWORD) return { error: "ADMIN_PASSWORD isn't set on the server yet." };
   if (!passwordMatches(String(form.get("password") ?? ""))) return { error: "Wrong password." };
   await signIn();
-  redirect("/admin");
+  redirect("/admin/home");
 }
 
 export async function logoutAction() {

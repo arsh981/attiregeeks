@@ -156,7 +156,7 @@ export function briefingText(s: OwnerSnapshot, summary: string | null = null) {
 
   lines.push(`PAYMENT DISPUTES: ${s.disputes.length || "none"}`);
   for (const d of s.disputes) lines.push(`- ${disputeLine(d)}`);
-  lines.push("", `Admin: ${appUrl("/admin")}`);
+  lines.push("", `Admin: ${appUrl("/admin/home")}`);
   return lines.join("\n");
 }
 
@@ -203,7 +203,7 @@ export async function sendUrgentAlerts(now = new Date()) {
   const fresh = items.filter((i) => !seen.some((x) => x.key === i.key));
   if (!fresh.length) return { alerts: 0 };
   const subject = `⚠️ AttireGeeks: ${fresh.length} thing${fresh.length === 1 ? "" : "s"} need${fresh.length === 1 ? "s" : ""} you`;
-  const delivered = await deliver(subject, fresh.map((i) => `- ${i.line}`).join("\n") + `\n\nAdmin: ${appUrl("/admin")}`, now);
+  const delivered = await deliver(subject, fresh.map((i) => `- ${i.line}`).join("\n") + `\n\nAdmin: ${appUrl("/admin/home")}`, now);
   // Only remember them once they reached the owner, so a failed send retries next hour.
   if (delivered.email || delivered.whatsapp === "sent") {
     await db.insert(schema.notices).values(fresh.map((i) => ({ key: i.key, at: now }))).onConflictDoNothing();
