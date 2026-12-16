@@ -39,6 +39,17 @@ export default async function WalletPage() {
           </p>
         </Card>
 
+        <Card title="Staff scanner">
+          <p className="text-sm text-slate-600">
+            Your team scans customers&apos; cards with the scanner app to add purchases and redeem rewards. Open it on each staff
+            phone, log in, and add it to the home screen.
+          </p>
+          <Input readOnly value={appUrl("/scanner")} className="mt-3 font-mono text-xs" aria-label="Scanner link" />
+          <a href={appUrl("/scanner")} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-medium text-brand-600 hover:underline">
+            Open scanner
+          </a>
+        </Card>
+
         <Card title="Phone wallets">
           <ul className="space-y-2 text-sm">
             <li className="flex items-center justify-between">

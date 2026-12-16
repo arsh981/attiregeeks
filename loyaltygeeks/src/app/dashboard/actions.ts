@@ -176,6 +176,22 @@ export async function sendCardLink(fd: FormData) {
   back(`/dashboard/customers/${id}`, channel === "sms" ? "Card link texted" : "Card link emailed");
 }
 
+/** Points for a purchase on a customer already on file (tier bonus included). */
+export async function addCustomerPurchase(fd: FormData) {
+  const auth = await requireAuth();
+  const id = str(fd, "id");
+  const locationId = str(fd, "locationId");
+  let msg = "";
+  try {
+    assertLocationAccess(auth, locationId);
+    const r = await recordInStoreSale({ orgId: auth.org.id, locationId, amountCents: cents(fd, "amount") ?? 0, customer: { id } });
+    msg = `${r.points} points added`;
+  } catch (e) {
+    back(`/dashboard/customers/${id}`, errMsg(e), "error");
+  }
+  back(`/dashboard/customers/${id}`, msg);
+}
+
 export async function redeemReward(fd: FormData) {
   const auth = await requireAuth();
   const id = str(fd, "id");

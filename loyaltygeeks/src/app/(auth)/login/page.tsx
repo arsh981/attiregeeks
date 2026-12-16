@@ -3,6 +3,11 @@ import { Suspense } from "react";
 import { Button, Field, Flash, Input } from "@/components/ui";
 import { login } from "../actions";
 
+async function Next({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
+  const sp = await searchParams;
+  return typeof sp.next === "string" ? <input type="hidden" name="next" value={sp.next} /> : null;
+}
+
 async function Error({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const sp = await searchParams;
   return <Flash error={typeof sp.error === "string" ? sp.error : undefined} />;
@@ -17,6 +22,9 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         <Error searchParams={searchParams} />
       </Suspense>
       <form action={login} className="space-y-4">
+        <Suspense>
+          <Next searchParams={searchParams} />
+        </Suspense>
         <Field label="Email">
           <Input name="email" type="email" required autoComplete="email" />
         </Field>

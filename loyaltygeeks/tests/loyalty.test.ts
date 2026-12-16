@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanTiers, normalizePhone, tierFor, withTierBonus, pointsForSpend, pointsToNextReward, priceOrder, renderTemplate, rewardsAvailable, slugify } from "@/lib/loyalty";
+import { customerIdFromQr } from "@/lib/scan";
 
 const rules = { pointsPerDollar: 10, rewardThreshold: 1000, rewardValueCents: 1000, taxRateBps: 500 };
 
@@ -83,5 +84,15 @@ describe("VIP tiers", () => {
     expect(withTierBonus(99, { name: "Silver", minPoints: 0, bonusPct: 10 })).toBe(108);
     expect(withTierBonus(100, null)).toBe(100);
     expect(withTierBonus(-50, { name: "Gold", minPoints: 0, bonusPct: 25 })).toBe(-50);
+  });
+});
+
+describe("card QR codes", () => {
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  it("reads the customer from new and old card links", () => {
+    expect(customerIdFromQr(`https://hub.attiregeeks.com/loyalty/scanner/c/${id}`)).toBe(id);
+    expect(customerIdFromQr(`https://hub.attiregeeks.com/loyalty/dashboard/customers/${id.toUpperCase()}`)).toBe(id);
+    expect(customerIdFromQr(`https://x.test/c/${id}?t=abc`)).toBe(id);
+    expect(customerIdFromQr("https://example.com/menu")).toBeNull();
   });
 });
