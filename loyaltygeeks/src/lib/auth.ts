@@ -67,7 +67,8 @@ export async function getAuth(): Promise<AuthContext | null> {
     .where(and(eq(schema.sessions.id, hashToken(token)), gt(schema.sessions.expiresAt, sql`now()`)))
     .limit(1);
   const row = rows[0];
-  return row ? { ...row, isAdmin: isPlatformAdmin(row.user.email) } : null;
+  if (!row) return null;
+  return { ...row, isAdmin: await isPlatformAdmin(row.user.email) };
 }
 
 export async function requireAuth(minRole: "owner" | "manager" | "staff" = "staff"): Promise<AuthContext> {

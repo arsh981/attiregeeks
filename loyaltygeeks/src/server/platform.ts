@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { hashPassword } from "@/lib/auth-hash";
 import { createBusiness } from "./onboarding";
@@ -12,13 +12,140 @@ const SETUP_LINK_DAYS = 7;
 const org = schema.organizations;
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
-/** Platform admins are listed by email in PLATFORM_ADMIN_EMAILS (comma separated). */
-export function isPlatformAdmin(email: string) {
-  const list = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return list.includes(email.trim().toLowerCase());
+const normEmail = (e: string) => e.trim().toLowerCase();
+
+/** Admins listed in PLATFORM_ADMIN_EMAILS (comma separated). They can't be removed from the UI. */
+export function envAdminEmails() {
+  return (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",").map(normEmail).filter(Boolean);
+}
+
+export function isEnvAdmin(email: string) {
+  return envAdminEmails().includes(normEmail(email));
+}
+
+/**
+ * True when the platform_admins table hasn't been created yet (migration 0006 not run).
+ * Logins must keep working in that case, with only PLATFORM_ADMIN_EMAILS as admins.
+ */
+function missingTable(e: unknown): boolean {
+  const err = e as { code?: string; cause?: unknown } | null;
+  if (!err) return false;
+  return err.code === "42P01" || missingTable(err.cause);
+}
+
+/** Platform admins: everyone in PLATFORM_ADMIN_EMAILS plus everyone added on /admin. */
+export async function isPlatformAdmin(email: string) {
+  if (isEnvAdmin(email)) return true;
+  try {
+    const [row] = await db
+      .select({ email: schema.platformAdmins.email })
+      .from(schema.platformAdmins)
+      .where(eq(schema.platformAdmins.email, normEmail(email)));
+    return !!row;
+  } catch (e) {
+    if (missingTable(e)) {
+      console.warn("platform_admins table is missing: run the database migrations");
+      return false;
+    }
+    throw e;
+  }
+}
+
+export type PlatformAdminRow = {
+  email: string;
+  name: string | null;
+  fromEnv: boolean;
+  addedBy: string | null;
+  addedOn: string | null;
+  hasLogin: boolean;
+  lastLogin: string | null;
+};
+
+export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
+  const added = await db
+    .select({
+      email: schema.platformAdmins.email,
+      addedBy: schema.platformAdmins.addedBy,
+      addedOn: sql<string>`to_char(${schema.platformAdmins.createdAt}, 'Mon DD, YYYY')`,
+    })
+    .from(schema.platformAdmins)
+    .orderBy(schema.platformAdmins.createdAt)
+    .catch((e) => {
+      if (missingTable(e)) return [];
+      throw e;
+    });
+  const env = envAdminEmails();
+  const emails = [...new Set([...env, ...added.map((a) => a.email)])];
+  if (!emails.length) return [];
+  const users = await db
+    .select({
+      email: schema.users.email,
+      name: schema.users.name,
+      lastLogin: sql<string | null>`(select to_char(max(s.created_at), 'Mon DD, YYYY') from ${schema.sessions} s where s.user_id = "users"."id")`,
+    })
+    .from(schema.users)
+    .where(inArray(schema.users.email, emails));
+  const byEmail = new Map(users.map((u) => [u.email, u]));
+  return emails.map((email) => {
+    const a = added.find((x) => x.email === email);
+    const u = byEmail.get(email);
+    return {
+      email,
+      name: u?.name ?? null,
+      fromEnv: env.includes(email),
+      addedBy: a?.addedBy ?? null,
+      addedOn: a?.addedOn ?? null,
+      hasLogin: !!u,
+      lastLogin: u?.lastLogin ?? null,
+    };
+  });
+}
+
+/**
+ * Makes someone a platform admin. If they have no LoyaltyGeeks login yet, one is made
+ * (with its own admin workspace on full access) and a setup link is returned so they can
+ * choose a password. Existing users just gain admin rights on their next page load.
+ */
+export async function addPlatformAdmin(input: { name: string; email: string; addedBy: string }) {
+  const email = normEmail(input.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email");
+  if (await isPlatformAdmin(email)) throw new Error("That person is already an admin");
+  const [user] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email));
+  let token: string | null = null;
+  if (!user) {
+    const name = input.name.trim();
+    if (!name) throw new Error("Enter the new admin's name");
+    const r = await createBusiness({
+      businessName: `${name} (LoyaltyGeeks admin)`,
+      locationName: "Main",
+      ownerName: name,
+      email,
+      // Unusable until they open their setup link.
+      password: randomBytes(32).toString("base64url"),
+    });
+    await setFullAccess(r.org.id);
+    token = await createSetupLink(r.user.id);
+  }
+  await db.insert(schema.platformAdmins).values({ email, addedBy: normEmail(input.addedBy) });
+  return { email, token };
+}
+
+/** Takes admin rights away. Their login stays. Admins from PLATFORM_ADMIN_EMAILS and yourself can't be removed. */
+export async function removePlatformAdmin(email: string, by: string) {
+  const clean = normEmail(email);
+  if (clean === normEmail(by)) throw new Error("You can't remove yourself");
+  if (isEnvAdmin(clean)) throw new Error("This admin is set in PLATFORM_ADMIN_EMAILS on the server, so remove them there");
+  const gone = await db.delete(schema.platformAdmins).where(eq(schema.platformAdmins.email, clean)).returning();
+  if (!gone.length) throw new Error("That person isn't an admin");
+}
+
+/** New setup link for an admin's login (when they lost theirs or never set a password). */
+export async function adminSetupLink(email: string) {
+  const clean = normEmail(email);
+  if (!(await isPlatformAdmin(clean))) throw new Error("That person isn't an admin");
+  const [user] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, clean));
+  if (!user) throw new Error("This admin has no login yet. They can use Forgot password after signing up.");
+  return createSetupLink(user.id);
 }
 
 /** SQL expressions for an org's access state, computed with the database clock. */
@@ -120,7 +247,7 @@ export async function recoverAdminLogin(email: string, code: string) {
     console.warn(`admin recovery: code mismatch (entered ${code.trim().length} chars, expected ${want.length})`);
     return null;
   }
-  if (!isPlatformAdmin(email)) {
+  if (!isEnvAdmin(email)) {
     console.warn("admin recovery: email is not in PLATFORM_ADMIN_EMAILS");
     return null;
   }

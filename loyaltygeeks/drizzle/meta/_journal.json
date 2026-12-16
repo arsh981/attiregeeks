@@ -43,6 +43,13 @@
       "when": 1797399648844,
       "tag": "0005_loyalty_program",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797402462976,
+      "tag": "0006_platform_admins",
+      "breakpoints": true
     }
   ]
 }

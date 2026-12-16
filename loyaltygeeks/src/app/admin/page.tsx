@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { listBusinesses } from "@/server/platform";
+import { listBusinesses, listPlatformAdmins } from "@/server/platform";
 import { Logo } from "@/components/icons";
 import {
   Badge,
@@ -15,8 +15,8 @@ import {
   Table,
   Td,
 } from "@/components/ui";
-import { updateAccessAction } from "./actions";
-import { CreateBusinessForm, SetupLinkButton } from "./forms";
+import { removeAdminAction, updateAccessAction } from "./actions";
+import { AddAdminForm, AdminSetupLinkButton, CreateBusinessForm, SetupLinkButton } from "./forms";
 
 export const metadata: Metadata = {
   title: "LoyaltyGeeks",
@@ -117,7 +117,7 @@ async function AdminContent({
     typeof sp.view === "string" && sp.view in VIEWS
       ? (sp.view as View)
       : "active";
-  const all = await listBusinesses();
+  const [all, admins] = await Promise.all([listBusinesses(), listPlatformAdmins()]);
   const count = (v: View) => all.filter(VIEWS[v].test).length;
   const list = all.filter(VIEWS[view].test);
 
@@ -145,7 +145,7 @@ async function AdminContent({
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-10">
         <PageHeader
           title="Businesses"
-          subtitle="Create accounts, give trials and control access. Only you can see this page."
+          subtitle="Create customer accounts, give trials, control access and manage admins. Only platform admins can see this page."
         />
         <Flash {...flash} />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -179,7 +179,10 @@ async function AdminContent({
           </Link>
         </div>
 
-        <Card title="Create a business" className="mt-6">
+        <Card title="Add a customer account" className="mt-6">
+          <p className="-mt-2 mb-4 text-sm text-slate-500">
+            Creates the business, its first location and the owner&apos;s login. You get a link to send them so they pick their own password.
+          </p>
           <CreateBusinessForm />
         </Card>
 
@@ -255,6 +258,60 @@ async function AdminContent({
                   </tr>
                 ))}
               </Table>
+            )}
+          </Card>
+        </div>
+        <div id="admins" className="mt-6 scroll-mt-4">
+          <Card title={`Platform admins (${admins.length})`}>
+            <p className="-mt-2 mb-4 text-sm text-slate-500">
+              Admins can open this page, create customer accounts, change trials and add or remove other admins.
+            </p>
+            <AddAdminForm />
+            {admins.length > 0 && (
+              <div className="mt-5">
+                <Table head={["Admin", "Added", "Login", ""]}>
+                  {admins.map((a) => (
+                    <tr key={a.email}>
+                      <Td>
+                        <div className="font-semibold text-slate-900">{a.name ?? "—"}</div>
+                        <div className="text-xs text-slate-500">{a.email}</div>
+                      </Td>
+                      <Td className="text-xs text-slate-500">
+                        {a.fromEnv ? (
+                          <Badge tone="brand">Server setting</Badge>
+                        ) : (
+                          <>
+                            {a.addedOn}
+                            {a.addedBy && <div>by {a.addedBy}</div>}
+                          </>
+                        )}
+                      </Td>
+                      <Td className="text-xs text-slate-500">
+                        {a.hasLogin ? `Last login: ${a.lastLogin ?? "never"}` : "No login yet"}
+                        {a.hasLogin && (
+                          <div className="mt-1">
+                            <AdminSetupLinkButton email={a.email} />
+                          </div>
+                        )}
+                      </Td>
+                      <Td>
+                        {a.email === auth.user.email.toLowerCase() ? (
+                          <span className="text-xs text-slate-400">You</span>
+                        ) : a.fromEnv ? (
+                          <span className="text-xs text-slate-400" title="Set in PLATFORM_ADMIN_EMAILS">Can&apos;t remove here</span>
+                        ) : (
+                          <form action={removeAdminAction}>
+                            <input type="hidden" name="email" value={a.email} />
+                            <button className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-200 hover:bg-red-50">
+                              Remove admin
+                            </button>
+                          </form>
+                        )}
+                      </Td>
+                    </tr>
+                  ))}
+                </Table>
+              </div>
             )}
           </Card>
         </div>
