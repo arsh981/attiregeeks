@@ -8,7 +8,7 @@ import { Icon, type IconName } from "./icons";
 const GROUPS: { title?: string; links: { href: string; label: string; icon: IconName; badge?: "orders" | "reviews" }[] }[] = [
   {
     links: [
-      { href: "/admin", label: "Overview", icon: "home" },
+      { href: "/admin/home", label: "Overview", icon: "home" },
       { href: "/admin/orders", label: "Orders", icon: "orders", badge: "orders" },
       { href: "/admin/products", label: "Products", icon: "products" },
       { href: "/admin/customers", label: "Customers", icon: "customers" },
@@ -32,7 +32,7 @@ const GROUPS: { title?: string; links: { href: string; label: string; icon: Icon
 ];
 
 function isActive(path: string, href: string) {
-  return href === "/admin" ? path === "/admin" : path === href || path.startsWith(`${href}/`);
+  return path === href || path.startsWith(`${href}/`);
 }
 
 export function AdminSidebar({ badges, logout }: { badges: { orders: number; reviews: number }; logout: (form: FormData) => void | Promise<void> }) {
@@ -79,7 +79,7 @@ export function AdminSidebar({ badges, logout }: { badges: { orders: number; rev
   );
 
   const brand = (
-    <Link href="/admin" className="flex items-center gap-2.5">
+    <Link href="/admin/home" className="flex items-center gap-2.5">
       <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-neon-cyan to-neon-purple text-sm font-black text-white">AG</span>
       <span className="leading-tight">
         <span className="block text-sm font-bold text-white">AttireGeeks</span>
