@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { priceOrder, pointsForSpend } from "@/lib/loyalty";
+import { priceOrder, pointsForSpend, tierFor, withTierBonus } from "@/lib/loyalty";
 import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
 import { orgHasAccess } from "./platform";
 import { scheduleWalletSync } from "./wallet";
@@ -52,6 +52,8 @@ export async function placeOrder(input: PlaceOrderInput) {
       redeemReward: input.redeemReward,
       pointsBalance: customer.pointsBalance,
     });
+    // VIP tiers earn bonus points (tier at the time of the order).
+    totals.pointsEarned = withTierBonus(totals.pointsEarned, tierFor(customer.lifetimePoints, org.tiers).tier);
 
     const [order] = await tx
       .insert(schema.orders)
@@ -142,7 +144,7 @@ export async function recordInStoreSale(input: {
     const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
     if (!org) throw new Error("Business not found");
     const customer = await upsertCustomer(tx, org.id, { ...input.customer, homeLocationId: input.locationId });
-    const points = pointsForSpend(input.amountCents, org.pointsPerDollar);
+    const points = withTierBonus(pointsForSpend(input.amountCents, org.pointsPerDollar), tierFor(customer.lifetimePoints, org.tiers).tier);
     const [order] = await tx
       .insert(schema.orders)
       .values({
@@ -171,18 +173,32 @@ export async function recordInStoreSale(input: {
   });
 }
 
-/** Redeem one reward at the counter without an online order. */
-export async function redeemRewardInStore(input: { orgId: string; locationId: string; customerId: string }) {
+/**
+ * Redeem a reward at the counter without an online order: one from the rewards menu
+ * (rewardId) or, without one, the standard money-off reward.
+ */
+export async function redeemRewardInStore(input: { orgId: string; locationId: string; customerId: string; rewardId?: string | null }) {
   return db.transaction(async (tx) => {
     const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
     if (!org) throw new Error("Business not found");
+    let cost = org.rewardThreshold;
+    let note = "Reward redeemed in store";
+    if (input.rewardId) {
+      const [r] = await tx
+        .select()
+        .from(schema.rewards)
+        .where(and(eq(schema.rewards.id, input.rewardId), eq(schema.rewards.orgId, org.id), eq(schema.rewards.active, true)));
+      if (!r) throw new Error("That reward isn't available");
+      cost = r.pointsCost;
+      note = `Redeemed: ${r.name}`;
+    }
     await applyPoints(tx, {
       orgId: org.id,
       customerId: input.customerId,
-      points: -org.rewardThreshold,
+      points: -cost,
       type: "redeem",
       locationId: input.locationId,
-      note: "Reward redeemed in store",
+      note,
     });
   });
 }

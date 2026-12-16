@@ -12,6 +12,8 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 
+import type { Tier } from "@/lib/loyalty";
+
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -43,6 +45,9 @@ export const organizations = pgTable("organizations", {
   pointsPerDollar: integer("points_per_dollar").notNull().default(10),
   rewardThreshold: integer("reward_threshold").notNull().default(1000),
   rewardValueCents: integer("reward_value_cents").notNull().default(1000),
+  // VIP tiers by lifetime points (empty = tiers off) and points for joining.
+  tiers: jsonb("tiers").$type<Tier[]>().notNull().default([]),
+  joinBonusPoints: integer("join_bonus_points").notNull().default(0),
   taxRateBps: integer("tax_rate_bps").notNull().default(0), // 500 = 5%
   // Reviews
   googleReviewUrl: text("google_review_url"),
@@ -217,6 +222,20 @@ export const pointsTransactions = pgTable("points_transactions", {
   note: text("note"),
   createdAt: createdAt(),
 });
+
+/** Rewards menu: things a customer can spend points on at the counter. */
+export const rewards = pgTable(
+  "rewards",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    pointsCost: integer("points_cost").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rewards_org").on(t.orgId)],
+);
 
 /** An iPhone that added a customer's Apple Wallet card and wants update pushes. */
 export const appleWalletRegistrations = pgTable(

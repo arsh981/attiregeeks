@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePhone, pointsForSpend, pointsToNextReward, priceOrder, renderTemplate, rewardsAvailable, slugify } from "@/lib/loyalty";
+import { cleanTiers, normalizePhone, tierFor, withTierBonus, pointsForSpend, pointsToNextReward, priceOrder, renderTemplate, rewardsAvailable, slugify } from "@/lib/loyalty";
 
 const rules = { pointsPerDollar: 10, rewardThreshold: 1000, rewardValueCents: 1000, taxRateBps: 500 };
 
@@ -59,5 +59,29 @@ describe("helpers", () => {
   });
   it("renders templates and keeps unknown placeholders", () => {
     expect(renderTemplate("Hi {name}, {points} pts {x}", { name: "Pri", points: 200 })).toBe("Hi Pri, 200 pts {x}");
+  });
+});
+
+describe("VIP tiers", () => {
+  const tiers = [
+    { name: "Gold", minPoints: 5000, bonusPct: 25 },
+    { name: "Silver", minPoints: 1000, bonusPct: 10 },
+    { name: " ", minPoints: 1, bonusPct: 5 },
+  ];
+  it("finds the current and next tier from lifetime points", () => {
+    expect(tierFor(0, tiers)).toEqual({ tier: null, next: tiers[1], toNext: 1000 });
+    expect(tierFor(1200, tiers).tier?.name).toBe("Silver");
+    expect(tierFor(1200, tiers).toNext).toBe(3800);
+    expect(tierFor(9000, tiers)).toMatchObject({ tier: { name: "Gold" }, next: null, toNext: 0 });
+    expect(tierFor(500, [])).toEqual({ tier: null, next: null, toNext: 0 });
+  });
+  it("drops blank tiers and sorts them", () => {
+    expect(cleanTiers(tiers).map((t) => t.name)).toEqual(["Silver", "Gold"]);
+  });
+  it("adds the tier bonus to earned points", () => {
+    expect(withTierBonus(100, { name: "Gold", minPoints: 0, bonusPct: 25 })).toBe(125);
+    expect(withTierBonus(99, { name: "Silver", minPoints: 0, bonusPct: 10 })).toBe(108);
+    expect(withTierBonus(100, null)).toBe(100);
+    expect(withTierBonus(-50, { name: "Gold", minPoints: 0, bonusPct: 25 })).toBe(-50);
   });
 });

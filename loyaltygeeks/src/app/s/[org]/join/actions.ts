@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
-import { upsertCustomer } from "@/server/customers";
+import { applyPoints, upsertCustomer } from "@/server/customers";
 import { sendMessage } from "@/server/messaging";
 import { cardPath, cardUrl } from "@/server/wallet";
 
@@ -83,5 +83,11 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
     marketingOptIn: input.optIn,
     selfOptIn: input.optIn,
   });
+  // Welcome points for new members (only when the program has a join bonus).
+  if (org.joinBonusPoints > 0 && customer.lifetimePoints === 0) {
+    await db.transaction((tx) =>
+      applyPoints(tx, { orgId: org.id, customerId: customer.id, points: org.joinBonusPoints, type: "bonus", note: "Welcome bonus for joining" }),
+    );
+  }
   redirect(`${cardPath(customer.id)}&joined=1`);
 }

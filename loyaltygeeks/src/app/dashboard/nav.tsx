@@ -18,6 +18,7 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
     section: "Customers",
     items: [
       { href: "/dashboard/customers", label: "Customers", icon: "users" },
+      { href: "/dashboard/program", label: "Loyalty program", icon: "sparkle" },
       { href: "/dashboard/wallet", label: "Wallet cards", icon: "gift" },
       { href: "/dashboard/segments", label: "Segments", icon: "filter" },
       { href: "/dashboard/reviews", label: "Reviews", icon: "star" },

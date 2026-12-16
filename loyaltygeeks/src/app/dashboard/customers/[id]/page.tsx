@@ -3,7 +3,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
+import { formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
+import { getRewards } from "@/server/customers";
 import { getLocations } from "@/server/queries";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, Stat, Table, Td } from "@/components/ui";
 import { adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
@@ -42,6 +43,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const org = auth.org;
   const wallet = walletStatus();
   const canRedeem = rewardsAvailable(c.pointsBalance, org.rewardThreshold) > 0;
+  const rewards = await getRewards(org.id);
+  const tier = tierFor(c.lifetimePoints, org.tiers);
 
   return (
     <>
@@ -55,7 +58,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         />
         <Stat label="Visits" value={c.visitCount} hint={c.lastVisitAt ? `Last ${c.lastVisitAt.toLocaleDateString()}` : "No visits yet"} />
         <Stat label="Lifetime spend" value={formatMoney(c.totalSpentCents)} />
-        <Stat label="Lifetime points" value={c.lifetimePoints.toLocaleString()} />
+        <Stat
+          label="Lifetime points"
+          value={c.lifetimePoints.toLocaleString()}
+          hint={tier.tier || tier.next ? `${tier.tier?.name ?? "Member"}${tier.next ? ` · ${tier.toNext.toLocaleString()} to ${tier.next.name}` : ""}` : undefined}
+        />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -152,8 +159,20 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                   </option>
                 ))}
               </Select>
-              <Button className="w-full" disabled={!canRedeem}>
-                Redeem {formatMoney(org.rewardValueCents)} reward ({org.rewardThreshold} pts)
+              {rewards.length > 0 && (
+                <Select name="rewardId" aria-label="Reward">
+                  <option value="" disabled={!canRedeem}>
+                    {formatMoney(org.rewardValueCents)} off ({org.rewardThreshold} pts)
+                  </option>
+                  {rewards.map((r) => (
+                    <option key={r.id} value={r.id} disabled={r.pointsCost > c.pointsBalance}>
+                      {r.name} ({r.pointsCost} pts)
+                    </option>
+                  ))}
+                </Select>
+              )}
+              <Button className="w-full" disabled={!canRedeem && !rewards.some((r) => r.pointsCost <= c.pointsBalance)}>
+                {rewards.length > 0 ? "Redeem reward" : `Redeem ${formatMoney(org.rewardValueCents)} reward (${org.rewardThreshold} pts)`}
               </Button>
             </form>
             {auth.role !== "staff" && (

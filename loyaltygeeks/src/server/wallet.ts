@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { PKPass } from "passkit-generator";
 import { db, schema } from "@/db";
-import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
+import { formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
 import { appUrl } from "@/server/messaging";
 import { PASS_IMAGES } from "@/server/wallet-images";
 
@@ -133,12 +133,19 @@ export function cardSummary({ customer, org }: CardData) {
   const balance = customer.pointsBalance;
   const ready = rewardsAvailable(balance, org.rewardThreshold);
   const reward = formatMoney(org.rewardValueCents, org.currency.toUpperCase());
+  const t = tierFor(customer.lifetimePoints, org.tiers);
   return {
     balance,
     name: customer.name?.trim() || "Member",
     member: memberNumber(customer.id),
     nextReward: ready > 0 ? (ready > 1 ? `${ready} rewards ready` : "Reward ready!") : `${pointsToNextReward(balance, org.rewardThreshold).toLocaleString("en-US")} pts to ${reward} off`,
     howItWorks: `Earn ${org.pointsPerDollar} points for every $1. Every ${org.rewardThreshold.toLocaleString("en-US")} points gets you ${reward} off.`,
+    tier: t.tier?.name ?? (t.next ? "Member" : null),
+    tierLine: t.next
+      ? `${t.toNext.toLocaleString("en-US")} pts to ${t.next.name}${t.next.bonusPct ? ` (+${t.next.bonusPct}% points)` : ""}`
+      : t.tier
+        ? `Top tier: +${t.tier.bonusPct}% points on every visit`
+        : null,
   };
 }
 
@@ -171,13 +178,16 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
     ...(serviceUrl.startsWith("https://") && { webServiceURL: serviceUrl, authenticationToken: appleAuthToken(data.customer.id) }),
     barcodes: [{ format: "PKBarcodeFormatQR", message: scanUrl(data.customer.id), messageEncoding: "iso-8859-1", altText: `Member ${s.member}` }],
     storeCard: {
-      headerFields: [{ key: "member", label: "MEMBER", value: s.member }],
+      headerFields: s.tier
+        ? [{ key: "tier", label: "TIER", value: s.tier, changeMessage: "You're now %@!" }]
+        : [{ key: "member", label: "MEMBER", value: s.member }],
       primaryFields: [{ key: "balance", label: "POINTS", value: s.balance, changeMessage: "You now have %@ points" }],
       secondaryFields: [
         { key: "name", label: "NAME", value: s.name },
         { key: "reward", label: "NEXT REWARD", value: s.nextReward, changeMessage: "%@" },
       ],
       backFields: [
+        ...(s.tierLine ? [{ key: "tierLine", label: "Your tier", value: s.tierLine }] : []),
         { key: "how", label: "How it works", value: s.howItWorks },
         { key: "link", label: "Your card", value: cardUrl(data.customer.id) },
       ],
@@ -327,6 +337,7 @@ function googleObjectFields(data: CardData) {
     accountName: s.name,
     loyaltyPoints: { label: "Points", balance: { int: s.balance } },
     textModulesData: [
+      ...(s.tier ? [{ id: "tier", header: "Tier", body: s.tierLine ? `${s.tier} · ${s.tierLine}` : s.tier }] : []),
       { id: "reward", header: "Next reward", body: s.nextReward },
       { id: "how", header: "How it works", body: s.howItWorks },
     ],

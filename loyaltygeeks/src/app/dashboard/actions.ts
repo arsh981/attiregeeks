@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
-import { slugify } from "@/lib/loyalty";
+import { cleanTiers, slugify } from "@/lib/loyalty";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
@@ -182,7 +182,7 @@ export async function redeemReward(fd: FormData) {
   const locationId = str(fd, "locationId");
   try {
     assertLocationAccess(auth, locationId);
-    await redeemRewardInStore({ orgId: auth.org.id, locationId, customerId: id });
+    await redeemRewardInStore({ orgId: auth.org.id, locationId, customerId: id, rewardId: optStr(fd, "rewardId") });
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
   }
@@ -450,4 +450,48 @@ export async function retryMessage(fd: FormData) {
   if (!m) back("/dashboard/messages", "Message not found", "error");
   await deliver(m.id, auth.org.name);
   back("/dashboard/messages", "Tried sending again");
+}
+
+// ---------- Loyalty program (tiers, rewards menu, join bonus) ----------
+
+export async function saveProgram(fd: FormData) {
+  const auth = await requireAuth("owner");
+  try {
+    const tiers = [0, 1, 2, 3].map((i) => ({
+      name: optStr(fd, `tierName${i}`) ?? "",
+      minPoints: int(fd, `tierMin${i}`) ?? 0,
+      bonusPct: int(fd, `tierBonus${i}`) ?? 0,
+    }));
+    const clean = cleanTiers(tiers);
+    if (new Set(clean.map((t) => t.minPoints)).size !== clean.length) throw new Error("Each tier needs a different points level");
+    const joinBonus = int(fd, "joinBonusPoints") ?? 0;
+    if (joinBonus < 0 || joinBonus > 100000) throw new Error("Join bonus must be between 0 and 100,000 points");
+    await db.update(schema.organizations).set({ tiers: clean, joinBonusPoints: joinBonus }).where(eq(schema.organizations.id, auth.org.id));
+  } catch (e) {
+    back("/dashboard/program", errMsg(e), "error");
+  }
+  back("/dashboard/program", "Program saved");
+}
+
+export async function addReward(fd: FormData) {
+  const auth = await requireAuth("owner");
+  try {
+    const name = str(fd, "name").trim().slice(0, 60);
+    const cost = int(fd, "pointsCost");
+    if (!name) throw new Error("Give the reward a name, e.g. Free coffee");
+    if (!cost || cost <= 0) throw new Error("Enter how many points it costs");
+    await db.insert(schema.rewards).values({ orgId: auth.org.id, name, pointsCost: cost });
+  } catch (e) {
+    back("/dashboard/program", errMsg(e), "error");
+  }
+  back("/dashboard/program", "Reward added");
+}
+
+export async function removeReward(fd: FormData) {
+  const auth = await requireAuth("owner");
+  await db
+    .update(schema.rewards)
+    .set({ active: false })
+    .where(and(eq(schema.rewards.id, str(fd, "id")), eq(schema.rewards.orgId, auth.org.id)));
+  back("/dashboard/program", "Reward removed");
 }

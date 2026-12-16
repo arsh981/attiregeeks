@@ -98,3 +98,47 @@ export function slugify(s: string): string {
 export function renderTemplate(tpl: string, vars: Record<string, string | number>): string {
   return tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
+
+// ---------- VIP tiers ----------
+
+export type Tier = { name: string; minPoints: number; bonusPct: number };
+
+/** Suggested tiers for a new program (by lifetime points earned). */
+export const SUGGESTED_TIERS: Tier[] = [
+  { name: "Silver", minPoints: 1000, bonusPct: 10 },
+  { name: "Gold", minPoints: 5000, bonusPct: 25 },
+  { name: "VIP", minPoints: 15000, bonusPct: 50 },
+];
+
+/** Drop blank/invalid tiers and sort them from lowest to highest. */
+export function cleanTiers(tiers: Tier[] | null | undefined): Tier[] {
+  return (tiers ?? [])
+    .map((t) => ({
+      name: String(t.name ?? "").trim().slice(0, 30),
+      minPoints: Math.max(0, Math.floor(Number(t.minPoints) || 0)),
+      bonusPct: Math.min(500, Math.max(0, Math.floor(Number(t.bonusPct) || 0))),
+    }))
+    .filter((t) => t.name)
+    .sort((a, b) => a.minPoints - b.minPoints);
+}
+
+/** The tier a customer is in, the next one up and how many lifetime points it takes to get there. */
+export function tierFor(lifetimePoints: number, tiers: Tier[] | null | undefined) {
+  const list = cleanTiers(tiers);
+  let tier: Tier | null = null;
+  let next: Tier | null = null;
+  for (const t of list) {
+    if (lifetimePoints >= t.minPoints) tier = t;
+    else {
+      next = t;
+      break;
+    }
+  }
+  return { tier, next, toNext: next ? next.minPoints - Math.max(0, lifetimePoints) : 0 };
+}
+
+/** Points after the tier's bonus (e.g. Gold +25%). */
+export function withTierBonus(points: number, tier: Tier | null): number {
+  if (points <= 0 || !tier || tier.bonusPct <= 0) return points;
+  return Math.floor((points * (100 + tier.bonusPct)) / 100);
+}
