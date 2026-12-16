@@ -2,7 +2,6 @@ import { count } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { reviewsForAdmin } from "@/server/reviews";
-import { AdminNav } from "../nav";
 import { ActionForm } from "../ui";
 import { importReviewsAction, moderateReviewAction } from "../actions";
 
@@ -46,9 +45,8 @@ export default async function AdminReviews() {
   const [{ n }] = await db.select({ n: count() }).from(schema.reviews);
   const { pending, recent } = await reviewsForAdmin();
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
-      <AdminNav active="/admin/reviews" />
-      <h1 className="text-2xl font-black">Reviews</h1>
+    <>
+      <h1 className="text-2xl font-bold tracking-tight">Reviews</h1>
       <p className="mt-1 text-sm text-neutral-600">
         {n} reviews in total. Customers can review items from their order page once the order has shipped (the shipping email links to it).
         New reviews wait here until you approve them.
@@ -67,7 +65,7 @@ export default async function AdminReviews() {
         )}
       </section>
 
-      <section className="mt-6 rounded-2xl bg-neutral-50 p-5">
+      <section className="mt-6 rounded-2xl border border-black/[0.06] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
         <h2 className="font-semibold">Import from Judge.me</h2>
         <p className="mt-1 text-sm text-neutral-600">
           In Shopify, open Judge.me → Settings → Import/Export → Export reviews. Upload the CSV file here. Uploading the same file twice won&apos;t create duplicates.
@@ -85,6 +83,6 @@ export default async function AdminReviews() {
           ))}
         </ul>
       </section>
-    </div>
+    </>
   );
 }
