@@ -61,6 +61,19 @@ describe("platform admin", () => {
     process.env.PLATFORM_ADMIN_EMAILS = "";
   });
 
+  it("keeps working with env admins only if the platform_admins migration hasn't run", async () => {
+    process.env.PLATFORM_ADMIN_EMAILS = "boss@example.com";
+    await db.execute(sql`alter table platform_admins rename to platform_admins_hidden`);
+    try {
+      expect(await isPlatformAdmin("someone@example.com")).toBe(false);
+      expect(await isPlatformAdmin("boss@example.com")).toBe(true);
+      expect((await listPlatformAdmins()).map((a) => a.email)).toEqual(["boss@example.com"]);
+    } finally {
+      await db.execute(sql`alter table platform_admins_hidden rename to platform_admins`);
+      process.env.PLATFORM_ADMIN_EMAILS = "";
+    }
+  });
+
   it("makes an existing business owner an admin without a new login", async () => {
     const b = await adminCreateBusiness({ businessName: "Owner Admin", locationName: "Main", ownerName: "Oz", email: email(), trialDays: 14 });
     const r = await addPlatformAdmin({ name: "", email: b.user.email, addedBy: "boss@example.com" });

@@ -23,18 +23,32 @@ export function isEnvAdmin(email: string) {
   return envAdminEmails().includes(normEmail(email));
 }
 
-/** SQL check for an admin added from /admin (pass the users.email column). */
-export const addedAdminSql = (emailCol: typeof schema.users.email) =>
-  sql<boolean>`exists (select 1 from ${schema.platformAdmins} pa where pa.email = ${emailCol})`;
+/**
+ * True when the platform_admins table hasn't been created yet (migration 0006 not run).
+ * Logins must keep working in that case, with only PLATFORM_ADMIN_EMAILS as admins.
+ */
+function missingTable(e: unknown): boolean {
+  const err = e as { code?: string; cause?: unknown } | null;
+  if (!err) return false;
+  return err.code === "42P01" || missingTable(err.cause);
+}
 
 /** Platform admins: everyone in PLATFORM_ADMIN_EMAILS plus everyone added on /admin. */
 export async function isPlatformAdmin(email: string) {
   if (isEnvAdmin(email)) return true;
-  const [row] = await db
-    .select({ email: schema.platformAdmins.email })
-    .from(schema.platformAdmins)
-    .where(eq(schema.platformAdmins.email, normEmail(email)));
-  return !!row;
+  try {
+    const [row] = await db
+      .select({ email: schema.platformAdmins.email })
+      .from(schema.platformAdmins)
+      .where(eq(schema.platformAdmins.email, normEmail(email)));
+    return !!row;
+  } catch (e) {
+    if (missingTable(e)) {
+      console.warn("platform_admins table is missing: run the database migrations");
+      return false;
+    }
+    throw e;
+  }
 }
 
 export type PlatformAdminRow = {
@@ -55,7 +69,11 @@ export async function listPlatformAdmins(): Promise<PlatformAdminRow[]> {
       addedOn: sql<string>`to_char(${schema.platformAdmins.createdAt}, 'Mon DD, YYYY')`,
     })
     .from(schema.platformAdmins)
-    .orderBy(schema.platformAdmins.createdAt);
+    .orderBy(schema.platformAdmins.createdAt)
+    .catch((e) => {
+      if (missingTable(e)) return [];
+      throw e;
+    });
   const env = envAdminEmails();
   const emails = [...new Set([...env, ...added.map((a) => a.email)])];
   if (!emails.length) return [];

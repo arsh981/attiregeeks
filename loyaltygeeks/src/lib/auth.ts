@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { hashPassword, verifyPassword } from "./auth-hash";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { accessSql, addedAdminSql, isEnvAdmin } from "@/server/platform";
+import { accessSql, isPlatformAdmin } from "@/server/platform";
 
 const COOKIE = "lg_session";
 const SESSION_DAYS = 30;
@@ -59,7 +59,6 @@ export async function getAuth(): Promise<AuthContext | null> {
       locationScope: schema.memberships.locationId,
       access: accessSql.ok,
       trialDaysLeft: accessSql.daysLeft,
-      addedAdmin: addedAdminSql(schema.users.email),
     })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
@@ -69,8 +68,7 @@ export async function getAuth(): Promise<AuthContext | null> {
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  const { addedAdmin, ...rest } = row;
-  return { ...rest, isAdmin: addedAdmin || isEnvAdmin(row.user.email) };
+  return { ...row, isAdmin: await isPlatformAdmin(row.user.email) };
 }
 
 export async function requireAuth(minRole: "owner" | "manager" | "staff" = "staff"): Promise<AuthContext> {
