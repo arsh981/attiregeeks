@@ -3,7 +3,6 @@ import { COLLECTIONS } from "@/lib/collections";
 import { listProducts } from "@/server/catalog";
 import { mediaBucket } from "@/server/media";
 import { DEFAULT_THEME, getTheme } from "@/server/theme";
-import { AdminNav } from "../nav";
 import { ActionForm } from "../ui";
 import { inputClass } from "../input-class";
 import { resetThemeAction, saveThemeAction } from "./actions";
@@ -26,7 +25,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 function Section({ title, children, open }: { title: string; children: React.ReactNode; open?: boolean }) {
   return (
-    <details className="rounded-2xl bg-neutral-50 p-5" open={open}>
+    <details className="rounded-2xl border border-black/[0.06] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]" open={open}>
       <summary className="cursor-pointer text-lg font-bold">{title}</summary>
       <div className="mt-4 space-y-4">{children}</div>
     </details>
@@ -44,9 +43,8 @@ export default async function AdminTheme() {
   const d = DEFAULT_THEME;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
-      <AdminNav active="/admin/theme" />
-      <h1 className="text-2xl font-black">Theme</h1>
+    <>
+      <h1 className="text-2xl font-bold tracking-tight">Theme</h1>
       <p className="mt-1 text-sm text-neutral-600">
         Change the homepage and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
       </p>
@@ -192,6 +190,6 @@ export default async function AdminTheme() {
       <form action={resetThemeAction} className="mt-8 border-t border-black/5 pt-4">
         <button className="text-xs text-red-600 underline">Reset everything to the original look</button>
       </form>
-    </div>
+    </>
   );
 }

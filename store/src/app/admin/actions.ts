@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { passwordMatches, requireAdmin, signIn, signOut } from "@/lib/admin-auth";
@@ -121,6 +121,19 @@ export async function updateProductAction(form: FormData) {
     .update(schema.products)
     .set({ visible: data.visible === "1", brand: data.brand, updatedAt: new Date() })
     .where(eq(schema.products.id, data.id));
+  revalidatePath("/", "layout");
+}
+
+/** Show or hide several products at once (ticked on the Products page). */
+export async function bulkProductsAction(form: FormData) {
+  await requireAdmin();
+  const ids = form.getAll("ids").map(String).filter(Boolean).slice(0, 500);
+  const op = z.enum(["show", "hide"]).parse(form.get("op"));
+  if (!ids.length) return;
+  await db
+    .update(schema.products)
+    .set({ visible: op === "show", updatedAt: new Date() })
+    .where(inArray(schema.products.id, ids));
   revalidatePath("/", "layout");
 }
 

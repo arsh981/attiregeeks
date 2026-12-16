@@ -1,6 +1,5 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { listSubscribers } from "@/server/subscribers";
-import { AdminNav } from "../nav";
 import { ActionForm } from "../ui";
 import { removeSubscriberAction, syncSubscribersAction } from "../actions";
 
@@ -12,9 +11,8 @@ export default async function AdminSubscribers() {
   const resendOn = Boolean(process.env.RESEND_API_KEY);
   const notSynced = rows.filter((r) => !r.resendSyncedAt).length;
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
-      <AdminNav active="/admin/subscribers" />
-      <h1 className="text-2xl font-black">Email subscribers</h1>
+    <>
+      <h1 className="text-2xl font-bold tracking-tight">Email subscribers</h1>
       <p className="mt-1 text-sm text-neutral-600">
         {rows.length} people signed up with the &ldquo;Subscribe&rdquo; box in the footer.{" "}
         {resendOn
@@ -58,6 +56,6 @@ export default async function AdminSubscribers() {
           ))}
         </tbody>
       </table>
-    </div>
+    </>
   );
 }
