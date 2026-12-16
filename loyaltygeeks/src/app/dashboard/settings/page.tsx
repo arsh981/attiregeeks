@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
@@ -86,6 +87,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
           <p className="mt-3 text-xs text-slate-500">
             Customers get a rewards card from your Join rewards page or after an order, and can add it to their phone&apos;s wallet. The points on it update by themselves.
           </p>
+          <Link href="/dashboard/wallet" className="mt-2 inline-block text-sm font-medium text-brand-600 hover:underline">
+            Share your Join rewards QR code
+          </Link>
         </Card>
       </div>
       <form action={saveSettings} className="grid gap-6 lg:grid-cols-2">

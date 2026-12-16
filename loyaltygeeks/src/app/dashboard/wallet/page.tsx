@@ -1,0 +1,77 @@
+import QRCode from "qrcode";
+import { requireAuth } from "@/lib/auth";
+import { Badge, Card, Input, PageHeader } from "@/components/ui";
+import { appUrl } from "@/server/messaging";
+import { walletStatus } from "@/server/wallet";
+
+/** Wallet cards: what customers get, the Join rewards link to share, and whether Apple/Google Wallet are on. */
+export default async function WalletPage() {
+  const auth = await requireAuth("owner");
+  const org = auth.org;
+  const wallet = walletStatus();
+  const joinUrl = appUrl(`/s/${org.slug}/join`);
+  const qr = await QRCode.toString(joinUrl, { type: "svg", margin: 0, color: { dark: "#1e1b4b", light: "#ffffff" } });
+  const anyOn = wallet.apple || wallet.google;
+
+  return (
+    <>
+      <PageHeader
+        title="Wallet cards"
+        subtitle="Customers get a free rewards card they can add to Apple Wallet or Google Wallet. Points on it update by themselves."
+      />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Share your Join rewards page">
+          <p className="text-sm text-slate-600">
+            Customers sign up here and get their card straight away. Print the QR code for your counter, or share the link.
+          </p>
+          <div className="mt-4 flex flex-col items-start gap-4 sm:flex-row">
+            <div className="w-40 shrink-0 rounded-2xl bg-white p-3 ring-1 ring-slate-200" dangerouslySetInnerHTML={{ __html: qr }} />
+            <div className="w-full space-y-2">
+              <Input readOnly value={joinUrl} className="font-mono text-xs" aria-label="Join rewards link" />
+              <a href={joinUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-600 hover:underline">
+                Open Join rewards page
+              </a>
+            </div>
+          </div>
+          <p className="mt-4 text-xs text-slate-500">
+            Customers who order online also get a link to their card. You can text or email any customer their card from their page under
+            Customers.
+          </p>
+        </Card>
+
+        <Card title="Phone wallets">
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-center justify-between">
+              Google Wallet <Badge tone={wallet.google ? "green" : "amber"}>{wallet.google ? "On" : "Not set up"}</Badge>
+            </li>
+            <li className="flex items-center justify-between">
+              Apple Wallet <Badge tone={wallet.apple ? "green" : "amber"}>{wallet.apple ? "On" : "Not set up"}</Badge>
+            </li>
+          </ul>
+          <p className="mt-3 text-sm text-slate-600">
+            {anyOn
+              ? `Customers see ${[wallet.apple && "Add to Apple Wallet", wallet.google && "Add to Google Wallet"].filter(Boolean).join(" and ")} on their card.`
+              : "Until a wallet is switched on, customers still get a web card with their points and QR code. The Add to Wallet buttons appear on it automatically once a wallet is on."}
+          </p>
+          {auth.isAdmin && (!wallet.google || !wallet.apple) && (
+            <div className="mt-4 rounded-xl bg-slate-50 p-4 text-xs text-slate-600 ring-1 ring-slate-200">
+              <div className="font-semibold text-slate-800">Platform admin: how to switch these on</div>
+              <p className="mt-1">Add these as Secrets on the Cloudflare Worker (Settings &gt; Variables and Secrets), then redeploy.</p>
+              {!wallet.google && (
+                <p className="mt-2">
+                  Google: <code>GOOGLE_WALLET_ISSUER_ID</code> and <code>GOOGLE_WALLET_SERVICE_ACCOUNT</code> (the service account JSON key).
+                </p>
+              )}
+              {!wallet.apple && (
+                <p className="mt-2">
+                  Apple: <code>APPLE_PASS_TYPE_ID</code>, <code>APPLE_TEAM_ID</code>, <code>APPLE_PASS_CERT</code>, <code>APPLE_PASS_KEY</code>,{" "}
+                  <code>APPLE_WWDR_CERT</code> (and <code>APPLE_PASS_KEY_PASSPHRASE</code> if the key has one).
+                </p>
+              )}
+            </div>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
