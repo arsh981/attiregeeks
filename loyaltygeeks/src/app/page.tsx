@@ -63,6 +63,12 @@ export default function Home() {
       <header className="mx-auto flex max-w-6xl items-center justify-between p-5">
         <Logo />
         <nav className="flex items-center gap-2 text-sm">
+          <Link
+            href="/scanner"
+            className="hidden items-center gap-1.5 rounded-xl px-3 py-2 font-medium text-slate-600 hover:bg-slate-100 sm:inline-flex"
+          >
+            <Icon name="scan" className="h-4 w-4" /> Staff scanner
+          </Link>
           <Link href="/login" className="rounded-xl px-3 py-2 font-medium text-slate-600 hover:bg-slate-100">
             Log in
           </Link>

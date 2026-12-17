@@ -39,6 +39,12 @@ async function Account() {
           <Icon name="settings" className="h-3.5 w-3.5" /> Admin
         </Link>
       )}
+      <Link
+        href="/scanner"
+        className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+      >
+        <Icon name="scan" className="h-3.5 w-3.5" /> Staff scanner
+      </Link>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Link
           href={`/s/${auth.org.slug}`}
@@ -102,11 +108,16 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
                 <Logo size="sm" />
               </Link>
             </div>
-            <form action={logout}>
-              <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">
-                <Icon name="logout" />
-              </button>
-            </form>
+            <div className="flex items-center gap-1">
+              <Link href="/scanner" className="rounded-lg p-2 text-brand-600 hover:bg-slate-100" aria-label="Staff scanner">
+                <Icon name="scan" />
+              </Link>
+              <form action={logout}>
+                <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">
+                  <Icon name="logout" />
+                </button>
+              </form>
+            </div>
           </div>
           <Suspense>
             <MobileNav />

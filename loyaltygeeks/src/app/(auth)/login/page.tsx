@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Button, Field, Flash, Input } from "@/components/ui";
+import { Icon } from "@/components/icons";
 import { login } from "../actions";
 
 async function Next({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
@@ -38,6 +39,12 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
         <Button className="w-full py-2.5">Log in</Button>
       </form>
+      <Link
+        href="/scanner"
+        className="mt-4 flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+      >
+        <Icon name="scan" className="h-4 w-4" /> Staff scanner
+      </Link>
       <p className="mt-6 text-center text-sm text-slate-500">
         New here?{" "}
         <Link href="/signup" className="font-semibold text-brand-600 hover:underline">
