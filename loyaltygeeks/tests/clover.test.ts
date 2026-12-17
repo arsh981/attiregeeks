@@ -1,0 +1,132 @@
+import { describe, expect, it, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { createBusiness } from "@/server/onboarding";
+import { applyCloverOrder, openToken, sealToken } from "@/server/clover";
+import { cloverHosts, cloverOrderPoints, earnableCents, parseCloverWebhook, safeEqual } from "@/lib/clover";
+
+describe("clover helpers", () => {
+  it("parses webhook bodies", () => {
+    const ev = parseCloverWebhook({
+      appId: "APP",
+      merchants: { M1: [{ objectId: "P:PAY1", type: "CREATE", ts: 1 }, { objectId: "O:ORD1", type: "UPDATE" }, { objectId: "bad" }] },
+    });
+    expect(ev).toEqual([
+      { merchantId: "M1", kind: "P", id: "PAY1", type: "CREATE", ts: 1 },
+      { merchantId: "M1", kind: "O", id: "ORD1", type: "UPDATE", ts: null },
+    ]);
+    expect(parseCloverWebhook({ verificationCode: "x" })).toEqual([]);
+  });
+
+  it("counts paid money before tax, minus refunds", () => {
+    expect(earnableCents([{ amount: 1100, taxAmount: 100, result: "SUCCESS" }, { amount: 500, result: "FAIL" }], [])).toBe(1000);
+    expect(earnableCents([{ amount: 1100, taxAmount: 100, result: "SUCCESS" }], [{ amount: 550, taxAmount: 50 }])).toBe(500);
+    expect(earnableCents([], [{ amount: 100 }])).toBe(0);
+  });
+
+  it("applies points rate and tier bonus", () => {
+    expect(cloverOrderPoints(1234, 10, 0)).toBe(123);
+    expect(cloverOrderPoints(1000, 10, 25)).toBe(125);
+    expect(cloverOrderPoints(0, 10, 25)).toBe(0);
+  });
+
+  it("picks hosts", () => {
+    expect(cloverHosts("sandbox").api).toBe("https://apisandbox.dev.clover.com");
+    expect(cloverHosts("production", "na")).toEqual({ web: "https://www.clover.com", api: "https://api.clover.com" });
+    expect(cloverHosts("production", "eu").api).toBe("https://api.eu.clover.com");
+  });
+
+  it("compares auth codes", () => {
+    expect(safeEqual("abc", "abc")).toBe(true);
+    expect(safeEqual("abc", "abd")).toBe(false);
+    expect(safeEqual("abc", "abcd")).toBe(false);
+  });
+});
+
+describe("clover points", () => {
+  beforeAll(() => {
+    process.env.CLOVER_APP_ID = "TESTAPP";
+    process.env.CLOVER_APP_SECRET = "test-secret";
+  });
+
+  it("seals tokens so they can't be read from the database", async () => {
+    const s = await sealToken("tok_123");
+    expect(s).not.toContain("tok_123");
+    expect(await openToken(s)).toBe("tok_123");
+  });
+
+  const setup = async () => {
+    const r = await createBusiness({
+      businessName: "Clover Cafe",
+      locationName: "Main",
+      ownerName: "Cy",
+      email: `clover-${randomUUID()}@test.dev`,
+      password: "password123",
+    });
+    const conn = { orgId: r.org.id, locationId: r.loc.id, merchantId: `M${randomUUID().slice(0, 8)}` };
+    return conn;
+  };
+  const customerByPhone = async (orgId: string, phone: string) =>
+    (await db.select().from(schema.customers).where(eq(schema.customers.orgId, orgId))).find((c) => c.phone === phone)!;
+
+  it("awards once, handles refunds, and waits for a customer", async () => {
+    const conn = await setup();
+    const contact = { name: "Ana Lee", phone: "(604) 555-0101", email: null };
+
+    // Paid but no customer yet: nothing.
+    let r = await applyCloverOrder({ conn, cloverOrderId: "O1", earnableCents: 2000, contact: null });
+    expect(r.points).toBe(0);
+
+    // Staff attach the customer: 2000 cents * 10 pts/$ = 200.
+    r = await applyCloverOrder({ conn, cloverOrderId: "O1", earnableCents: 2000, contact });
+    expect(r.points).toBe(200);
+    // Same webhook again: no change.
+    r = await applyCloverOrder({ conn, cloverOrderId: "O1", earnableCents: 2000, contact });
+    expect(r.points).toBe(0);
+
+    let c = await customerByPhone(conn.orgId, "+16045550101");
+    expect(c.pointsBalance).toBe(200);
+    expect(c.visitCount).toBe(1);
+    expect(c.totalSpentCents).toBe(2000);
+
+    // Half refunded on Clover.
+    r = await applyCloverOrder({ conn, cloverOrderId: "O1", earnableCents: 1000, contact });
+    expect(r.points).toBe(-100);
+    c = await customerByPhone(conn.orgId, "+16045550101");
+    expect(c.pointsBalance).toBe(100);
+    expect(c.totalSpentCents).toBe(1000);
+
+    const orders = await db.select().from(schema.orders).where(eq(schema.orders.customerId, c.id));
+    expect(orders).toHaveLength(1);
+    expect(orders[0].notes).toBe("Clover POS");
+    expect(orders[0].pointsEarned).toBe(100);
+  });
+
+  it("moves points when the customer on the order changes, and never goes below zero", async () => {
+    const conn = await setup();
+    const email = `b-${randomUUID()}@test.dev`;
+    await applyCloverOrder({ conn, cloverOrderId: "O2", earnableCents: 1500, contact: { name: null, phone: "6045550102", email: null } });
+    await applyCloverOrder({ conn, cloverOrderId: "O2", earnableCents: 1500, contact: { name: null, phone: null, email } });
+    const a = await customerByPhone(conn.orgId, "+16045550102");
+    expect(a.pointsBalance).toBe(0);
+    const [b] = await db.select().from(schema.customers).where(eq(schema.customers.email, email));
+    expect(b.pointsBalance).toBe(150);
+
+    // b spends their points, then the order is fully refunded: balance stays at 0.
+    await db.update(schema.customers).set({ pointsBalance: 50 }).where(eq(schema.customers.id, b.id));
+    await applyCloverOrder({ conn, cloverOrderId: "O2", earnableCents: 0, contact: { name: null, phone: null, email } });
+    const [b2] = await db.select().from(schema.customers).where(eq(schema.customers.id, b.id));
+    expect(b2.pointsBalance).toBe(0);
+  });
+
+  it("gives the tier bonus", async () => {
+    const conn = await setup();
+    await db
+      .update(schema.organizations)
+      .set({ tiers: [{ name: "Gold", minPoints: 0, bonusPct: 50 }] })
+      .where(eq(schema.organizations.id, conn.orgId));
+    const r = await applyCloverOrder({ conn, cloverOrderId: "O3", earnableCents: 1000, contact: { name: null, phone: "6045550103", email: null } });
+    expect(r.points).toBe(150);
+  });
+});

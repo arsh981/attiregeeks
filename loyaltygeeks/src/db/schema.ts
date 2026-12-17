@@ -424,3 +424,46 @@ export const receiptPhotos = pgTable("receipt_photos", {
   data: text("data").notNull(),
   createdAt: createdAt(),
 });
+
+/**
+ * A Clover POS merchant linked to one location. Tokens are encrypted (see server/clover.ts).
+ * Each Clover merchant account is one store, so it maps to exactly one location.
+ */
+export const cloverConnections = pgTable(
+  "clover_connections",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+    merchantId: text("merchant_id").notNull().unique(),
+    merchantName: text("merchant_name"),
+    accessToken: text("access_token").notNull(),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshToken: text("refresh_token"),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    lastEventAt: timestamp("last_event_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("clover_connections_location").on(t.locationId)],
+);
+
+/** Points given for one Clover order, so repeat webhooks and refunds only apply the difference. */
+export const cloverOrders = pgTable(
+  "clover_orders",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+    merchantId: text("merchant_id").notNull(),
+    cloverOrderId: text("clover_order_id").notNull(),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    earnableCents: integer("earnable_cents").notNull().default(0),
+    pointsAwarded: integer("points_awarded").notNull().default(0),
+    tierBonusPct: integer("tier_bonus_pct").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("clover_orders_merchant_order").on(t.merchantId, t.cloverOrderId)],
+);
