@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { aiEnabled } from "@/server/ai";
 import { getLocations } from "@/server/queries";
+import { reviewRequestStats } from "@/server/staff";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, Stars, Textarea } from "@/components/ui";
 import { addReview, draftReply, saveReply } from "../actions";
 
@@ -12,7 +13,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/dashboar
   const sp = await searchParams;
   const flash = flashFrom(sp);
   const showAll = sp.all === "1";
-  const [rows, locations] = await Promise.all([
+  const [rows, locations, asks] = await Promise.all([
     db
       .select({ r: schema.reviews, location: schema.locations.name })
       .from(schema.reviews)
@@ -21,6 +22,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/dashboar
       .orderBy(desc(schema.reviews.createdAt))
       .limit(100),
     getLocations(auth),
+    reviewRequestStats(auth.org.id),
   ]);
 
   return (
@@ -29,7 +31,8 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/dashboar
         title="Reviews"
         subtitle={
           <>
-            Reply to every review in your brand voice. {aiEnabled() ? "AI drafts are on." : "AI is off (no API key), so drafts use a template."}{" "}
+            Reply to every review in your brand voice.{" "}
+            {aiEnabled() ? "AI drafts are on." : "AI is off (no API key), so drafts use a template."}{" "}
             <a href={showAll ? "?" : "?all=1"} className="text-brand-600">
               {showAll ? "Show only reviews needing a reply" : "Show all reviews"}
             </a>
@@ -63,44 +66,75 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/dashboar
             </Card>
           ))}
         </div>
-        <Card title="Add a review" className="h-fit">
-          <p className="mb-3 text-xs text-slate-500">
-            Paste a review from Google or elsewhere to get a reply drafted. Automatic Google import is on the roadmap.
-          </p>
-          <form action={addReview} className="space-y-3">
-            <Field label="Rating">
-              <Select name="rating" defaultValue="5">
-                {[5, 4, 3, 2, 1].map((n) => (
-                  <option key={n} value={n}>
-                    {n} stars
-                  </option>
+        <div className="space-y-6">
+          <Card title="Review requests (last 30 days)">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="text-2xl font-bold text-slate-900">{asks.sent}</div>
+                <div className="text-xs text-slate-500">sent</div>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="text-2xl font-bold text-slate-900">{asks.responded}</div>
+                <div className="text-xs text-slate-500">responded</div>
+              </div>
+              <div className="rounded-xl bg-brand-50 p-3">
+                <div className="text-2xl font-bold text-brand-700">{asks.sent ? Math.round((asks.responded / asks.sent) * 100) : 0}%</div>
+                <div className="text-xs text-brand-700">response rate</div>
+              </div>
+            </div>
+            {asks.byStaff.length > 0 && (
+              <ul className="mt-4 divide-y divide-slate-100 text-sm">
+                {asks.byStaff.map((s) => (
+                  <li key={s.name ?? "auto"} className="flex justify-between py-1.5">
+                    <span>{s.name ?? "Automation"}</span>
+                    <span className="text-slate-500">{s.sent} asked</span>
+                  </li>
                 ))}
-              </Select>
-            </Field>
-            <Field label="Reviewer name">
-              <Input name="authorName" />
-            </Field>
-            <Field label="Review text">
-              <Textarea name="body" rows={4} />
-            </Field>
-            <Field label="Location">
-              <Select name="locationId">
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Source">
-              <Select name="source">
-                <option value="google">Google</option>
-                <option value="other">Other</option>
-              </Select>
-            </Field>
-            <Button className="w-full">Add and draft reply</Button>
-          </form>
-        </Card>
+              </ul>
+            )}
+            <p className="mt-3 text-xs text-slate-500">
+              Staff send these from the scanner after a sale; the review automation sends the rest.
+            </p>
+          </Card>
+          <Card title="Add a review" className="h-fit">
+            <p className="mb-3 text-xs text-slate-500">
+              Paste a review from Google or elsewhere to get a reply drafted. Automatic Google import is on the roadmap.
+            </p>
+            <form action={addReview} className="space-y-3">
+              <Field label="Rating">
+                <Select name="rating" defaultValue="5">
+                  {[5, 4, 3, 2, 1].map((n) => (
+                    <option key={n} value={n}>
+                      {n} stars
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Reviewer name">
+                <Input name="authorName" />
+              </Field>
+              <Field label="Review text">
+                <Textarea name="body" rows={4} />
+              </Field>
+              <Field label="Location">
+                <Select name="locationId">
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Source">
+                <Select name="source">
+                  <option value="google">Google</option>
+                  <option value="other">Other</option>
+                </Select>
+              </Field>
+              <Button className="w-full">Add and draft reply</Button>
+            </form>
+          </Card>
+        </div>
       </div>
     </>
   );

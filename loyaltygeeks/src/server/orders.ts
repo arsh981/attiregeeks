@@ -132,76 +132,87 @@ export async function markOrderPaid(orderId: string, paymentIntentId: string | n
   });
 }
 
-/** Staff rings up a sale on their own POS and awards points by phone or email. */
-export async function recordInStoreSale(input: {
+export type InStoreSaleInput = {
   orgId: string;
   locationId: string;
   amountCents: number;
   /** Contact details (found or created), or { id } for a customer already on file, e.g. after a card scan. */
   customer: ContactInput | { id: string };
-}) {
-  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error("Enter the sale amount");
-  return db.transaction(async (tx) => {
-    const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
-    if (!org) throw new Error("Business not found");
-    const customer = await findOrUpsert(tx, org.id, input.customer, input.locationId);
-    const points = withTierBonus(pointsForSpend(input.amountCents, org.pointsPerDollar), tierFor(customer.lifetimePoints, org.tiers).tier);
-    const [order] = await tx
-      .insert(schema.orders)
-      .values({
-        orgId: org.id,
-        locationId: input.locationId,
-        customerId: customer.id,
-        channel: "in_store",
-        status: "completed",
-        subtotalCents: input.amountCents,
-        totalCents: input.amountCents,
-        pointsEarned: points,
-        pickupName: customer.name,
-      })
-      .returning();
-    await applyPoints(tx, {
-      orgId: org.id,
-      customerId: customer.id,
-      points,
-      type: "earn",
-      locationId: input.locationId,
-      orderId: order.id,
-      note: "In-store purchase",
-    });
-    await recordVisit(tx, customer.id, input.amountCents);
-    return { order, customer, points };
-  });
+};
+
+/** Staff rings up a sale on their own POS and awards points by phone or email. */
+export async function recordInStoreSale(input: InStoreSaleInput) {
+  return db.transaction((tx) => inStoreSaleTx(tx, input));
 }
+
+/** recordInStoreSale inside a transaction the caller already opened. */
+export async function inStoreSaleTx(tx: Tx, input: InStoreSaleInput) {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error("Enter the sale amount");
+  const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
+  if (!org) throw new Error("Business not found");
+  const customer = await findOrUpsert(tx, org.id, input.customer, input.locationId);
+  const points = withTierBonus(pointsForSpend(input.amountCents, org.pointsPerDollar), tierFor(customer.lifetimePoints, org.tiers).tier);
+  const [order] = await tx
+    .insert(schema.orders)
+    .values({
+      orgId: org.id,
+      locationId: input.locationId,
+      customerId: customer.id,
+      channel: "in_store",
+      status: "completed",
+      subtotalCents: input.amountCents,
+      totalCents: input.amountCents,
+      pointsEarned: points,
+      pickupName: customer.name,
+    })
+    .returning();
+  await applyPoints(tx, {
+    orgId: org.id,
+    customerId: customer.id,
+    points,
+    type: "earn",
+    locationId: input.locationId,
+    orderId: order.id,
+    note: "In-store purchase",
+  });
+  await recordVisit(tx, customer.id, input.amountCents);
+  return { order, customer, points };
+}
+
+export type RedeemInput = { orgId: string; locationId: string; customerId: string; rewardId?: string | null };
 
 /**
  * Redeem a reward at the counter without an online order: one from the rewards menu
  * (rewardId) or, without one, the standard money-off reward.
  */
-export async function redeemRewardInStore(input: { orgId: string; locationId: string; customerId: string; rewardId?: string | null }) {
-  return db.transaction(async (tx) => {
-    const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
-    if (!org) throw new Error("Business not found");
-    let cost = org.rewardThreshold;
-    let note = "Reward redeemed in store";
-    if (input.rewardId) {
-      const [r] = await tx
-        .select()
-        .from(schema.rewards)
-        .where(and(eq(schema.rewards.id, input.rewardId), eq(schema.rewards.orgId, org.id), eq(schema.rewards.active, true)));
-      if (!r) throw new Error("That reward isn't available");
-      cost = r.pointsCost;
-      note = `Redeemed: ${r.name}`;
-    }
-    await applyPoints(tx, {
-      orgId: org.id,
-      customerId: input.customerId,
-      points: -cost,
-      type: "redeem",
-      locationId: input.locationId,
-      note,
-    });
+export async function redeemRewardInStore(input: RedeemInput) {
+  return db.transaction((tx) => redeemTx(tx, input));
+}
+
+/** redeemRewardInStore inside a transaction the caller already opened. Returns the points spent and what for. */
+export async function redeemTx(tx: Tx, input: RedeemInput) {
+  const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
+  if (!org) throw new Error("Business not found");
+  let cost = org.rewardThreshold;
+  let note = "Reward redeemed in store";
+  if (input.rewardId) {
+    const [r] = await tx
+      .select()
+      .from(schema.rewards)
+      .where(and(eq(schema.rewards.id, input.rewardId), eq(schema.rewards.orgId, org.id), eq(schema.rewards.active, true)));
+    if (!r) throw new Error("That reward isn't available");
+    cost = r.pointsCost;
+    note = `Redeemed: ${r.name}`;
+  }
+  await applyPoints(tx, {
+    orgId: org.id,
+    customerId: input.customerId,
+    points: -cost,
+    type: "redeem",
+    locationId: input.locationId,
+    note,
   });
+  return { cost, note };
 }
 
 export const ORDER_FLOW = ["received", "preparing", "ready", "completed"] as const;

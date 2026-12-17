@@ -1,47 +1,68 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Icon } from "@/components/icons";
 import { flashFrom } from "@/lib/forms";
+import { activityTotals } from "@/server/staff";
 import { Camera } from "./camera";
 import { lookupCustomer } from "./actions";
-import { scannerAuth } from "./auth";
+import { scannerContext } from "./auth";
+import { Loading, ScannerFrame } from "./shell";
+import { SubmitButton, Toast } from "./ui";
 
 async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["searchParams"] }) {
-  const auth = await scannerAuth("/scanner");
-  const { error } = flashFrom(await searchParams);
+  const ctx = await scannerContext("/scanner");
+  const flash = flashFrom(await searchParams);
+  const today = await activityTotals({ orgId: ctx.auth.org.id, userId: ctx.auth.user.id, days: 1 });
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-5 px-4 pt-6 pb-10">
-      <header className="flex items-center justify-between">
-        <div>
-          <div className="text-lg font-bold">Scan a card</div>
-          <div className="text-xs text-white/60">
-            {auth.org.name} · {auth.user.name}
-          </div>
-        </div>
-        {auth.role !== "staff" && (
-          <Link href="/dashboard" className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium">
-            Dashboard
-          </Link>
-        )}
-      </header>
+    <ScannerFrame ctx={ctx} here="/scanner">
+      <Toast {...flash} />
+      {ctx.needsPick && (
+        <Link
+          href="/scanner/location"
+          className="flex items-center gap-3 rounded-2xl bg-amber-400/10 p-3.5 text-sm text-amber-100 ring-1 ring-amber-300/30"
+        >
+          <Icon name="pin" className="h-5 w-5 shrink-0" />
+          <span className="flex-1">Which location are you at? Points will go to {ctx.location.name} until you pick.</span>
+          <Icon name="chevronRight" className="h-4 w-4" />
+        </Link>
+      )}
       <Camera />
-      {error && <p className="rounded-2xl bg-red-500/20 p-3 text-sm text-red-100 ring-1 ring-red-400/40">{error}</p>}
       <form action={lookupCustomer} className="flex gap-2">
-        <input
-          name="q"
-          placeholder="No card? Phone or email"
-          inputMode="email"
-          className="min-w-0 flex-1 rounded-xl bg-white/10 px-4 py-3 text-sm placeholder:text-white/40 focus:ring-2 focus:ring-violet-400 focus:outline-none"
-        />
-        <button className="rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold">Find</button>
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-white/[0.06] px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-brand-400">
+          <Icon name="users" className="h-4 w-4 shrink-0 text-white/40" />
+          <input
+            name="q"
+            placeholder="No card? Phone, email or gift code"
+            autoComplete="off"
+            className="min-w-0 flex-1 bg-transparent py-3.5 text-sm placeholder:text-white/40 focus:outline-none"
+          />
+        </div>
+        <div className="w-24">
+          <SubmitButton variant="white">Find</SubmitButton>
+        </div>
       </form>
-      <p className="text-center text-xs text-white/40">Tip: add this page to your home screen to open it like an app.</p>
+      <Link href="/scanner/shift" className="grid grid-cols-3 divide-x divide-white/10 rounded-2xl bg-white/[0.04] py-3 text-center ring-1 ring-white/10">
+        <Stat label="Your scans today" value={today.actions} />
+        <Stat label="Points given" value={today.pointsGiven} />
+        <Stat label="Sales logged" value={`$${Math.round(today.salesCents / 100).toLocaleString("en-US")}`} />
+      </Link>
+      <p className="text-center text-xs text-white/35">Add this page to your home screen to open it like an app. It keeps scanning with no wifi.</p>
+    </ScannerFrame>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div>
+      <div className="text-lg font-semibold tabular-nums">{typeof value === "number" ? value.toLocaleString("en-US") : value}</div>
+      <div className="text-[11px] text-white/50">{label}</div>
     </div>
   );
 }
 
 export default function ScannerPage({ searchParams }: PageProps<"/scanner">) {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-white/60">Loading…</div>}>
+    <Suspense fallback={<Loading />}>
       <Scanner searchParams={searchParams} />
     </Suspense>
   );

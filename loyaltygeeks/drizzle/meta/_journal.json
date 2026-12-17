@@ -57,6 +57,13 @@
       "when": 1797487574377,
       "tag": "0007_clover_pos",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797489634260,
+      "tag": "0008_scanner_pro",
+      "breakpoints": true
     }
   ]
 }

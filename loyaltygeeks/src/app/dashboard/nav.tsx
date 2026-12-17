@@ -21,6 +21,7 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
       { href: "/dashboard/customers", label: "Customers", icon: "users" },
       { href: "/dashboard/program", label: "Loyalty program", icon: "sparkle" },
       { href: "/dashboard/wallet", label: "Wallet cards", icon: "gift" },
+      { href: "/dashboard/gift-cards", label: "Gift cards & credit", icon: "card" },
       { href: "/dashboard/segments", label: "Segments", icon: "filter" },
       { href: "/dashboard/reviews", label: "Reviews", icon: "star" },
     ],
@@ -35,6 +36,7 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
   {
     section: "Business",
     items: [
+      { href: "/dashboard/activity", label: "Staff activity", icon: "history" },
       { href: "/dashboard/locations", label: "Locations", icon: "pin" },
       { href: "/dashboard/team", label: "Team", icon: "team" },
       { href: "/dashboard/settings", label: "Settings", icon: "settings" },

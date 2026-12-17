@@ -3,13 +3,24 @@
 import jsQR from "jsqr";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { customerIdFromQr } from "@/lib/scan";
+import { Icon } from "@/components/icons";
+import { cx } from "@/components/ui";
+import { scanTarget } from "@/lib/scan";
+import { OfflineScan } from "./ui";
 
-/** Live camera that reads a loyalty card's QR code and opens that customer. */
+type Status = "starting" | "scanning" | "found" | "denied" | "notcard";
+
+/** Live camera that reads a loyalty card (or gift card) QR code and opens it. Works offline for cards. */
 export function Camera() {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
-  const [status, setStatus] = useState<"starting" | "scanning" | "found" | "denied" | "notcard">("starting");
+  const track = useRef<MediaStreamTrack | null>(null);
+  const [status, setStatus] = useState<Status>("starting");
+  const [torch, setTorch] = useState<boolean | null>(null);
+  const [offlineCard, setOfflineCard] = useState<string | null>(null);
+  const paused = useRef(false);
+  /** The card just handled offline, so it isn't picked up again while still in view. */
+  const recent = useRef<{ id: string; until: number } | null>(null);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -21,7 +32,7 @@ export function Camera() {
     const tick = () => {
       if (stopped) return;
       const v = video.current;
-      if (v && ctx && v.readyState >= 2 && v.videoWidth) {
+      if (!paused.current && v && ctx && v.readyState >= 2 && v.videoWidth) {
         // Scan a centred square at a modest size: plenty for a QR code and cheap on phones.
         const side = Math.min(v.videoWidth, v.videoHeight);
         const size = Math.min(side, 640);
@@ -30,25 +41,33 @@ export function Camera() {
         const img = ctx.getImageData(0, 0, size, size);
         const code = jsQR(img.data, size, size, { inversionAttempts: "dontInvert" });
         if (code?.data) {
-          const id = customerIdFromQr(code.data);
-          if (id) {
-            stopped = true;
-            setStatus("found");
+          const target = scanTarget(code.data);
+          const seen = target?.kind === "customer" && recent.current?.id === target.id && Date.now() < recent.current.until;
+          if (target && !seen) {
             navigator.vibrate?.(80);
-            router.push(`/scanner/c/${id}`);
-            return;
-          }
-          setStatus("notcard");
+            setStatus("found");
+            if (target.kind === "customer" && !navigator.onLine) {
+              paused.current = true;
+              setOfflineCard(target.id);
+            } else {
+              stopped = true;
+              router.push(target.kind === "customer" ? `/scanner/c/${target.id}` : `/scanner/g/${target.code}`);
+              return;
+            }
+          } else if (!target) setStatus("notcard");
         }
       }
       frame = requestAnimationFrame(tick);
     };
 
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+      ?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false })
       .then((s) => {
         if (stopped) return s.getTracks().forEach((t) => t.stop());
         stream = s;
+        track.current = s.getVideoTracks()[0] ?? null;
+        const caps = track.current?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+        if (caps?.torch) setTorch(false);
         if (video.current) {
           video.current.srcObject = s;
           void video.current.play();
@@ -65,17 +84,67 @@ export function Camera() {
     };
   }, [router]);
 
+  const toggleTorch = async () => {
+    if (torch === null || !track.current) return;
+    try {
+      await track.current.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] });
+      setTorch(!torch);
+    } catch {
+      setTorch(null);
+    }
+  };
+
+  const corner = "absolute h-10 w-10 border-white";
   return (
-    <div className="relative aspect-square w-full overflow-hidden rounded-3xl bg-black">
-      <video ref={video} playsInline muted className="h-full w-full object-cover" />
-      <div className="pointer-events-none absolute inset-10 rounded-3xl border-4 border-white/80" />
-      <p className="absolute inset-x-0 bottom-3 text-center text-sm font-medium text-white drop-shadow">
-        {status === "starting" && "Starting camera…"}
-        {status === "scanning" && "Point at the customer's card QR code"}
-        {status === "found" && "Card found!"}
-        {status === "notcard" && "That QR code isn't a rewards card"}
-        {status === "denied" && "Camera blocked. Allow camera access, or look the customer up below."}
-      </p>
-    </div>
+    <>
+      <div className="relative aspect-square w-full overflow-hidden rounded-[28px] bg-black shadow-2xl shadow-brand-950/50 ring-1 ring-white/10">
+        <video ref={video} playsInline muted className="h-full w-full object-cover" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_42%,rgb(0_0_0/0.55)_75%)]" />
+        <div className="pointer-events-none absolute inset-[14%]">
+          <span className={cx(corner, "top-0 left-0 rounded-tl-3xl border-t-4 border-l-4")} />
+          <span className={cx(corner, "top-0 right-0 rounded-tr-3xl border-t-4 border-r-4")} />
+          <span className={cx(corner, "bottom-0 left-0 rounded-bl-3xl border-b-4 border-l-4")} />
+          <span className={cx(corner, "right-0 bottom-0 rounded-br-3xl border-r-4 border-b-4")} />
+          {status === "scanning" && (
+            <span className="animate-scanline absolute inset-x-3 h-0.5 rounded-full bg-gradient-to-r from-transparent via-fuchsia-300 to-transparent shadow-[0_0_16px_2px_rgb(232_121_249/0.7)]" />
+          )}
+          {status === "found" && (
+            <span className="animate-pop absolute inset-0 grid place-items-center">
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500 text-white shadow-lg">
+                <Icon name="check" className="h-8 w-8" />
+              </span>
+            </span>
+          )}
+        </div>
+        {torch !== null && (
+          <button
+            type="button"
+            onClick={() => void toggleTorch()}
+            className={cx("absolute top-3 right-3 rounded-full p-2.5 backdrop-blur", torch ? "bg-amber-300 text-slate-900" : "bg-black/40 text-white")}
+            aria-label={torch ? "Turn flashlight off" : "Turn flashlight on"}
+          >
+            <Icon name="zap" className="h-5 w-5" />
+          </button>
+        )}
+        <p className="absolute inset-x-0 bottom-4 px-6 text-center text-sm font-medium text-white drop-shadow">
+          {status === "starting" && "Starting camera…"}
+          {status === "scanning" && "Point at a rewards card or gift card QR code"}
+          {status === "found" && "Got it!"}
+          {status === "notcard" && "That QR code isn't one of your cards"}
+          {status === "denied" && "Camera blocked. Allow camera access, or look the customer up below."}
+        </p>
+      </div>
+      {offlineCard && (
+        <OfflineScan
+          customerId={offlineCard}
+          onDone={() => {
+            recent.current = { id: offlineCard, until: Date.now() + 5000 };
+            setOfflineCard(null);
+            setStatus("scanning");
+            paused.current = false;
+          }}
+        />
+      )}
+    </>
   );
 }

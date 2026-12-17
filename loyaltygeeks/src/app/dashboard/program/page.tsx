@@ -4,6 +4,7 @@ import { cleanTiers, formatMoney, SUGGESTED_TIERS } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
 import { Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
 import { addReward, removeReward, saveProgram } from "../actions";
+import { saveCounterSettings } from "../counter-actions";
 
 /** Loyalty program: VIP tiers, rewards menu and join bonus. */
 export default async function ProgramPage({ searchParams }: PageProps<"/dashboard/program">) {
@@ -86,6 +87,34 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
           </form>
         </Card>
       </div>
+
+      <form action={saveCounterSettings} className="mt-6">
+        <Card title="At the counter (staff scanner)">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Points per visit check-in" hint="One tap in the scanner, no purchase needed (like a punch card). 0 turns check-ins off.">
+              <Input name="visitPoints" inputMode="numeric" defaultValue={org.visitPoints} />
+            </Field>
+            <Field label="Hours between check-ins" hint="Stops the same customer checking in twice in a row. 0 = no limit.">
+              <Input name="visitCooldownHours" inputMode="numeric" defaultValue={org.visitCooldownHours} />
+            </Field>
+            <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm ring-1 ring-slate-200">
+              <input type="checkbox" name="requireReceiptPhoto" defaultChecked={org.requireReceiptPhoto} className="mt-0.5" />
+              <span>
+                <span className="font-medium text-slate-900">Require a receipt photo for purchases</span>
+                <span className="block text-slate-500">Staff must snap the receipt before adding points. Photos show in Staff activity.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm ring-1 ring-slate-200">
+              <input type="checkbox" name="scannerReviewPrompt" defaultChecked={org.scannerReviewPrompt} className="mt-0.5" />
+              <span>
+                <span className="font-medium text-slate-900">Prompt staff to ask for a review</span>
+                <span className="block text-slate-500">After a purchase or check-in, the scanner offers to text the customer a review link (once a month at most).</span>
+              </span>
+            </label>
+          </div>
+          <Button className="mt-4">Save counter settings</Button>
+        </Card>
+      </form>
     </>
   );
 }

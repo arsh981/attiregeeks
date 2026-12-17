@@ -35,6 +35,16 @@ export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "fa
 export const paymentMethodEnum = pgEnum("payment_method", ["pay_at_pickup", "card"]);
 export const planEnum = pgEnum("plan", ["trial", "active"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded", "failed"]);
+export const staffActionEnum = pgEnum("staff_action", [
+  "purchase",
+  "visit",
+  "redeem",
+  "gift_sell",
+  "gift_spend",
+  "credit_add",
+  "credit_spend",
+  "review_request",
+]);
 
 /** A business (brand). A franchise is one organization with many locations. */
 export const organizations = pgTable("organizations", {
@@ -48,6 +58,12 @@ export const organizations = pgTable("organizations", {
   // VIP tiers by lifetime points (empty = tiers off) and points for joining.
   tiers: jsonb("tiers").$type<Tier[]>().notNull().default([]),
   joinBonusPoints: integer("join_bonus_points").notNull().default(0),
+  // Staff scanner: points for a visit check-in (0 = off), how often one customer can
+  // check in, whether purchases need a receipt photo, and the review prompt after a sale.
+  visitPoints: integer("visit_points").notNull().default(50),
+  visitCooldownHours: integer("visit_cooldown_hours").notNull().default(4),
+  requireReceiptPhoto: boolean("require_receipt_photo").notNull().default(false),
+  scannerReviewPrompt: boolean("scanner_review_prompt").notNull().default(true),
   taxRateBps: integer("tax_rate_bps").notNull().default(0), // 500 = 5%
   // Reviews
   googleReviewUrl: text("google_review_url"),
@@ -170,6 +186,8 @@ export const customers = pgTable(
     lifetimePoints: integer("lifetime_points").notNull().default(0),
     totalSpentCents: integer("total_spent_cents").notNull().default(0),
     visitCount: integer("visit_count").notNull().default(0),
+    // Store credit (money the business owes the customer, spent at the till).
+    creditCents: integer("credit_cents").notNull().default(0),
     lastVisitAt: timestamp("last_visit_at", { withTimezone: true }),
     // Set when the person unsubscribes (email link) or texts STOP. Blocks all messages.
     unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
@@ -346,6 +364,64 @@ export const messages = pgTable("messages", {
   providerId: text("provider_id"), // Resend email id / Twilio message SID
   error: text("error"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** Gift cards sold at the till or from the dashboard. Spent by code (typed or scanned). */
+export const giftCards = pgTable(
+  "gift_cards",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    initialCents: integer("initial_cents").notNull(),
+    balanceCents: integer("balance_cents").notNull(),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+    issuedBy: uuid("issued_by").references(() => users.id, { onDelete: "set null" }),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("gift_cards_org_code").on(t.orgId, t.code), index("gift_cards_customer").on(t.customerId)],
+);
+
+/**
+ * Shift log: every action a team member takes at the counter (scanner or dashboard).
+ * clientRef makes offline scans safe to sync more than once.
+ */
+export const staffActions = pgTable(
+  "staff_actions",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    giftCardId: uuid("gift_card_id").references(() => giftCards.id, { onDelete: "set null" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    action: staffActionEnum("action").notNull(),
+    points: integer("points").notNull().default(0),
+    amountCents: integer("amount_cents").notNull().default(0),
+    note: text("note"),
+    hasReceipt: boolean("has_receipt").notNull().default(false),
+    offline: boolean("offline").notNull().default(false),
+    clientRef: text("client_ref").unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("staff_actions_org_created").on(t.orgId, t.createdAt),
+    index("staff_actions_customer").on(t.customerId, t.createdAt),
+  ],
+);
+
+/** Receipt photo taken by staff for a points add (JPEG, base64, downscaled on the phone). */
+export const receiptPhotos = pgTable("receipt_photos", {
+  actionId: uuid("action_id")
+    .primaryKey()
+    .references(() => staffActions.id, { onDelete: "cascade" }),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: text("data").notNull(),
   createdAt: createdAt(),
 });
 
