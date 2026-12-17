@@ -39,3 +39,31 @@
 .stars:not(:hover) label:has(input:checked) ~ label,
 .stars label:hover,
 .stars label:hover ~ label { color: #f59e0b; }
+
+/* Staff scanner motion */
+@keyframes lg-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes lg-sheet-up { from { transform: translateY(100%) } to { transform: translateY(0) } }
+@keyframes lg-toast { from { opacity: 0; transform: translateY(-12px) scale(.97) } to { opacity: 1; transform: none } }
+@keyframes lg-scanline { 0%, 100% { top: 8% } 50% { top: 88% } }
+@keyframes lg-pop { 0% { transform: scale(.9); opacity: 0 } 60% { transform: scale(1.03); opacity: 1 } 100% { transform: scale(1) } }
+.animate-fade-in { animation: lg-fade-in .2s ease-out both; }
+.animate-sheet-up { animation: lg-sheet-up .28s cubic-bezier(.2,.8,.2,1) both; }
+.animate-toast { animation: lg-toast .3s cubic-bezier(.2,.8,.2,1) both; }
+.animate-scanline { animation: lg-scanline 2.4s ease-in-out infinite; }
+.animate-pop { animation: lg-pop .45s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in, .animate-sheet-up, .animate-toast, .animate-scanline, .animate-pop { animation: none; }
+}
+/* Dark, glowy backdrop for the scanner app */
+.bg-scanner {
+  background:
+    radial-gradient(60rem 30rem at 50% -10rem, rgb(124 58 237 / 0.35), transparent 70%),
+    radial-gradient(30rem 20rem at 100% 100%, rgb(192 38 211 / 0.12), transparent 70%),
+    #020617;
+}
+/* Shiny member card */
+.card-sheen { position: relative; overflow: hidden; }
+.card-sheen::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.18) 45%, transparent 60%);
+}

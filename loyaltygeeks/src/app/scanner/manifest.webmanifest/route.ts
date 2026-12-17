@@ -9,7 +9,7 @@ export function GET() {
       scope: `${base}/scanner`,
       display: "standalone",
       background_color: "#020617",
-      theme_color: "#1e1b4b",
+      theme_color: "#020617",
       icons: [{ src: `${base}/wallet/program-logo.png`, sizes: "any", type: "image/png" }],
     },
     { headers: { "content-type": "application/manifest+json" } },

@@ -50,6 +50,13 @@
       "when": 1797402462976,
       "tag": "0006_platform_admins",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797487434580,
+      "tag": "0007_scanner_pro",
+      "breakpoints": true
     }
   ]
 }

@@ -2,13 +2,16 @@ import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { getLocations } from "@/server/queries";
+import { activityByLocation } from "@/server/staff";
+import { formatMoney } from "@/lib/loyalty";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
 import { saveLocation } from "../actions";
 
 export default async function LocationsPage({ searchParams }: PageProps<"/dashboard/locations">) {
   const auth = await requireAuth();
   const flash = flashFrom(await searchParams);
-  const locations = await getLocations(auth);
+  const [locations, stats] = await Promise.all([getLocations(auth), activityByLocation({ orgId: auth.org.id, days: 30 })]);
+  const statFor = (id: string) => stats.find((s) => s.locationId === id);
   const isOwner = auth.role === "owner";
 
   return (
@@ -36,6 +39,19 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                 </Link>
               }
             >
+              <div className="mb-4 grid grid-cols-4 gap-2 rounded-xl bg-slate-50 p-3 text-center ring-1 ring-slate-200/70">
+                {[
+                  ["Sales logged", formatMoney(statFor(l.id)?.salesCents ?? 0)],
+                  ["Visits", (statFor(l.id)?.purchases ?? 0) + (statFor(l.id)?.visits ?? 0)],
+                  ["Points given", (statFor(l.id)?.pointsGiven ?? 0).toLocaleString()],
+                  ["Gift cards sold", formatMoney(statFor(l.id)?.giftSoldCents ?? 0)],
+                ].map(([k, v]) => (
+                  <div key={k as string}>
+                    <div className="text-base font-semibold text-slate-900">{v}</div>
+                    <div className="text-[11px] text-slate-500">{k} · 30d</div>
+                  </div>
+                ))}
+              </div>
               <form action={saveLocation} className="grid gap-3 sm:grid-cols-2">
                 <input type="hidden" name="id" value={l.id} />
                 <Field label="Name">

@@ -10,6 +10,8 @@ import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, St
 import { addCustomerPurchase, adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
 import { cardUrl, walletStatus } from "@/server/wallet";
 import { StatusBadge } from "../../orders/status";
+import { giveCredit } from "../../counter-actions";
+import { ACTION_LABELS, listActivity, listGiftCards } from "@/server/staff";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/dashboard/customers/[id]">) {
   const auth = await requireAuth();
@@ -40,6 +42,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     db.select().from(schema.messages).where(eq(schema.messages.customerId, id)).orderBy(desc(schema.messages.createdAt)).limit(20),
     getLocations(auth),
   ]);
+  const [counter, gifts] = await Promise.all([listActivity({ orgId: auth.org.id, customerId: id, limit: 30 }), listGiftCards(auth.org.id, { customerId: id })]);
   const org = auth.org;
   const wallet = walletStatus();
   const canRedeem = rewardsAvailable(c.pointsBalance, org.rewardThreshold) > 0;
@@ -97,6 +100,35 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               ))}
             </Table>
           </Card>
+          {counter.length > 0 && (
+            <Card title="At the counter">
+              <Table head={["When", "What", "Team member", "Amount", "Receipt"]}>
+                {counter.map((a) => (
+                  <tr key={a.id}>
+                    <Td className="whitespace-nowrap">{a.createdAt.toLocaleDateString()}</Td>
+                    <Td>
+                      {ACTION_LABELS[a.action]}
+                      {a.locationName && <div className="text-xs text-slate-500">{a.locationName}</div>}
+                    </Td>
+                    <Td>{a.staffName ?? "—"}</Td>
+                    <Td className="whitespace-nowrap">
+                      {a.points !== 0 && <div>{`${a.points > 0 ? "+" : ""}${a.points.toLocaleString()} pts`}</div>}
+                      {a.amountCents !== 0 && <div className="text-slate-500">{formatMoney(a.amountCents)}</div>}
+                    </Td>
+                    <Td>
+                      {a.hasReceipt && auth.role !== "staff" ? (
+                        <a href={`${process.env.BASE_PATH ?? ""}/api/receipts/${a.id}`} target="_blank" className="text-brand-600 hover:underline">
+                          View
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </Table>
+            </Card>
+          )}
           {reviews.length > 0 && (
             <Card title="Reviews">
               {reviews.map((r) => (
@@ -198,6 +230,35 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 <Input name="note" placeholder="Reason (optional)" />
                 <Button variant="secondary" className="w-full">
                   Apply
+                </Button>
+              </form>
+            )}
+          </Card>
+          <Card title="Store credit & gift cards">
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm text-slate-500">Store credit</span>
+              <span className="text-2xl font-bold text-slate-900">{formatMoney(c.creditCents)}</span>
+            </div>
+            {gifts.length > 0 && (
+              <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                {gifts.map(({ card }) => (
+                  <li key={card.id} className="flex justify-between py-1.5">
+                    <span className="font-mono text-xs tracking-wider text-slate-600">{card.code}</span>
+                    <span className={card.disabledAt ? "text-slate-400 line-through" : "font-medium"}>{formatMoney(card.balanceCents)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {auth.role !== "staff" && (
+              <form action={giveCredit} className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+                <input type="hidden" name="customerId" value={c.id} />
+                <input type="hidden" name="from" value={`/dashboard/customers/${c.id}`} />
+                <div className="grid grid-cols-[1fr_2fr] gap-2">
+                  <Input name="amount" inputMode="decimal" required placeholder="5.00" aria-label="Credit amount" />
+                  <Input name="note" placeholder="Reason" aria-label="Reason" />
+                </div>
+                <Button variant="secondary" className="w-full">
+                  Add store credit
                 </Button>
               </form>
             )}
