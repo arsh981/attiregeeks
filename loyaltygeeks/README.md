@@ -93,6 +93,20 @@ The app runs as its own Vercel project, and the hub project at `hub.attiregeeks.
    Signage can be added the same way at `/signage`.
 6. Webhook URLs then become `https://hub.attiregeeks.com/loyalty/api/stripe/webhook` and `https://hub.attiregeeks.com/loyalty/api/twilio/inbound`.
 
+## Clover POS (automatic points)
+
+Dashboard > POS integrations links each location to its Clover merchant account. Sales rung up on
+Clover with a customer attached earn points automatically (pre-tax, tips excluded, tier bonus
+applied); refunds take points back. Repeat webhooks are safe.
+
+Platform setup, once: create an app in the Clover developer dashboard (sandbox first) with
+Read customers, Read orders, Read payments and Read merchant. Site URL:
+`https://hub.attiregeeks.com/loyalty/api/clover/callback`. Webhook URL:
+`https://hub.attiregeeks.com/loyalty/api/clover/webhook` with Orders and Payments ticked (the
+verification code shows in the Worker logs). Worker secrets: `CLOVER_APP_ID`,
+`CLOVER_APP_SECRET`, `CLOVER_WEBHOOK_AUTH_CODE`, and `CLOVER_ENV=sandbox` while testing
+(`CLOVER_REGION` = na/eu/la, default na).
+
 ## Tests
 
 ```bash
