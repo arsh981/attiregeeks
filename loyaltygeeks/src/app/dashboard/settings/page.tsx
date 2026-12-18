@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { formatMoney } from "@/lib/loyalty";
-import { Button, Card, Field, Flash, Input, PageHeader, Textarea } from "@/components/ui";
+import { CURRENCIES, currencySymbol, formatMoney } from "@/lib/loyalty";
+import { Button, Card, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { checkStripe, connectStripe, saveSettings, savePaymentSettings } from "../actions";
 import { refreshStripeStatus, stripeEnabled } from "@/server/payments";
 import { deliveryConfigured } from "@/server/messaging";
@@ -98,6 +98,15 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
             <Field label="Business name">
               <Input name="name" defaultValue={o.name} />
             </Field>
+            <Field label="Currency" hint="Used for prices, sales, gift cards and rewards across your dashboard, scanner, ordering page and wallet cards. Clover keeps its own currency.">
+              <Select name="currency" defaultValue={o.currency.toLowerCase()}>
+                {Object.entries(CURRENCIES).map(([code, c]) => (
+                  <option key={code} value={code}>
+                    {c.symbol} {c.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <Field label="Sales tax (%)" hint="Added to online orders.">
               <Input name="taxRate" inputMode="decimal" defaultValue={(o.taxRateBps / 100).toString()} />
             </Field>
@@ -105,17 +114,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
         </Card>
         <Card title="Loyalty program">
           <div className="space-y-3">
-            <Field label="Points per $1 spent">
+            <Field label={`Points per ${currencySymbol(o.currency)}1 spent`}>
               <Input name="pointsPerDollar" type="number" min={1} defaultValue={o.pointsPerDollar} />
             </Field>
             <Field label="Points needed for a reward">
               <Input name="rewardThreshold" type="number" min={1} defaultValue={o.rewardThreshold} />
             </Field>
-            <Field label="Reward value ($)">
+            <Field label={`Reward value (${currencySymbol(o.currency)})`}>
               <Input name="rewardValue" inputMode="decimal" defaultValue={(o.rewardValueCents / 100).toFixed(2)} />
             </Field>
             <p className="text-sm text-slate-500">
-              Right now customers spend about {formatMoney(spendForReward * 100)} to earn {formatMoney(o.rewardValueCents)} off (
+              Right now customers spend about {formatMoney(spendForReward * 100, o.currency)} to earn {formatMoney(o.rewardValueCents, o.currency)} off (
               {((o.rewardValueCents / (spendForReward * 100)) * 100).toFixed(1)}% back).
             </p>
           </div>

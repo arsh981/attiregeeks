@@ -30,7 +30,7 @@ export function ScannerFrame({ ctx, children, here }: { ctx: Ctx; children: Reac
             </div>
           )}
         </div>
-        <SyncStatus />
+        <SyncStatus currency={auth.org.currency} />
         {isManager && (
           <Link href="/dashboard" className="rounded-full bg-white/10 p-2 ring-1 ring-white/10" aria-label="Dashboard">
             <Icon name="home" className="h-4 w-4" />

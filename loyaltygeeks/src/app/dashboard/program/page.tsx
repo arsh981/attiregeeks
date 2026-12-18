@@ -1,6 +1,6 @@
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { cleanTiers, formatMoney, SUGGESTED_TIERS } from "@/lib/loyalty";
+import { cleanTiers, currencySymbol, formatMoney, SUGGESTED_TIERS } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
 import { Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
 import { addReward, removeReward, saveProgram } from "../actions";
@@ -22,7 +22,7 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
     <>
       <PageHeader
         title="Loyalty program"
-        subtitle={`Customers earn ${org.pointsPerDollar} points per $1. Every ${org.rewardThreshold.toLocaleString()} points is worth ${formatMoney(org.rewardValueCents)} off (change that in Settings).`}
+        subtitle={`Customers earn ${org.pointsPerDollar} points per ${currencySymbol(org.currency)}1. Every ${org.rewardThreshold.toLocaleString()} points is worth ${formatMoney(org.rewardValueCents, auth.org.currency)} off (change that in Settings).`}
       />
       <Flash {...flash} />
       <div className="grid gap-6 lg:grid-cols-2">
@@ -59,7 +59,7 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
         <Card title="Rewards menu">
           <p className="text-sm text-slate-600">
             Give customers more to aim for, like a free drink or a free dessert. They see these on their card, and staff redeem them
-            from the customer&apos;s page. The {formatMoney(org.rewardValueCents)} off reward always stays available too.
+            from the customer&apos;s page. The {formatMoney(org.rewardValueCents, auth.org.currency)} off reward always stays available too.
           </p>
           {rewards.length > 0 && (
             <ul className="mt-4 divide-y divide-slate-100 text-sm">

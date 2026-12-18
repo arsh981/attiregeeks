@@ -56,9 +56,9 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
 
       <div className="grid grid-cols-2 gap-2.5">
         <Tile label="Points given" value={totals.pointsGiven.toLocaleString("en-US")} hint={`${totals.purchases} purchases · ${totals.visits} check-ins`} />
-        <Tile label="Sales logged" value={formatMoney(totals.salesCents)} hint={`${totals.receipts} with receipt photo`} />
+        <Tile label="Sales logged" value={formatMoney(totals.salesCents, ctx.auth.org.currency)} hint={`${totals.receipts} with receipt photo`} />
         <Tile label="Rewards redeemed" value={totals.redeems.toLocaleString("en-US")} hint={`${totals.pointsRedeemed.toLocaleString("en-US")} points`} />
-        <Tile label="Gift cards sold" value={formatMoney(totals.giftSoldCents)} hint={`${totals.reviewAsks} review requests sent`} />
+        <Tile label="Gift cards sold" value={formatMoney(totals.giftSoldCents, ctx.auth.org.currency)} hint={`${totals.reviewAsks} review requests sent`} />
       </div>
 
       {team && people.length > 0 && (
@@ -71,7 +71,7 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{p.name ?? "Removed user"}</div>
                   <div className="text-xs text-white/40">
-                    {p.actions} actions · {formatMoney(p.salesCents)} sales
+                    {p.actions} actions · {formatMoney(p.salesCents, ctx.auth.org.currency)} sales
                   </div>
                 </div>
                 <span className="font-semibold text-emerald-300 tabular-nums">+{p.pointsGiven.toLocaleString("en-US")}</span>
@@ -118,7 +118,7 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
                   {a.points
                     ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")}`
                     : a.amountCents
-                      ? `${a.amountCents < 0 ? "−" : ""}${formatMoney(Math.abs(a.amountCents))}`
+                      ? `${a.amountCents < 0 ? "−" : ""}${formatMoney(Math.abs(a.amountCents), ctx.auth.org.currency)}`
                       : ""}
                 </span>
               </li>

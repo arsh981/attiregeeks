@@ -63,7 +63,7 @@ export async function addPurchase(fd: FormData) {
   let msg = "";
   try {
     const r = await staffPurchase(actor, { customerId: id, amountCents: cents(fd, "amount"), receipt: optStr(fd, "receipt"), clientRef: optStr(fd, "clientRef") });
-    msg = "points" in r ? `+${pts(r.points)} for ${formatMoney(r.amountCents)}` : "Already added";
+    msg = "points" in r ? `+${pts(r.points)} for ${formatMoney(r.amountCents, actor.currency)}` : "Already added";
   } catch (e) {
     back(here, errMsg(e), "error");
   }
@@ -107,7 +107,7 @@ export async function addCredit(fd: FormData) {
   try {
     if (!isManager) throw new Error("Only managers and owners can add store credit");
     const bal = await addStoreCredit(actor, { customerId: id, amountCents: cents(fd, "amount"), note: optStr(fd, "note") });
-    msg = `Store credit added · balance ${formatMoney(bal)}`;
+    msg = `Store credit added · balance ${formatMoney(bal, actor.currency)}`;
   } catch (e) {
     back(here, errMsg(e), "error");
   }
@@ -121,7 +121,7 @@ export async function spendCredit(fd: FormData) {
   let msg = "";
   try {
     const bal = await spendStoreCredit(actor, { customerId: id, amountCents: cents(fd, "amount") });
-    msg = `Store credit used · ${formatMoney(bal)} left`;
+    msg = `Store credit used · ${formatMoney(bal, actor.currency)} left`;
   } catch (e) {
     back(here, errMsg(e), "error");
   }
@@ -166,7 +166,7 @@ export async function spendGift(fd: FormData) {
   let msg = "";
   try {
     const after = await spendGiftCard(actor, { code, amountCents: cents(fd, "amount") });
-    msg = `${formatMoney(Math.abs(cents(fd, "amount") ?? 0))} taken off · ${formatMoney(after.balanceCents)} left`;
+    msg = `${formatMoney(Math.abs(cents(fd, "amount") ?? 0), actor.currency)} taken off · ${formatMoney(after.balanceCents, actor.currency)} left`;
   } catch (e) {
     back(here, errMsg(e), "error");
   }

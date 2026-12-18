@@ -17,7 +17,7 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
       <PageHeader title={`Hi ${auth.user.name.split(" ")[0]}`} subtitle={`Here's how ${auth.org.name} is doing.`} />
       <Flash {...flash} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat icon="bag" label="Orders today" value={today.n} hint={`${formatMoney(today.revenue)} in sales`} />
+        <Stat icon="bag" label="Orders today" value={today.n} hint={`${formatMoney(today.revenue, auth.org.currency)} in sales`} />
         <Stat icon="users" tone="sky" label="Customers" value={cust.total} hint={`${cust.newThisWeek} new this week · ${cust.optedIn} opted in`} />
         <Stat icon="gift" tone="green" label="Points outstanding" value={cust.outstanding.toLocaleString()} hint="Owed to customers as rewards" />
         <Stat
@@ -45,7 +45,7 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
                 <Td className="font-medium">{l.name}</Td>
                 <Td>{l.orders}</Td>
                 <Td>{l.online}</Td>
-                <Td>{formatMoney(l.revenue)}</Td>
+                <Td>{formatMoney(l.revenue, auth.org.currency)}</Td>
               </tr>
             ))}
           </Table>
@@ -74,7 +74,7 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
                   <div className="flex items-center gap-2">
                     <Badge tone={order.channel === "online" ? "blue" : "gray"}>{order.channel === "online" ? "Online" : "In store"}</Badge>
                     <StatusBadge status={order.status} />
-                    <span className="w-16 text-right font-semibold tabular-nums">{formatMoney(order.totalCents)}</span>
+                    <span className="w-16 text-right font-semibold tabular-nums">{formatMoney(order.totalCents, auth.org.currency)}</span>
                   </div>
                 </li>
               ))}

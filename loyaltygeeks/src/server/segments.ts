@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gte, lte, sql, arrayContains, isNotNull, or, ilike, desc, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SegmentRules } from "@/db/schema";
+import { formatMoney } from "@/lib/loyalty";
 
 const c = schema.customers;
 
@@ -52,12 +53,12 @@ export async function countSegment(orgId: string, rules: SegmentRules) {
 }
 
 /** Human-readable summary of a segment's rules. */
-export function describeRules(rules: SegmentRules, locationNames: Record<string, string> = {}): string {
+export function describeRules(rules: SegmentRules, locationNames: Record<string, string> = {}, currency = "usd"): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const out: string[] = [];
   if (rules.minVisits != null) out.push(`${rules.minVisits}+ visits`);
   if (rules.maxVisits != null) out.push(`at most ${rules.maxVisits} visits`);
-  if (rules.minSpentCents != null) out.push(`spent $${(rules.minSpentCents / 100).toFixed(0)}+`);
+  if (rules.minSpentCents != null) out.push(`spent ${formatMoney(rules.minSpentCents, currency).replace(/\.00$/, "")}+`);
   if (rules.minPoints != null) out.push(`${rules.minPoints}+ points`);
   if (rules.inactiveDays != null) out.push(`no visit in ${rules.inactiveDays}+ days`);
   if (rules.activeWithinDays != null) out.push(`visited in last ${rules.activeWithinDays} days`);

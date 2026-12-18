@@ -3,14 +3,14 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, schema, type Tx } from "@/db";
-import { tierFor, withTierBonus } from "@/lib/loyalty";
+import { formatMoney, tierFor, withTierBonus } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
 import { inStoreSaleTx, redeemTx } from "./orders";
 import { sendReviewRequest } from "./reviews";
 
 /** Who is acting, for which business and at which location. */
-export type Actor = { orgId: string; userId: string | null; locationId: string };
+export type Actor = { orgId: string; userId: string | null; locationId: string; /** Business currency, for messages. */ currency?: string };
 
 /** Extra details for scans that were queued offline and synced later. */
 export type SyncMeta = {
@@ -264,7 +264,7 @@ export async function spendGiftCard(actor: Actor, input: { code: string; amountC
       .for("update");
     if (!g) throw new Error("No gift card with that code");
     if (g.disabledAt) throw new Error("This gift card was cancelled");
-    if (g.balanceCents < amountCents) throw new Error(`Only ${money(g.balanceCents)} left on this card`);
+    if (g.balanceCents < amountCents) throw new Error(`Only ${money(g.balanceCents, actor.currency)} left on this card`);
     const id = await begin(tx, actor, "gift_spend", { customerId: g.customerId, giftCardId: g.id });
     const [after] = await tx
       .update(schema.giftCards)
@@ -304,7 +304,7 @@ export async function spendStoreCredit(actor: Actor, input: { customerId: string
   const amountCents = checkAmount(input.amountCents);
   return db.transaction(async (tx) => {
     const c = await loadCustomer(tx, actor.orgId, input.customerId, true);
-    if (c.creditCents < amountCents) throw new Error(`Only ${money(c.creditCents)} store credit available`);
+    if (c.creditCents < amountCents) throw new Error(`Only ${money(c.creditCents, actor.currency)} store credit available`);
     const id = await begin(tx, actor, "credit_spend", { customerId: c.id });
     const [after] = await tx
       .update(schema.customers)
@@ -511,9 +511,7 @@ export async function customersWithCredit(orgId: string, limit = 100) {
     .limit(limit);
 }
 
-function money(cents: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
-}
+const money = (cents: number, currency?: string) => formatMoney(cents, currency);
 
 /** Review requests in the last 30 days: how many were sent, answered, and which staff sent them. */
 export async function reviewRequestStats(orgId: string) {

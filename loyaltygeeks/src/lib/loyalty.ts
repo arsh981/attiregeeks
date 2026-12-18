@@ -67,8 +67,31 @@ export function priceOrder(
   return { subtotalCents, discountCents, taxCents, totalCents, pointsRedeemed, pointsEarned };
 }
 
-export function formatMoney(cents: number, currency = "USD"): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+/** Currencies a business can pick in Settings. Codes are stored lowercase (Stripe style). */
+export const CURRENCIES = {
+  usd: { label: "US dollar (USD)", symbol: "$", locale: "en-US" },
+  cad: { label: "Canadian dollar (CAD)", symbol: "$", locale: "en-CA" },
+  inr: { label: "Indian rupee (INR)", symbol: "₹", locale: "en-IN" },
+} as const;
+export type CurrencyCode = keyof typeof CURRENCIES;
+
+export function isCurrency(code: string | null | undefined): code is CurrencyCode {
+  return !!code && Object.hasOwn(CURRENCIES, code.toLowerCase());
+}
+
+function currencyInfo(code: string | null | undefined) {
+  return isCurrency(code) ? CURRENCIES[code.toLowerCase() as CurrencyCode] : CURRENCIES.usd;
+}
+
+/** "$", "₹" … for labels like "Price (₹)" or "points per ₹1". */
+export function currencySymbol(currency: string | null | undefined = "usd"): string {
+  return currencyInfo(currency).symbol;
+}
+
+/** Amounts are always stored in the smallest unit (cents / paise). */
+export function formatMoney(cents: number, currency: string | null | undefined = "usd"): string {
+  const code = isCurrency(currency) ? currency.toUpperCase() : "USD";
+  return new Intl.NumberFormat(currencyInfo(currency).locale, { style: "currency", currency: code }).format(cents / 100);
 }
 
 export function normalizePhone(raw: string | null | undefined): string | null {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTiers, normalizePhone, tierFor, withTierBonus, pointsForSpend, pointsToNextReward, priceOrder, renderTemplate, rewardsAvailable, slugify } from "@/lib/loyalty";
+import { cleanTiers, currencySymbol, formatMoney, isCurrency, normalizePhone, tierFor, withTierBonus, pointsForSpend, pointsToNextReward, priceOrder, renderTemplate, rewardsAvailable, slugify } from "@/lib/loyalty";
 import { customerIdFromQr } from "@/lib/scan";
 
 const rules = { pointsPerDollar: 10, rewardThreshold: 1000, rewardValueCents: 1000, taxRateBps: 500 };
@@ -94,5 +94,20 @@ describe("card QR codes", () => {
     expect(customerIdFromQr(`https://hub.attiregeeks.com/loyalty/dashboard/customers/${id.toUpperCase()}`)).toBe(id);
     expect(customerIdFromQr(`https://x.test/c/${id}?t=abc`)).toBe(id);
     expect(customerIdFromQr("https://example.com/menu")).toBeNull();
+  });
+});
+
+describe("currency", () => {
+  it("formats rupees with the Indian grouping", () => {
+    expect(formatMoney(12345678, "inr")).toBe("₹1,23,456.78");
+    expect(formatMoney(50000, "INR")).toBe("₹500.00");
+    expect(currencySymbol("inr")).toBe("₹");
+  });
+  it("keeps dollars as before and falls back to USD for unknown codes", () => {
+    expect(formatMoney(123456)).toBe("$1,234.56");
+    expect(formatMoney(500, "usd")).toBe("$5.00");
+    expect(formatMoney(500, "xyz")).toBe("$5.00");
+    expect(isCurrency("inr")).toBe(true);
+    expect(isCurrency("eur")).toBe(false);
   });
 });

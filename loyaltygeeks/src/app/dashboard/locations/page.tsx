@@ -41,10 +41,10 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
             >
               <div className="mb-4 grid grid-cols-4 gap-2 rounded-xl bg-slate-50 p-3 text-center ring-1 ring-slate-200/70">
                 {[
-                  ["Sales logged", formatMoney(statFor(l.id)?.salesCents ?? 0)],
+                  ["Sales logged", formatMoney(statFor(l.id)?.salesCents ?? 0, auth.org.currency)],
                   ["Visits", (statFor(l.id)?.purchases ?? 0) + (statFor(l.id)?.visits ?? 0)],
                   ["Points given", (statFor(l.id)?.pointsGiven ?? 0).toLocaleString()],
-                  ["Gift cards sold", formatMoney(statFor(l.id)?.giftSoldCents ?? 0)],
+                  ["Gift cards sold", formatMoney(statFor(l.id)?.giftSoldCents ?? 0, auth.org.currency)],
                 ].map(([k, v]) => (
                   <div key={k as string}>
                     <div className="text-base font-semibold text-slate-900">{v}</div>

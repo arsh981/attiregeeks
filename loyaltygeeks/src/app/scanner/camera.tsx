@@ -11,7 +11,7 @@ import { OfflineScan } from "./ui";
 type Status = "starting" | "scanning" | "found" | "denied" | "notcard";
 
 /** Live camera that reads a loyalty card (or gift card) QR code and opens it. Works offline for cards. */
-export function Camera() {
+export function Camera({ currency }: { currency?: string }) {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<MediaStreamTrack | null>(null);
@@ -137,6 +137,7 @@ export function Camera() {
       {offlineCard && (
         <OfflineScan
           customerId={offlineCard}
+          currency={currency}
           onDone={() => {
             recent.current = { id: offlineCard, until: Date.now() + 5000 };
             setOfflineCard(null);

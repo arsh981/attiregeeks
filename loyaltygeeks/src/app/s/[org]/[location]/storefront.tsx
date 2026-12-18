@@ -15,6 +15,7 @@ export function Storefront({
   loyalty,
   payOnline,
   payAtPickup,
+  currency,
 }: {
   payOnline: boolean;
   payAtPickup: boolean;
@@ -22,6 +23,7 @@ export function Storefront({
   locationSlug: string;
   groups: { name: string; items: Item[] }[];
   loyalty: LoyaltyRules;
+  currency: string;
 }) {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [state, action, pending] = useActionState<CheckoutState, FormData>(checkout, {});
@@ -75,7 +77,7 @@ export function Storefront({
                         <div className="font-semibold leading-snug">{i.name}</div>
                         {i.description && <div className="mt-0.5 line-clamp-2 text-sm text-slate-500">{i.description}</div>}
                         <div className="mt-auto flex items-center justify-between pt-2">
-                          <span className="font-semibold tabular-nums">{formatMoney(i.priceCents)}</span>
+                          <span className="font-semibold tabular-nums">{formatMoney(i.priceCents, currency)}</span>
                           <div className="flex items-center gap-2">
                             {q > 0 && (
                               <>
@@ -126,24 +128,24 @@ export function Storefront({
                   <span>
                     <span className="font-semibold text-brand-700">{l.quantity}×</span> {l.item.name}
                   </span>
-                  <span className="tabular-nums">{formatMoney(l.item.priceCents * l.quantity)}</span>
+                  <span className="tabular-nums">{formatMoney(l.item.priceCents * l.quantity, currency)}</span>
                 </li>
               ))}
             </ul>
             <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>Subtotal</span>
-                <span className="tabular-nums">{formatMoney(totals.subtotalCents)}</span>
+                <span className="tabular-nums">{formatMoney(totals.subtotalCents, currency)}</span>
               </div>
               {totals.taxCents > 0 && (
                 <div className="flex justify-between text-slate-500">
                   <span>Tax</span>
-                  <span className="tabular-nums">{formatMoney(totals.taxCents)}</span>
+                  <span className="tabular-nums">{formatMoney(totals.taxCents, currency)}</span>
                 </div>
               )}
               <div className="flex justify-between pt-1 text-base font-bold">
                 <span>Total</span>
-                <span className="tabular-nums">{formatMoney(totals.totalCents)}</span>
+                <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
               </div>
             </div>
             <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">
@@ -168,7 +170,7 @@ export function Storefront({
             <label className="flex items-start gap-2.5 text-sm text-slate-700">
               <input type="checkbox" name="redeemReward" className="mt-0.5 h-4 w-4 accent-brand-600" />
               <span>
-                Use a reward if I have one ({loyalty.rewardThreshold} points = {formatMoney(loyalty.rewardValueCents)} off)
+                Use a reward if I have one ({loyalty.rewardThreshold} points = {formatMoney(loyalty.rewardValueCents, currency)} off)
               </span>
             </label>
             <label className="flex items-start gap-2.5 text-sm text-slate-700">
@@ -194,7 +196,7 @@ export function Storefront({
               className="flex w-full items-center justify-between rounded-xl bg-brand-600 px-5 py-3.5 font-semibold text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700 disabled:opacity-50"
             >
               <span>{pending ? "Placing order…" : "Place pickup order"}</span>
-              <span className="tabular-nums">{formatMoney(totals.totalCents)}</span>
+              <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
             </button>
             <p className="text-center text-xs text-slate-500">
               {payOnline ? "Card payments are processed securely by Stripe." : "Pay when you pick up."}
@@ -212,7 +214,7 @@ export function Storefront({
             <span className="grid h-6 min-w-6 place-items-center rounded-full bg-brand-500 px-1.5 text-xs">{count}</span>
             View order
           </span>
-          <span className="tabular-nums">{formatMoney(totals.totalCents)}</span>
+          <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
         </a>
       )}
     </div>

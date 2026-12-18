@@ -1,6 +1,6 @@
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { formatMoney } from "@/lib/loyalty";
+import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { getMenu } from "@/server/queries";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { saveMenuItem } from "../actions";
@@ -32,7 +32,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
                       {item.description && ` · ${item.description}`}
                     </div>
                   </div>
-                  <div className="font-semibold">{formatMoney(item.priceCents)}</div>
+                  <div className="font-semibold">{formatMoney(item.priceCents, auth.org.currency)}</div>
                 </summary>
                 {canEdit && (
                   <form action={saveMenuItem} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
@@ -40,7 +40,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
                     <Field label="Name">
                       <Input name="name" defaultValue={item.name} required />
                     </Field>
-                    <Field label="Price ($)">
+                    <Field label={`Price (${currencySymbol(auth.org.currency)})`}>
                       <Input name="price" defaultValue={(item.priceCents / 100).toFixed(2)} inputMode="decimal" required />
                     </Field>
                     <Field label="Description">
@@ -74,7 +74,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
               <Field label="Name">
                 <Input name="name" required placeholder="Iced latte" />
               </Field>
-              <Field label="Price ($)">
+              <Field label={`Price (${currencySymbol(auth.org.currency)})`}>
                 <Input name="price" required inputMode="decimal" placeholder="5.25" />
               </Field>
               <Field label="Description">

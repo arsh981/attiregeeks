@@ -64,7 +64,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
                     </Td>
                     <Td>{c.pointsBalance.toLocaleString()}</Td>
                     <Td>{c.visitCount}</Td>
-                    <Td>{formatMoney(c.totalSpentCents)}</Td>
+                    <Td>{formatMoney(c.totalSpentCents, auth.org.currency)}</Td>
                     <Td>{c.lastVisitAt ? c.lastVisitAt.toLocaleDateString() : "—"}</Td>
                     <Td>
                       <Link href={`/dashboard/customers/${c.id}`} className="text-sm text-brand-600">

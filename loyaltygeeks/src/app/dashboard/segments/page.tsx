@@ -7,6 +7,7 @@ import { countSegment, describeRules } from "@/server/segments";
 import { getLocations } from "@/server/queries";
 import { Button, Card, Empty, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { deleteSegment, saveSegment } from "../actions";
+import { currencySymbol } from "@/lib/loyalty";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -34,7 +35,7 @@ export default async function SegmentsPage({ searchParams }: PageProps<"/dashboa
                   <Link href={`/dashboard/customers?segment=${s.id}`} className="font-medium text-brand-700 hover:underline">
                     {s.name}
                   </Link>
-                  <div className="text-sm text-slate-500">{describeRules(s.rules, locNames)}</div>
+                  <div className="text-sm text-slate-500">{describeRules(s.rules, locNames, auth.org.currency)}</div>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-2xl font-semibold">{counts[i]}</span>
@@ -69,7 +70,7 @@ export default async function SegmentsPage({ searchParams }: PageProps<"/dashboa
                 <Field label="Visited within (days)">
                   <Input name="activeWithinDays" type="number" min={1} />
                 </Field>
-                <Field label="Min spend ($)">
+                <Field label={`Min spend (${currencySymbol(auth.org.currency)})`}>
                   <Input name="minSpent" inputMode="decimal" />
                 </Field>
                 <Field label="Min points">

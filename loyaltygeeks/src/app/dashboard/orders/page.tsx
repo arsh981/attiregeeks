@@ -1,6 +1,6 @@
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { formatMoney } from "@/lib/loyalty";
+import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { getLocations, getOrders } from "@/server/queries";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { inStoreSale, updateOrderStatus } from "../actions";
@@ -65,7 +65,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="font-semibold">{formatMoney(order.totalCents)}</div>
+                  <div className="font-semibold">{formatMoney(order.totalCents, auth.org.currency)}</div>
                   <div className="text-xs text-slate-500">
                     {order.paymentStatus === "paid" ? <Badge tone="green">Paid online</Badge> : "Pay at pickup"}
                   </div>
@@ -80,7 +80,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
               </ul>
               {order.notes && <p className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Note: {order.notes}</p>}
               {order.discountCents > 0 && (
-                <p className="mt-2 text-sm text-emerald-700">Reward applied: −{formatMoney(order.discountCents)}</p>
+                <p className="mt-2 text-sm text-emerald-700">Reward applied: −{formatMoney(order.discountCents, auth.org.currency)}</p>
               )}
               <div className="mt-3 flex gap-2">
                 {NEXT[order.status] && (
@@ -111,7 +111,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
                       #{order.number} {customer?.name ?? order.pickupName ?? "Guest"} <span className="text-slate-400">· {location}</span>
                     </span>
                     <span className="flex items-center gap-2">
-                      <StatusBadge status={order.status} /> {formatMoney(order.totalCents)}
+                      <StatusBadge status={order.status} /> {formatMoney(order.totalCents, auth.org.currency)}
                     </span>
                   </li>
                 ))}
@@ -131,7 +131,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
                 ))}
               </Select>
             </Field>
-            <Field label="Sale amount ($)">
+            <Field label={`Sale amount (${currencySymbol(auth.org.currency)})`}>
               <Input name="amount" inputMode="decimal" required placeholder="12.50" />
             </Field>
             <Field label="Customer phone">
@@ -148,7 +148,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
             </label>
             <Button className="w-full">Add points</Button>
             <p className="text-xs text-slate-500">
-              Earns {auth.org.pointsPerDollar} points per $1. Redeem rewards from the customer&apos;s profile.
+              Earns {auth.org.pointsPerDollar} points per {currencySymbol(auth.org.currency)}1. Redeem rewards from the customer&apos;s profile.
             </p>
           </form>
         </Card>

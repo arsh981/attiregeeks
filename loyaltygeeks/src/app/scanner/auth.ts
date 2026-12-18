@@ -26,7 +26,7 @@ export async function scannerContext(back: string) {
   if (!locations.length) redirect(`/scanner/location?error=${encodeURIComponent("Add a location in the dashboard first")}`);
   const picked = (await cookies()).get(LOCATION_COOKIE)?.value;
   const location = locations.find((l) => l.id === auth.locationScope) ?? locations.find((l) => l.id === picked) ?? locations[0]!;
-  const actor: Actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id };
+  const actor: Actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id, currency: auth.org.currency };
   return {
     auth,
     locations,

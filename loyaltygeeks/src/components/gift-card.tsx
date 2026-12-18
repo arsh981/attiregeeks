@@ -12,12 +12,14 @@ export async function GiftCardArt({
   balanceCents,
   initialCents,
   cancelled,
+  currency,
 }: {
   business: string;
   code: string;
   balanceCents: number;
   initialCents: number;
   cancelled?: boolean;
+  currency?: string;
 }) {
   const qr = await QRCode.toString(giftCardUrl(code), { type: "svg", margin: 0, color: { dark: "#0f172a", light: "#ffffff" } });
   return (
@@ -32,10 +34,10 @@ export async function GiftCardArt({
       </div>
       <div className="relative mt-4">
         <div className="text-[11px] tracking-wider text-white/60 uppercase">{cancelled ? "Cancelled" : "Balance"}</div>
-        <div className={`text-4xl font-bold tracking-tight tabular-nums ${cancelled ? "text-white/40 line-through" : ""}`}>{formatMoney(balanceCents)}</div>
+        <div className={`text-4xl font-bold tracking-tight tabular-nums ${cancelled ? "text-white/40 line-through" : ""}`}>{formatMoney(balanceCents, currency)}</div>
         <div className="mt-3 flex items-center justify-between text-xs text-white/70">
           <span className="font-mono text-sm tracking-[0.18em] text-white">{code}</span>
-          <span>of {formatMoney(initialCents)}</span>
+          <span>of {formatMoney(initialCents, currency)}</span>
         </div>
       </div>
     </div>
