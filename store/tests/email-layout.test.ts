@@ -22,6 +22,13 @@ describe("branded email", () => {
     expect(html).toContain("Instagram");
     expect(html).toContain("Believe in God");
   });
+  it("shows the black logo on white, and the white logo in dark mode and the footer", () => {
+    expect(html).toContain("/media/brand/attire-email-header-light.png");
+    expect(html).toContain("/media/brand/attire-email-header-dark.png");
+    expect(html).toContain("/media/brand/attire-email-white.png");
+    expect(html).toContain("prefers-color-scheme: dark");
+    expect(renderEmailHtml({ subject: "Hi", text: "Hi", brand: "wellness" })).toContain("/media/brand/wellness-email-header-light.png");
+  });
   it("turns labelled links into buttons and escapes text", () => {
     expect(html).toMatch(/href="https:\/\/example.com\/track\/123"[^>]*>Track it<\/a>/);
     expect(html).toMatch(/>Leave a review<\/a>/);
