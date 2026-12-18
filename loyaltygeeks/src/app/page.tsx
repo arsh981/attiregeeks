@@ -120,7 +120,11 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="py-10 text-center text-sm text-slate-400">© LoyaltyGeeks</footer>
+      <footer className="flex justify-center gap-6 py-10 text-sm text-slate-400">
+        <span>© LoyaltyGeeks</span>
+        <Link href="/privacy">Privacy</Link>
+        <Link href="/terms">Terms</Link>
+      </footer>
     </div>
   );
 }
