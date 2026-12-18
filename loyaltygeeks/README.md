@@ -107,6 +107,12 @@ verification code shows in the Worker logs). Worker secrets: `CLOVER_APP_ID`,
 `CLOVER_APP_SECRET`, `CLOVER_WEBHOOK_AUTH_CODE`, and `CLOVER_ENV=sandbox` while testing
 (`CLOVER_REGION` = na/eu/la, default na).
 
+## Backups
+
+The database is backed up every night (encrypted, last 14 days kept) by the GitHub Actions workflow
+`Database backup`, and can be put back to any of those days from Actions > `Database restore`.
+Setup and restore steps: [docs/backups.md](docs/backups.md).
+
 ## Tests
 
 ```bash

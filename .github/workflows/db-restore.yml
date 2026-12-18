@@ -1,0 +1,91 @@
+# Puts the database back to how it was at a backup. Run it from the Actions tab.
+# It saves a fresh backup of the current data first, so a restore can be undone.
+# Details: loyaltygeeks/docs/backups.md
+name: Database restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: 'Which backup: "latest", a day like 2026-12-17 (newest that day), or a full backup name'
+        required: true
+        default: latest
+      what:
+        description: What to put back
+        type: choice
+        options:
+          - loyalty
+          - signage
+          - everything
+        default: loyalty
+      confirm:
+        description: Type RESTORE to replace the live data
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: database
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      GH_TOKEN: ${{ github.token }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      WHICH: ${{ inputs.backup }}
+      WHAT: ${{ inputs.what }}
+    steps:
+      - name: Check confirmation and secrets
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "RESTORE" ]; then
+            echo "::error::Type RESTORE in the confirm box to run a restore."
+            exit 1
+          fi
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: loyaltygeeks/scripts/db-backup
+
+      - name: Install matching Postgres tools
+        run: bash loyaltygeeks/scripts/db-backup/install-client.sh
+
+      - name: Download the chosen backup
+        id: find
+        run: echo "file=$(bash loyaltygeeks/scripts/db-backup/find-backup.sh "$WHICH" chosen)" >> "$GITHUB_OUTPUT"
+
+      - name: Save the current data first (undo copy)
+        id: undo
+        run: bash loyaltygeeks/scripts/db-backup/backup.sh undo db-backup-before-restore
+
+      - name: Keep the undo copy (30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.undo.outputs.name }}
+          path: ${{ steps.undo.outputs.file }}
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Restore
+        run: |
+          bash loyaltygeeks/scripts/db-backup/restore.sh "${{ steps.find.outputs.file }}" "$WHAT"
+          echo "Restored **$WHAT** from \`$(basename "${{ steps.find.outputs.file }}")\`. Undo copy: \`${{ steps.undo.outputs.name }}\`." >> "$GITHUB_STEP_SUMMARY"
