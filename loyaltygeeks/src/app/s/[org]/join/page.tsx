@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { formatMoney } from "@/lib/loyalty";
+import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { StoreHero } from "@/components/store-hero";
 import { walletStatus } from "@/server/wallet";
 import { JoinForm } from "./join-form";
@@ -17,7 +17,7 @@ export default async function JoinPage({ params }: PageProps<"/s/[org]/join">) {
     <>
       <StoreHero
         name={org.name}
-        subtitle={<>Join our rewards: {org.pointsPerDollar} points for every $1, {formatMoney(org.rewardValueCents, org.currency.toUpperCase())} off every {org.rewardThreshold.toLocaleString("en-US")} points.</>}
+        subtitle={<>Join our rewards: {org.pointsPerDollar} points for every {currencySymbol(org.currency)}1, {formatMoney(org.rewardValueCents, org.currency)} off every {org.rewardThreshold.toLocaleString("en-US")} points.</>}
         back={{ href: `/s/${org.slug}`, label: "Order ahead" }}
       />
       <div className="mx-auto -mt-6 max-w-md px-4">

@@ -43,12 +43,12 @@ export default async function GiftCardsPage({ searchParams }: PageProps<"/dashbo
       />
       <Flash {...flash} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Gift cards sold" value={formatMoney(totals.soldCents)} hint={`${totals.cards} cards`} icon="card" />
-        <Stat label="Unspent gift card balance" value={formatMoney(totals.outstandingCents)} hint="What customers can still spend" icon="wallet" tone="amber" />
-        <Stat label="Store credit owed" value={formatMoney(totals.creditCents)} hint={`${totals.creditCustomers} customers`} icon="coins" tone="green" />
+        <Stat label="Gift cards sold" value={formatMoney(totals.soldCents, auth.org.currency)} hint={`${totals.cards} cards`} icon="card" />
+        <Stat label="Unspent gift card balance" value={formatMoney(totals.outstandingCents, auth.org.currency)} hint="What customers can still spend" icon="wallet" tone="amber" />
+        <Stat label="Store credit owed" value={formatMoney(totals.creditCents, auth.org.currency)} hint={`${totals.creditCustomers} customers`} icon="coins" tone="green" />
         <Stat
           label="Redeemed so far"
-          value={formatMoney(Math.max(0, totals.soldCents - totals.outstandingCents))}
+          value={formatMoney(Math.max(0, totals.soldCents - totals.outstandingCents), auth.org.currency)}
           hint="Gift card money already used"
           icon="check"
           tone="sky"
@@ -70,8 +70,8 @@ export default async function GiftCardsPage({ searchParams }: PageProps<"/dashbo
                       </a>
                     </Td>
                     <Td>
-                      <span className="font-semibold text-slate-900">{formatMoney(card.balanceCents)}</span>
-                      <span className="text-slate-400"> / {formatMoney(card.initialCents)}</span>
+                      <span className="font-semibold text-slate-900">{formatMoney(card.balanceCents, auth.org.currency)}</span>
+                      <span className="text-slate-400"> / {formatMoney(card.initialCents, auth.org.currency)}</span>
                       <div>
                         {card.disabledAt ? (
                           <Badge tone="red">Cancelled</Badge>
@@ -123,7 +123,7 @@ export default async function GiftCardsPage({ searchParams }: PageProps<"/dashbo
                         {c.name ?? c.phone ?? c.email}
                       </Link>
                     </Td>
-                    <Td className="font-semibold">{formatMoney(c.creditCents)}</Td>
+                    <Td className="font-semibold">{formatMoney(c.creditCents, auth.org.currency)}</Td>
                     <Td className="text-slate-500">{c.lastVisitAt ? c.lastVisitAt.toLocaleDateString("en-US", { timeZone: TZ }) : "—"}</Td>
                   </tr>
                 ))}
@@ -140,6 +140,7 @@ export default async function GiftCardsPage({ searchParams }: PageProps<"/dashbo
               balanceCents={newest.card.balanceCents}
               initialCents={newest.card.initialCents}
               cancelled={!!newest.card.disabledAt}
+              currency={auth.org.currency}
             />
           )}
           <Card title="Issue a gift card">

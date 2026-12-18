@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Icon } from "@/components/icons";
 import { flashFrom } from "@/lib/forms";
+import { formatMoney } from "@/lib/loyalty";
 import { activityTotals } from "@/server/staff";
 import { Camera } from "./camera";
 import { lookupCustomer } from "./actions";
@@ -26,7 +27,7 @@ async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["
           <Icon name="chevronRight" className="h-4 w-4" />
         </Link>
       )}
-      <Camera />
+      <Camera currency={ctx.auth.org.currency} />
       <form action={lookupCustomer} className="flex gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-white/[0.06] px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-brand-400">
           <Icon name="users" className="h-4 w-4 shrink-0 text-white/40" />
@@ -44,7 +45,7 @@ async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["
       <Link href="/scanner/shift" className="grid grid-cols-3 divide-x divide-white/10 rounded-2xl bg-white/[0.04] py-3 text-center ring-1 ring-white/10">
         <Stat label="Your scans today" value={today.actions} />
         <Stat label="Points given" value={today.pointsGiven} />
-        <Stat label="Sales logged" value={`$${Math.round(today.salesCents / 100).toLocaleString("en-US")}`} />
+        <Stat label="Sales logged" value={formatMoney(Math.round(today.salesCents / 100) * 100, ctx.auth.org.currency).replace(/\.00$/, "")} />
       </Link>
       <p className="text-center text-xs text-white/35">Add this page to your home screen to open it like an app. It keeps scanning with no wifi.</p>
     </ScannerFrame>

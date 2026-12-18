@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const picked = (await cookies()).get(LOCATION_COOKIE)?.value;
   const location = locations.find((l) => l.id === auth.locationScope) ?? locations.find((l) => l.id === picked) ?? locations[0];
   if (!location) return Response.json({ error: "No location to add points at" }, { status: 400 });
-  const actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id };
+  const actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id, currency: auth.org.currency };
   const meta = { clientRef: scan.clientRef, offline: true, at: scan.at };
 
   try {

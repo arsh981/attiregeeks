@@ -44,7 +44,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   const name = c.name || c.phone || c.email || "Customer";
   const first = c.name?.split(" ")[0] ?? "them";
   const options = [
-    { id: "", label: `${formatMoney(org.rewardValueCents)} off`, cost: org.rewardThreshold },
+    { id: "", label: `${formatMoney(org.rewardValueCents, auth.org.currency)} off`, cost: org.rewardThreshold },
     ...rewards.map((r) => ({ id: r.id, label: r.name, cost: r.pointsCost })),
   ].sort((a, b) => a.cost - b.cost);
   const nextReward = options.find((o) => o.cost > c.pointsBalance);
@@ -77,7 +77,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
           <div className="min-w-0">
             <div className="truncate text-lg font-semibold">{name}</div>
             <div className="text-xs text-white/70">
-              {c.visitCount} visit{c.visitCount === 1 ? "" : "s"} · {formatMoney(c.totalSpentCents)} spent
+              {c.visitCount} visit{c.visitCount === 1 ? "" : "s"} · {formatMoney(c.totalSpentCents, auth.org.currency)} spent
             </div>
           </div>
           {t.tier && (
@@ -103,8 +103,8 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
         )}
         {(c.creditCents > 0 || giftBalance > 0) && (
           <div className="mt-4 flex gap-2 text-xs">
-            {c.creditCents > 0 && <span className="rounded-full bg-black/20 px-2.5 py-1">Credit {formatMoney(c.creditCents)}</span>}
-            {giftBalance > 0 && <span className="rounded-full bg-black/20 px-2.5 py-1">Gift cards {formatMoney(giftBalance)}</span>}
+            {c.creditCents > 0 && <span className="rounded-full bg-black/20 px-2.5 py-1">Credit {formatMoney(c.creditCents, auth.org.currency)}</span>}
+            {giftBalance > 0 && <span className="rounded-full bg-black/20 px-2.5 py-1">Gift cards {formatMoney(giftBalance, auth.org.currency)}</span>}
           </div>
         )}
       </div>
@@ -136,7 +136,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
               customerId={c.id}
               label={name}
               clientRef={randomUUID()}
-              rules={{ pointsPerDollar: org.pointsPerDollar, bonusPct: t.tier?.bonusPct ?? 0 }}
+              rules={{ pointsPerDollar: org.pointsPerDollar, bonusPct: t.tier?.bonusPct ?? 0, currency: org.currency }}
               requireReceipt={org.requireReceiptPhoto}
             />
           ),
@@ -189,7 +189,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-xs font-medium tracking-wide text-white/50 uppercase">Store credit</div>
-                    <div className="text-3xl font-semibold tabular-nums">{formatMoney(c.creditCents)}</div>
+                    <div className="text-3xl font-semibold tabular-nums">{formatMoney(c.creditCents, auth.org.currency)}</div>
                   </div>
                   <Icon name="wallet" className="h-8 w-8 text-white/20" />
                 </div>
@@ -222,7 +222,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                       <li key={card.id}>
                         <Link href={`/scanner/g/${card.code}`} className="flex items-center justify-between py-2.5 text-sm">
                           <span className="font-mono tracking-wider text-white/80">{card.code}</span>
-                          <span className={cx("font-semibold tabular-nums", card.disabledAt && "text-white/30 line-through")}>{formatMoney(card.balanceCents)}</span>
+                          <span className={cx("font-semibold tabular-nums", card.disabledAt && "text-white/30 line-through")}>{formatMoney(card.balanceCents, auth.org.currency)}</span>
                         </Link>
                       </li>
                     ))}
@@ -272,7 +272,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                   </div>
                 </div>
                 <span className={cx("shrink-0 font-semibold tabular-nums", a.points < 0 ? "text-rose-300" : "text-emerald-300")}>
-                  {a.points ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")} pts` : a.amountCents ? formatMoney(Math.abs(a.amountCents)) : ""}
+                  {a.points ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")} pts` : a.amountCents ? formatMoney(Math.abs(a.amountCents), auth.org.currency) : ""}
                 </span>
               </li>
             ))}

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import { useFormStatus } from "react-dom";
 import { Icon, type IconName } from "@/components/icons";
 import { cx } from "@/components/ui";
+import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { basePath, enqueue, listQueue, onQueueChange, removeQueued, syncQueue, type QueuedScan } from "./offline";
 
 // ---------- Connection ----------
@@ -46,7 +47,7 @@ function useQueue() {
  * Online/offline pill and the "waiting to sync" queue. Also installs the scanner's service
  * worker and sends queued scans whenever the connection comes back.
  */
-export function SyncStatus() {
+export function SyncStatus({ currency }: { currency?: string }) {
   const online = useOnline();
   const queue = useQueue();
   const router = useRouter();
@@ -119,7 +120,7 @@ export function SyncStatus() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">
-                      {q.kind === "visit" ? "Visit check-in" : `Purchase ${money(q.amountCents ?? 0)}`} · {q.label ?? "Card"}
+                      {q.kind === "visit" ? "Visit check-in" : `Purchase ${money(q.amountCents ?? 0, currency)}`} · {q.label ?? "Card"}
                     </div>
                     <div className={cx("truncate text-xs", q.error ? "text-red-300" : "text-white/50")}>
                       {q.error ?? `Saved ${new Date(q.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${q.receipt ? " · receipt photo" : ""}`}
@@ -382,10 +383,10 @@ export function ReceiptPhoto({ required, value, onChange }: { required?: boolean
 
 // ---------- Points forms (work offline too) ----------
 
-type PointsRules = { pointsPerDollar: number; bonusPct: number };
+type PointsRules = { pointsPerDollar: number; bonusPct: number; currency?: string };
 
 function pointsFor(amount: string, r: PointsRules) {
-  const cents = Math.round(Number(amount.replace(/[$,\s]/g, "")) * 100);
+  const cents = Math.round(Number(amount.replace(/[$₹,\s]/g, "")) * 100);
   if (!Number.isFinite(cents) || cents <= 0) return 0;
   const base = Math.floor((cents * r.pointsPerDollar) / 100);
   return r.bonusPct > 0 ? Math.floor((base * (100 + r.bonusPct)) / 100) : base;
@@ -430,9 +431,9 @@ export function PurchaseForm({
           e.preventDefault();
           return;
         }
-        const cents = Math.round(Number(amount.replace(/[$,\s]/g, "")) * 100);
+        const cents = Math.round(Number(amount.replace(/[$₹,\s]/g, "")) * 100);
         if (await queueIfOffline(e, { kind: "purchase", customerId, label, amountCents: cents, receipt })) {
-          setQueued(`${money(cents)} saved offline. It'll sync when you're back online`);
+          setQueued(`${money(cents, rules.currency)} saved offline. It'll sync when you're back online`);
           setAmount("");
           setReceipt(null);
         }
@@ -445,7 +446,7 @@ export function PurchaseForm({
           Purchase amount
         </label>
         <div className="mt-1 flex items-baseline gap-1">
-          <span className="text-3xl font-semibold text-white/40">$</span>
+          <span className="text-3xl font-semibold text-white/40">{currencySymbol(rules.currency)}</span>
           <input
             id="amount"
             name="amount"
@@ -460,7 +461,7 @@ export function PurchaseForm({
         </div>
         <div className="mt-2 flex items-center justify-between text-xs">
           <span className="text-white/50">
-            {rules.pointsPerDollar} pts per $1{rules.bonusPct > 0 && ` · +${rules.bonusPct}% tier bonus`}
+            {rules.pointsPerDollar} pts per {currencySymbol(rules.currency)}1{rules.bonusPct > 0 && ` · +${rules.bonusPct}% tier bonus`}
           </span>
           <span className={cx("font-semibold tabular-nums transition", preview ? "text-brand-200" : "text-white/30")}>
             +{preview.toLocaleString("en-US")} pts
@@ -520,17 +521,17 @@ export function CheckInForm({
 }
 
 /** Shown on the scanner home when a card is scanned with no connection. */
-export function OfflineScan({ customerId, onDone }: { customerId: string; onDone: () => void }) {
+export function OfflineScan({ customerId, onDone, currency }: { customerId: string; onDone: () => void; currency?: string }) {
   const [amount, setAmount] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const label = `Card ${customerId.slice(0, 4).toUpperCase()}`;
-  const cents = Math.round(Number(amount.replace(/[$,\s]/g, "")) * 100);
+  const cents = Math.round(Number(amount.replace(/[$₹,\s]/g, "")) * 100);
 
   const save = async (kind: "purchase" | "visit") => {
     await enqueue({ kind, customerId, label, amountCents: kind === "purchase" ? cents : undefined, receipt: kind === "purchase" ? receipt : null });
     navigator.vibrate?.(50);
-    setDone(kind === "visit" ? "Check-in saved" : `${money(cents)} purchase saved`);
+    setDone(kind === "visit" ? "Check-in saved" : `${money(cents, currency)} purchase saved`);
   };
 
   return (
@@ -554,7 +555,7 @@ export function OfflineScan({ customerId, onDone }: { customerId: string; onDone
               Purchase amount
             </label>
             <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-2xl text-white/40">$</span>
+              <span className="text-2xl text-white/40">{currencySymbol(currency)}</span>
               <input
                 id="offline-amount"
                 value={amount}
@@ -583,6 +584,4 @@ export function OfflineScan({ customerId, onDone }: { customerId: string; onDone
   );
 }
 
-function money(cents: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
-}
+const money = (cents: number, currency?: string) => formatMoney(cents, currency);

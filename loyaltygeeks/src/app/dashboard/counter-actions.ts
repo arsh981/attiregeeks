@@ -14,7 +14,7 @@ async function actorFor(auth: AuthContext, fd: FormData): Promise<Actor> {
   const locationId = str(fd, "locationId") || auth.locationScope || locations[0]?.id;
   if (!locationId || !locations.some((l) => l.id === locationId)) throw new Error("Pick a location");
   assertLocationAccess(auth, locationId);
-  return { orgId: auth.org.id, userId: auth.user.id, locationId };
+  return { orgId: auth.org.id, userId: auth.user.id, locationId, currency: auth.org.currency };
 }
 
 async function findCustomer(orgId: string, q: string) {
@@ -44,7 +44,7 @@ export async function issueGiftCard(fd: FormData) {
     const customer = q ? await findCustomer(auth.org.id, q) : null;
     if (q && !customer) throw new Error("No customer with that phone or email. Leave it blank to issue an unlinked card");
     const card = await sellGiftCard(actor, { amountCents: cents(fd, "amount"), customerId: customer?.id });
-    msg = `Gift card ${card.code} issued for ${formatMoney(card.initialCents)}`;
+    msg = `Gift card ${card.code} issued for ${formatMoney(card.initialCents, auth.org.currency)}`;
   } catch (e) {
     back(PAGE, errMsg(e), "error");
   }
@@ -66,7 +66,7 @@ export async function giveCredit(fd: FormData) {
     const id = str(fd, "customerId") || (await findCustomer(auth.org.id, str(fd, "customer")))?.id;
     if (!id) throw new Error("No customer with that phone or email");
     const bal = await addStoreCredit(actor, { customerId: id, amountCents: cents(fd, "amount"), note: optStr(fd, "note") });
-    msg = `Store credit added. New balance ${formatMoney(bal)}`;
+    msg = `Store credit added. New balance ${formatMoney(bal, auth.org.currency)}`;
   } catch (e) {
     back(from, errMsg(e), "error");
   }

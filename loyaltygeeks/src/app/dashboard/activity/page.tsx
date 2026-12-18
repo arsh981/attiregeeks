@@ -71,12 +71,12 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Points given" value={totals.pointsGiven.toLocaleString()} hint={`${totals.purchases} purchases · ${totals.visits} check-ins`} icon="sparkle" />
-        <Stat label="Sales logged" value={formatMoney(totals.salesCents)} hint={`${pct(totals.receipts, totals.purchases + totals.visits)} with a receipt photo`} icon="receipt" tone="green" />
+        <Stat label="Sales logged" value={formatMoney(totals.salesCents, auth.org.currency)} hint={`${pct(totals.receipts, totals.purchases + totals.visits)} with a receipt photo`} icon="receipt" tone="green" />
         <Stat label="Rewards redeemed" value={totals.redeems.toLocaleString()} hint={`${totals.pointsRedeemed.toLocaleString()} points`} icon="gift" tone="amber" />
         <Stat
           label="Gift cards"
-          value={formatMoney(totals.giftSoldCents)}
-          hint={`sold · ${formatMoney(totals.giftSpentCents)} spent · ${totals.reviewAsks} review asks`}
+          value={formatMoney(totals.giftSoldCents, auth.org.currency)}
+          hint={`sold · ${formatMoney(totals.giftSpentCents, auth.org.currency)} spent · ${totals.reviewAsks} review asks`}
           icon="card"
           tone="sky"
         />
@@ -97,7 +97,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                   </Td>
                   <Td>{r.actions}</Td>
                   <Td>+{r.pointsGiven.toLocaleString()}</Td>
-                  <Td>{formatMoney(r.salesCents)}</Td>
+                  <Td>{formatMoney(r.salesCents, auth.org.currency)}</Td>
                   <Td>{pct(r.receipts, r.purchases + r.visits)}</Td>
                 </tr>
               ))}
@@ -116,7 +116,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                     <div className="flex items-center justify-between text-sm">
                       <span className="font-medium text-slate-900">{r.name ?? "No location"}</span>
                       <span className="text-slate-500">
-                        {formatMoney(r.salesCents)} · {r.purchases + r.visits} visits · +{r.pointsGiven.toLocaleString()} pts
+                        {formatMoney(r.salesCents, auth.org.currency)} · {r.purchases + r.visits} visits · +{r.pointsGiven.toLocaleString()} pts
                       </span>
                     </div>
                     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
@@ -183,7 +183,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                 <Td>{a.locationName ?? "—"}</Td>
                 <Td className="whitespace-nowrap">
                   {a.points !== 0 && <div className={a.points < 0 ? "text-rose-600" : "text-emerald-600"}>{`${a.points > 0 ? "+" : ""}${a.points.toLocaleString()} pts`}</div>}
-                  {a.amountCents !== 0 && <div className="text-slate-500">{formatMoney(a.amountCents)}</div>}
+                  {a.amountCents !== 0 && <div className="text-slate-500">{formatMoney(a.amountCents, auth.org.currency)}</div>}
                 </Td>
                 <Td>
                   {a.hasReceipt ? (

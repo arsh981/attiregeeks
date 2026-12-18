@@ -13,7 +13,7 @@ export const int = (fd: FormData, k: string) => {
 };
 /** "12.50" -> 1250 */
 export const cents = (fd: FormData, k: string) => {
-  const v = str(fd, k).replace(/[$,\s]/g, "");
+  const v = str(fd, k).replace(/[$₹,\s]/g, "");
   if (!v) return null;
   const n = Number(v);
   return Number.isFinite(n) ? Math.round(n * 100) : null;

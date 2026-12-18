@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Icon } from "@/components/icons";
 import { GiftCardArt } from "@/components/gift-card";
 import { flashFrom } from "@/lib/forms";
-import { formatMoney } from "@/lib/loyalty";
+import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { ACTION_LABELS, findGiftCard, listActivity } from "@/server/staff";
 import { spendGift } from "../../actions";
@@ -44,7 +44,7 @@ async function Card({ params, searchParams }: PageProps<"/scanner/g/[code]">) {
         <Icon name="arrowLeft" className="h-4 w-4" /> Gift cards
       </Link>
       <div className="animate-pop">
-        <GiftCardArt business={ctx.auth.org.name} code={card.code} balanceCents={card.balanceCents} initialCents={card.initialCents} cancelled={!!card.disabledAt} />
+        <GiftCardArt business={ctx.auth.org.name} code={card.code} balanceCents={card.balanceCents} initialCents={card.initialCents} cancelled={!!card.disabledAt} currency={ctx.auth.org.currency} />
       </div>
       {live ? (
         <form action={spendGift} className="space-y-2 rounded-[28px] bg-white/[0.04] p-4 ring-1 ring-white/10">
@@ -53,7 +53,7 @@ async function Card({ params, searchParams }: PageProps<"/scanner/g/[code]">) {
             Spend from this card
           </label>
           <div className="flex items-baseline gap-1 rounded-2xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-brand-400">
-            <span className="text-2xl text-white/40">$</span>
+            <span className="text-2xl text-white/40">{currencySymbol(ctx.auth.org.currency)}</span>
             <input
               id="gift-amount"
               name="amount"
@@ -64,7 +64,7 @@ async function Card({ params, searchParams }: PageProps<"/scanner/g/[code]">) {
             />
           </div>
           <SubmitButton icon="minus">Take off card</SubmitButton>
-          <p className="text-center text-xs text-white/40">Up to {formatMoney(card.balanceCents)}</p>
+          <p className="text-center text-xs text-white/40">Up to {formatMoney(card.balanceCents, ctx.auth.org.currency)}</p>
         </form>
       ) : (
         <p className="rounded-2xl bg-white/5 p-4 text-center text-sm text-white/60 ring-1 ring-white/10">
@@ -83,7 +83,7 @@ async function Card({ params, searchParams }: PageProps<"/scanner/g/[code]">) {
               </div>
               <span className={a.amountCents < 0 ? "text-rose-300" : "text-emerald-300"}>
                 {a.amountCents < 0 ? "−" : "+"}
-                {formatMoney(Math.abs(a.amountCents))}
+                {formatMoney(Math.abs(a.amountCents), ctx.auth.org.currency)}
               </span>
             </li>
           ))}

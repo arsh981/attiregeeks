@@ -60,7 +60,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           hint={canRedeem ? `${rewardsAvailable(c.pointsBalance, org.rewardThreshold)} reward(s) ready` : `${pointsToNextReward(c.pointsBalance, org.rewardThreshold)} to next reward`}
         />
         <Stat label="Visits" value={c.visitCount} hint={c.lastVisitAt ? `Last ${c.lastVisitAt.toLocaleDateString()}` : "No visits yet"} />
-        <Stat label="Lifetime spend" value={formatMoney(c.totalSpentCents)} />
+        <Stat label="Lifetime spend" value={formatMoney(c.totalSpentCents, auth.org.currency)} />
         <Stat
           label="Lifetime points"
           value={c.lifetimePoints.toLocaleString()}
@@ -80,7 +80,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                   <Td>
                     <StatusBadge status={o.status} />
                   </Td>
-                  <Td>{formatMoney(o.totalCents)}</Td>
+                  <Td>{formatMoney(o.totalCents, auth.org.currency)}</Td>
                   <Td>+{o.pointsEarned}</Td>
                 </tr>
               ))}
@@ -113,7 +113,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     <Td>{a.staffName ?? "—"}</Td>
                     <Td className="whitespace-nowrap">
                       {a.points !== 0 && <div>{`${a.points > 0 ? "+" : ""}${a.points.toLocaleString()} pts`}</div>}
-                      {a.amountCents !== 0 && <div className="text-slate-500">{formatMoney(a.amountCents)}</div>}
+                      {a.amountCents !== 0 && <div className="text-slate-500">{formatMoney(a.amountCents, auth.org.currency)}</div>}
                     </Td>
                     <Td>
                       {a.hasReceipt && auth.role !== "staff" ? (
@@ -208,7 +208,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               {rewards.length > 0 && (
                 <Select name="rewardId" aria-label="Reward">
                   <option value="" disabled={!canRedeem}>
-                    {formatMoney(org.rewardValueCents)} off ({org.rewardThreshold} pts)
+                    {formatMoney(org.rewardValueCents, auth.org.currency)} off ({org.rewardThreshold} pts)
                   </option>
                   {rewards.map((r) => (
                     <option key={r.id} value={r.id} disabled={r.pointsCost > c.pointsBalance}>
@@ -218,7 +218,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 </Select>
               )}
               <Button className="w-full" disabled={!canRedeem && !rewards.some((r) => r.pointsCost <= c.pointsBalance)}>
-                {rewards.length > 0 ? "Redeem reward" : `Redeem ${formatMoney(org.rewardValueCents)} reward (${org.rewardThreshold} pts)`}
+                {rewards.length > 0 ? "Redeem reward" : `Redeem ${formatMoney(org.rewardValueCents, auth.org.currency)} reward (${org.rewardThreshold} pts)`}
               </Button>
             </form>
             {auth.role !== "staff" && (
@@ -237,14 +237,14 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           <Card title="Store credit & gift cards">
             <div className="flex items-baseline justify-between">
               <span className="text-sm text-slate-500">Store credit</span>
-              <span className="text-2xl font-bold text-slate-900">{formatMoney(c.creditCents)}</span>
+              <span className="text-2xl font-bold text-slate-900">{formatMoney(c.creditCents, auth.org.currency)}</span>
             </div>
             {gifts.length > 0 && (
               <ul className="mt-3 divide-y divide-slate-100 text-sm">
                 {gifts.map(({ card }) => (
                   <li key={card.id} className="flex justify-between py-1.5">
                     <span className="font-mono text-xs tracking-wider text-slate-600">{card.code}</span>
-                    <span className={card.disabledAt ? "text-slate-400 line-through" : "font-medium"}>{formatMoney(card.balanceCents)}</span>
+                    <span className={card.disabledAt ? "text-slate-400 line-through" : "font-medium"}>{formatMoney(card.balanceCents, auth.org.currency)}</span>
                   </li>
                 ))}
               </ul>

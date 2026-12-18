@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
-import { cleanTiers, slugify } from "@/lib/loyalty";
+import { cleanTiers, isCurrency, slugify } from "@/lib/loyalty";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
@@ -415,6 +415,7 @@ export async function saveSettings(fd: FormData) {
       rewardThreshold: threshold!,
       rewardValueCents: reward!,
       taxRateBps: Math.round(tax * 100),
+      currency: isCurrency(str(fd, "currency")) ? str(fd, "currency").toLowerCase() : auth.org.currency,
       googleReviewUrl: optStr(fd, "googleReviewUrl"),
       brandVoice: str(fd, "brandVoice") || auth.org.brandVoice,
     })

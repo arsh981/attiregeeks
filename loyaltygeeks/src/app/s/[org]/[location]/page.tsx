@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { getMenu } from "@/server/queries";
 import { Storefront } from "./storefront";
 import { StoreHero } from "@/components/store-hero";
-import { formatMoney } from "@/lib/loyalty";
+import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { canTakeCardPayments } from "@/server/payments";
 import { orgHasAccess } from "@/server/platform";
 
@@ -38,10 +38,10 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
         <div className="mt-5 flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">Pickup</span>
           <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
-            Earn {row.org.pointsPerDollar} pts per $1
+            Earn {row.org.pointsPerDollar} pts per {currencySymbol(row.org.currency)}1
           </span>
           <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
-            {row.org.rewardThreshold} pts = {formatMoney(row.org.rewardValueCents)} off
+            {row.org.rewardThreshold} pts = {formatMoney(row.org.rewardValueCents, row.org.currency)} off
           </span>
         </div>
       </StoreHero>
@@ -51,6 +51,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
       ) : (
         <Storefront
           orgSlug={row.org.slug}
+          currency={row.org.currency}
           payOnline={canTakeCardPayments(row.org)}
           payAtPickup={row.org.allowPayAtPickup || !canTakeCardPayments(row.org)}
           locationSlug={row.loc.slug}

@@ -64,13 +64,13 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
               <span>
                 {i.quantity} × {i.name}
               </span>
-              <span>{formatMoney(i.unitPriceCents * i.quantity)}</span>
+              <span>{formatMoney(i.unitPriceCents * i.quantity, org.currency)}</span>
             </li>
           ))}
           {order.discountCents > 0 && (
             <li className="flex justify-between text-emerald-700">
               <span>Reward</span>
-              <span>−{formatMoney(order.discountCents)}</span>
+              <span>−{formatMoney(order.discountCents, org.currency)}</span>
             </li>
           )}
           <li className="flex justify-between border-t border-slate-100 pt-2 font-semibold">
@@ -84,7 +84,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
                     ? "(pay at pickup)"
                     : ""}
             </span>
-            <span>{formatMoney(order.totalCents)}</span>
+            <span>{formatMoney(order.totalCents, org.currency)}</span>
           </li>
         </ul>
         {customer && order.paymentStatus !== "pending" && order.status !== "cancelled" && (
@@ -94,7 +94,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
               Balance: {customer.pointsBalance.toLocaleString()} points.{" "}
               {rewardsAvailable(customer.pointsBalance, org.rewardThreshold) > 0
                 ? "You have a reward ready for next time!"
-                : `${pointsToNextReward(customer.pointsBalance, org.rewardThreshold)} more to your next ${formatMoney(org.rewardValueCents)} reward.`}
+                : `${pointsToNextReward(customer.pointsBalance, org.rewardThreshold)} more to your next ${formatMoney(org.rewardValueCents, org.currency)} reward.`}
             </div>
             <Link href={cardPath(customer.id)} className="mt-2 inline-block font-semibold text-brand-700 underline">
               View your rewards card

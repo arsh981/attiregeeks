@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { PKPass } from "passkit-generator";
 import { db, schema } from "@/db";
-import { formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
+import { currencySymbol, formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
 import { appUrl } from "@/server/messaging";
 import { PASS_IMAGES } from "@/server/wallet-images";
 
@@ -132,14 +132,14 @@ export async function getCardData(customerId: string): Promise<CardData | null> 
 export function cardSummary({ customer, org }: CardData) {
   const balance = customer.pointsBalance;
   const ready = rewardsAvailable(balance, org.rewardThreshold);
-  const reward = formatMoney(org.rewardValueCents, org.currency.toUpperCase());
+  const reward = formatMoney(org.rewardValueCents, org.currency);
   const t = tierFor(customer.lifetimePoints, org.tiers);
   return {
     balance,
     name: customer.name?.trim() || "Member",
     member: memberNumber(customer.id),
     nextReward: ready > 0 ? (ready > 1 ? `${ready} rewards ready` : "Reward ready!") : `${pointsToNextReward(balance, org.rewardThreshold).toLocaleString("en-US")} pts to ${reward} off`,
-    howItWorks: `Earn ${org.pointsPerDollar} points for every $1. Every ${org.rewardThreshold.toLocaleString("en-US")} points gets you ${reward} off.`,
+    howItWorks: `Earn ${org.pointsPerDollar} points for every ${currencySymbol(org.currency)}1. Every ${org.rewardThreshold.toLocaleString("en-US")} points gets you ${reward} off.`,
     tier: t.tier?.name ?? (t.next ? "Member" : null),
     tierLine: t.next
       ? `${t.toNext.toLocaleString("en-US")} pts to ${t.next.name}${t.next.bonusPct ? ` (+${t.next.bonusPct}% points)` : ""}`
