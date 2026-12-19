@@ -11,6 +11,7 @@ const GROUPS: { title?: string; links: { href: string; label: string; icon: Icon
       { href: "/admin/home", label: "Overview", icon: "home" },
       { href: "/admin/orders", label: "Orders", icon: "orders", badge: "orders" },
       { href: "/admin/products", label: "Products", icon: "products" },
+      { href: "/admin/designs", label: "Designs", icon: "sparkle" },
       { href: "/admin/customers", label: "Customers", icon: "customers" },
     ],
   },

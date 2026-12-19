@@ -50,7 +50,7 @@ function asButton(line: string, prev: string): string | null {
   return null;
 }
 
-/** Turns an email's plain text into paragraphs, with link lines as buttons. */
+/** Turns an email's plain text into paragraphs, with link lines as buttons and "Image: <url>" lines as pictures. */
 function body(text: string) {
   const blocks = text.replace(/\r/g, "").split(/\n{2,}/);
   let prevLine = "";
@@ -65,6 +65,13 @@ function body(text: string) {
         para = [];
       };
       for (const l of lines) {
+        const img = l.trim().match(/^Image:\s*(https?:\/\/\S+)$/);
+        if (img) {
+          flush();
+          parts.push(`<img src="${esc(img[1])}" width="320" alt="" style="display:block;width:320px;max-width:100%;height:auto;border:0;border-radius:12px;margin:4px 0 14px;background:#ffffff">`);
+          prevLine = l;
+          continue;
+        }
         const b = asButton(l, prevLine);
         if (b) {
           flush();
