@@ -20,9 +20,9 @@
   ],
   // Scheduled jobs (UTC), routed in custom-worker.ts: Printful check 15:00,
   // owner's morning briefing 16:00, urgent alerts every hour at :30, reminders at :45,
-  // design bot at :15 (makes the day's drafts after 17:00).
+  // design bot every 20 minutes.
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "attiregeeks-media" }],
-  "triggers": { "crons": ["0 15 * * *", "0 16 * * *", "30 * * * *", "45 * * * *", "15 * * * *"] },
+  "triggers": { "crons": ["0 15 * * *", "0 16 * * *", "30 * * * *", "45 * * * *", "*/20 * * * *"] },
   // Cloudflare Workers AI for the briefing's short summary (free daily allowance).
   "ai": { "binding": "AI" },
   "observability": { "enabled": true },

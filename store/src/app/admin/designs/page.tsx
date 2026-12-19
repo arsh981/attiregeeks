@@ -1,65 +1,103 @@
+import Link from "next/link";
 import { findPhrase, PHRASES } from "@/lib/design/phrases";
 import { CATEGORIES, category } from "@/lib/design/categories";
 import { requireAdmin } from "@/lib/admin-auth";
 import { db, schema } from "@/db";
-import { designBotEnabled, garmentFor, previewImage, productTitle, recentDrafts } from "@/server/design-bot";
+import { designBotEnabled, draftsForAdmin, PER_DAY_CHOICES, perDay, productTitle, WAITING } from "@/server/design-bot";
 import { ActionForm } from "../ui";
-import { checkDesignsAction, decideDesignAction, makeDesignsNowAction } from "./actions";
+import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, setPerDayAction } from "./actions";
 
 export const metadata = { title: "Designs", robots: { index: false } };
 
 const BADGE: Record<string, string> = {
   draft: "bg-amber-100 text-amber-800",
   ready: "bg-amber-100 text-amber-800",
-  emailed: "bg-blue-100 text-blue-800",
+  emailed: "bg-amber-100 text-amber-800",
   approved: "bg-green-100 text-green-800",
   skipped: "bg-neutral-100 text-neutral-600",
   failed: "bg-red-100 text-red-700",
 };
 const LABEL: Record<string, string> = { draft: "Making mockups", ready: "Waiting for you", emailed: "Waiting for you", approved: "Live", skipped: "Skipped", failed: "Failed" };
 
-export default async function AdminDesigns() {
+export default async function AdminDesigns({ searchParams }: PageProps<"/admin/designs">) {
   await requireAdmin();
-  const drafts = await recentDrafts(30);
-  const used = new Set((await db.select({ id: schema.designDrafts.phraseId }).from(schema.designDrafts)).map((r) => r.id));
-  const items = await Promise.all(drafts.map(async (d) => ({ d, p: findPhrase(d.phraseId), img: await previewImage(d) })));
-  const today = new Date().toISOString().slice(0, 10);
+  const q = await searchParams;
+  const cat = typeof q.category === "string" && category(q.category) ? q.category : undefined;
+  const show = q.show === "decided" ? "decided" : q.show === "all" ? undefined : "waiting";
+  const [quota, all, usedRows] = await Promise.all([perDay(), draftsForAdmin(), db.select({ id: schema.designDrafts.phraseId }).from(schema.designDrafts)]);
+  const used = new Set(usedRows.map((r) => r.id));
+  const total = Object.values(PHRASES).flat().length;
+  const items = all.filter((d) => (!cat || d.category === cat) && (!show || (show === "waiting") === WAITING.includes(d.status)));
+  const waitingCount = all.filter((d) => WAITING.includes(d.status) && (!cat || d.category === cat)).length;
+  const link = (patch: Record<string, string | undefined>) => {
+    const p = new URLSearchParams();
+    const next = { category: cat, show: q.show as string | undefined, ...patch };
+    for (const [k, v] of Object.entries(next)) if (v) p.set(k, v);
+    return `/admin/designs${p.size ? `?${p}` : ""}`;
+  };
+  const pill = (active: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${active ? "bg-ink text-white" : "bg-white text-neutral-700 hover:bg-neutral-100"}`;
+
   return (
     <>
       <h1 className="text-2xl font-bold tracking-tight">Designs</h1>
-      <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-        Every day after 9 AM Vancouver time the design bot makes one new design per category ({CATEGORIES.map((c) => c.label).join(", ")}) as a hidden
-        product, today on a {garmentFor(today) === "tee" ? "T-shirt" : "hoodie"}, and emails you the mockups. Approve puts a design live; Skip deletes it from Printful and the shop.
+      <p className="mt-1 max-w-3xl text-sm text-neutral-600">
+        {`Every day after 9 AM Vancouver time the design bot makes ${quota} new designs from the library as hidden drafts, spread evenly over the categories, and emails you once they're ready. ${used.size} of ${total} library phrases used so far.`}{" "}
+        Approve puts a design live; Skip deletes it from Printful and the shop.
         {designBotEnabled() ? "" : " The bot is currently off (DESIGN_BOT=0 or Printful not connected)."}
       </p>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <ActionForm action={makeDesignsNowAction} submit="Make today's designs now" pendingText="Designing… (about a minute)" className="space-y-2" />
+
+      <div className="mt-4 flex flex-wrap items-start gap-3">
+        <ActionForm action={approveAllAction} submit={`Approve all ${waitingCount} waiting${cat ? ` ${category(cat)!.label}` : ""}`} pendingText="Approving…" className="space-y-2">
+          <input type="hidden" name="category" value={cat ?? ""} />
+        </ActionForm>
+        <ActionForm action={makeDesignsNowAction} submit="Make the next batch now" pendingText="Designing… (about a minute)" className="space-y-2" />
         <ActionForm action={checkDesignsAction} submit="Check mockups now" className="space-y-2" />
+        <form action={setPerDayAction} className="flex items-center gap-2 text-sm">
+          <label htmlFor="perDay" className="text-neutral-600">Designs a day</label>
+          <select id="perDay" name="perDay" defaultValue={quota} className="rounded-full border border-black/10 bg-white px-3 py-2">
+            {PER_DAY_CHOICES.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+          <button className="rounded-full bg-white px-4 py-2 font-semibold text-neutral-700 ring-1 ring-black/10 hover:bg-neutral-100">Save</button>
+        </form>
       </div>
-      <p className="mt-4 text-sm text-neutral-600">
-        Phrases left:{" "}
-        {CATEGORIES.map((c) => `${c.label} ${PHRASES[c.id].filter((p) => !used.has(p.id)).length}`).join(" · ")}
-      </p>
-      <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map(({ d, p, img }) => {
+
+      <p className="mt-4 text-sm text-neutral-600">Phrases left: {CATEGORIES.map((c) => `${c.label} ${PHRASES[c.id].filter((p) => !used.has(p.id)).length}`).join(" · ")}</p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link href={link({ category: undefined })} className={pill(!cat)}>All categories</Link>
+        {CATEGORIES.map((c) => (
+          <Link key={c.id} href={link({ category: c.id })} className={pill(cat === c.id)}>{c.label}</Link>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Link href={link({ show: undefined })} className={pill(show === "waiting")}>Waiting ({waitingCount})</Link>
+        <Link href={link({ show: "decided" })} className={pill(show === "decided")}>Approved and skipped</Link>
+        <Link href={link({ show: "all" })} className={pill(!show)}>Everything</Link>
+      </div>
+
+      <ul className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        {items.map((d) => {
+          const p = findPhrase(d.phraseId);
           const title = p ? productTitle(p, d.garment) : d.phraseId;
-          const open = d.status === "ready" || d.status === "emailed" || d.status === "draft";
+          const open = WAITING.includes(d.status) && !!d.productId;
           return (
             <li key={d.id} className="overflow-hidden rounded-2xl border border-black/5 bg-white">
-              {img && (
+              {d.image && (
                 // eslint-disable-next-line @next/next/no-img-element -- R2 / Printful images, already sized
-                <img src={img} alt={title} className="aspect-square w-full bg-neutral-100 object-contain" />
+                <img src={d.image} alt={title} loading="lazy" className="aspect-square w-full bg-neutral-100 object-contain" />
               )}
-              <div className="space-y-1 p-4 text-sm">
+              <div className="space-y-1 p-3 text-sm">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold uppercase text-neutral-500">{category(d.category)?.label ?? d.category} · {d.day}</span>
+                  <span className="text-xs font-semibold uppercase text-neutral-500">{category(d.category)?.label ?? d.category}</span>
                   <span className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold ${BADGE[d.status]}`}>{LABEL[d.status]}</span>
                 </div>
-                <p className="font-semibold">{title}</p>
-                {p && <p className="text-neutral-600">{p.m}</p>}
-                {d.error && <p className="text-red-700">{d.error}</p>}
-                {open && d.productId && (
-                  <div className="flex gap-2 pt-2">
+                <p className="font-semibold leading-snug">{title}</p>
+                {p && <p className="text-xs text-neutral-600">{p.m}</p>}
+                {d.error && <p className="text-xs text-red-700">{d.error}</p>}
+                {open && (
+                  <div className="flex gap-2 pt-1">
                     {(["approve", "skip"] as const).map((op) => (
                       <form key={op} action={decideDesignAction}>
                         <input type="hidden" name="id" value={d.id} />
@@ -76,7 +114,7 @@ export default async function AdminDesigns() {
           );
         })}
       </ul>
-      {!items.length && <p className="mt-6 text-sm text-neutral-500">No designs yet. The first ones arrive after 9 AM, or press Make today&apos;s designs now.</p>}
+      {!items.length && <p className="mt-6 text-sm text-neutral-500">Nothing here yet. New drafts appear within 20 minutes, or press the button above to make some now.</p>}
     </>
   );
 }
