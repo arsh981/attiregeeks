@@ -303,3 +303,30 @@ export const settings = sqliteTable("settings", {
   value: text("value", { mode: "json" }).$type<unknown>().notNull(),
   updatedAt: stamp("updated_at"),
 });
+
+/**
+ * The daily design bot's drafts: one per category per day. A draft is a hidden
+ * product (and a Printful product) until the owner approves or skips it.
+ */
+export const DESIGN_DRAFT_STATUSES = ["draft", "ready", "emailed", "approved", "skipped", "failed"] as const;
+export const designDrafts = sqliteTable(
+  "design_drafts",
+  {
+    id: id(),
+    day: text("day").notNull(), // YYYY-MM-DD (UTC) of the run that made it
+    category: text("category").notNull(),
+    phraseId: text("phrase_id").notNull().unique(), // each phrase is only ever used once
+    layout: text("layout").notNull(),
+    garment: text("garment", { enum: ["tee", "hoodie"] }).notNull(),
+    serial: integer("serial").notNull(),
+    status: text("status", { enum: DESIGN_DRAFT_STATUSES }).notNull().default("draft"),
+    productId: text("product_id"),
+    printfulProductId: text("printful_product_id"),
+    mockupTask: text("mockup_task"),
+    files: text("files", { mode: "json" }).$type<{ dark?: string; light?: string }>().notNull().default({}),
+    error: text("error"),
+    decidedAt: ts("decided_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("design_drafts_day").on(t.day), index("design_drafts_status").on(t.status)],
+);

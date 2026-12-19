@@ -47,7 +47,8 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
     // Same products and order as the live site's collection, plus newer products of the same category.
     const byHandle = new Map(products.map((p) => [p.handle, p]));
     const listed = collection.handles.map((h) => byHandle.get(h)).filter((p) => !!p);
-    const extra = collection.type ? products.filter((p) => p.productType === collection.type && !collection.handles.includes(p.handle)) : [];
+    // Newer products join by category, or by a tag naming the collection (the design bot tags its designs this way).
+    const extra = products.filter((p) => !collection.handles.includes(p.handle) && ((collection.type && p.productType === collection.type) || p.tags.includes(collection.slug)));
     products = [...listed, ...extra];
     heading = collection.title;
   } else if (slug !== "all" && !type) {

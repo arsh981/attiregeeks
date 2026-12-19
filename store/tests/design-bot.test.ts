@@ -1,0 +1,205 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import { db, schema } from "@/db";
+import { CATEGORIES } from "@/lib/design/categories";
+import { metric, textWidth } from "@/lib/design/fonts";
+import { designSvg, LAYOUTS, layoutsFor, pickLayout, W } from "@/lib/design/layouts";
+import { PHRASES } from "@/lib/design/phrases";
+import { renderDesignPng } from "@/lib/design/render";
+import { resetDb } from "./helpers";
+
+// --- Fakes for the Worker bindings: R2 in memory, and the render endpoint running resvg here. ---
+const r2 = new Map<string, Uint8Array>();
+const load = async (p: string) => new Uint8Array(await readFile(path.join("public", p)));
+const MEDIA = {
+  put: async (key: string, value: ArrayBuffer | Uint8Array) => void r2.set(key, value instanceof Uint8Array ? value : new Uint8Array(value)),
+  get: async () => null,
+};
+const WORKER_SELF_REFERENCE = {
+  fetch: async (req: Request) => {
+    const { svg, width, key } = (await req.json()) as { svg: string; width: number; key: string };
+    r2.set(key, await renderDesignPng(svg, { Resvg: Resvg as never, load, width: Math.min(width, 600) }));
+    return Response.json({ key });
+  },
+};
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ env: { MEDIA, WORKER_SELF_REFERENCE } }) }));
+const sent: { to: string[] | string; subject: string; text: string }[] = [];
+vi.mock("@/server/email", () => ({ sendEmail: async (e: (typeof sent)[number]) => (sent.push(e), true) }));
+
+const bot = await import("@/server/design-bot");
+
+beforeAll(async () => {
+  await initWasm(await readFile("node_modules/@resvg/resvg-wasm/index_bg.wasm"));
+});
+
+describe("design library and layouts", () => {
+  it("has unique ids and about 100 phrases per category", () => {
+    const ids = Object.values(PHRASES).flat().map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const c of CATEGORIES) expect(PHRASES[c.id].length).toBeGreaterThanOrEqual(95);
+  });
+
+  it("lays out every phrase in its chosen layout without overflowing the print area", () => {
+    for (const c of CATEGORIES) {
+      PHRASES[c.id].forEach((p, n) => {
+        const layout = pickLayout(p, n, c.id);
+        expect(layoutsFor(p, c.id)).toContain(layout);
+        const { svg, height } = designSvg({ phrase: p, layout, ink: c.onDark, category: c.label, serial: n + 1 });
+        expect(svg, p.id).not.toMatch(/NaN|undefined|Infinity/);
+        expect(height, p.id).toBeLessThan(2400);
+        // Every big headline line fits inside the 1800-unit width.
+        for (const m of svg.matchAll(/<text x="([\d.]+)" y="[\d.]+" font-family="Anton" font-size="([\d.]+)"[^>]*text-anchor="middle"[^>]*>([^<]+)</g)) {
+          const w = textWidth("anton", m[3].replace(/&amp;/g, "&"), Number(m[2]));
+          expect(w, `${p.id} ${m[3]}`).toBeLessThanOrEqual(W * 0.9);
+        }
+      });
+    }
+  });
+
+  it("keeps the faith verse layout out of gym and funny", () => {
+    for (const p of PHRASES.gym) expect(layoutsFor(p, "gym")).not.toContain("verse");
+    for (const p of PHRASES.funny) expect(layoutsFor(p, "funny")).not.toContain("verse");
+  });
+
+  it("renders a transparent PNG with the fonts and logo, in every layout", async () => {
+    const p = PHRASES.motivational[1];
+    for (const layout of LAYOUTS) {
+      const { svg } = designSvg({ phrase: p, layout, ink: CATEGORIES[0].onLight, category: "Motivational", serial: 7, canvas: { width: 4500, height: 5400 } });
+      const png = await renderDesignPng(svg, { Resvg: Resvg as never, load, width: 300 });
+      expect([...png.slice(1, 4)].map((b) => String.fromCharCode(b)).join("")).toBe("PNG");
+    }
+    expect(metric("anton").capH).toBeGreaterThan(0.5);
+  });
+});
+
+describe("design bot", () => {
+  const calls: { url: string; method: string; body?: unknown }[] = [];
+  beforeEach(async () => {
+    await resetDb();
+    await db.delete(schema.designDrafts);
+    r2.clear();
+    sent.length = 0;
+    calls.length = 0;
+    process.env.PRINTFUL_API_TOKEN = "pf_test";
+    process.env.CRON_SECRET = "cron_test";
+    process.env.BRIEFING_EMAILS = "owner@shop.test";
+    let nextId = 500;
+    let task = 0;
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init.method ?? "GET";
+      const body = init.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, method, body });
+      const ok = (result: unknown) => Response.json({ code: 200, result });
+      const u = new URL(url);
+      if (u.pathname === "/products/71" || u.pathname === "/products/380")
+        return ok({
+          product: { type_name: u.pathname.endsWith("71") ? "T-Shirt" : "Hoodie", description: "Soft and light.", files: [{ type: "front_large" }, { type: "label_inside_dtf" }] },
+          variants: [
+            { id: 1, color: "Black", color_code: "#0b0b0b", size: "M", in_stock: true },
+            { id: 2, color: "Black", color_code: "#0b0b0b", size: "2XL", in_stock: true },
+            { id: 3, color: "White", color_code: "#ffffff", size: "M", in_stock: true },
+            { id: 4, color: "Gold", color_code: "#d4a017", size: "M", in_stock: true },
+          ],
+        });
+      if (u.pathname.startsWith("/mockup-generator/printfiles/"))
+        return ok({ printfiles: [{ printfile_id: 9, width: 4500, height: 5400, dpi: 300 }], variant_printfiles: [{ variant_id: 1, placements: { front_large: 9 } }] });
+      if (u.pathname === "/store/products" && method === "POST") return ok({ id: ++nextId, external_id: body.sync_product.external_id, name: body.sync_product.name });
+      if (u.pathname.startsWith("/store/products/") && method === "GET") {
+        const created = calls.findLast((c) => c.url.endsWith("/store/products") && c.method === "POST")!.body as { sync_product: { name: string }; sync_variants: { variant_id: number; retail_price: string; files: unknown[] }[] };
+        const names: Record<number, string> = { 1: "Black / M", 2: "Black / 2XL", 3: "White / M" };
+        return ok({
+          sync_product: { id: nextId, name: created.sync_product.name },
+          sync_variants: created.sync_variants.map((v, i) => ({ id: 9000 + i, variant_id: v.variant_id, retail_price: v.retail_price, sku: null, name: `${created.sync_product.name} - ${names[v.variant_id]}`, files: v.files, options: [], product: { variant_id: v.variant_id, product_id: 71 } })),
+        });
+      }
+      if (u.pathname.startsWith("/store/products/") && method === "DELETE") return ok({});
+      if (u.pathname.startsWith("/mockup-generator/create-task/")) return ok({ task_key: `task-${++task}`, status: "pending" });
+      if (u.pathname === "/mockup-generator/task")
+        return ok({ status: "completed", mockups: [{ variant_ids: u.searchParams.get("task_key") === "task-1" ? [1] : [3], mockup_url: `https://printful.test/${u.searchParams.get("task_key")}.jpg` }] });
+      if (u.hostname === "printful.test") return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+      return new Response("unexpected " + url, { status: 404 });
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.PRINTFUL_API_TOKEN;
+  });
+
+  it("waits until 17:00 UTC, then makes one hidden draft per category and emails once mockups are in", async () => {
+    expect(await bot.runDesignBot(new Date("2026-12-20T10:15:00Z"))).toEqual({ mockups: 0 });
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(0);
+
+    const day = "2026-12-20";
+    await bot.runDesignBot(new Date(`${day}T17:15:00Z`));
+    const drafts = await db.select().from(schema.designDrafts);
+    expect(drafts.map((d) => d.category).sort()).toEqual(CATEGORIES.map((c) => c.id).sort());
+    expect(drafts.every((d) => d.status === "emailed")).toBe(true); // fake mockups complete at once
+    expect(drafts.every((d) => d.garment === bot.garmentFor(day))).toBe(true);
+
+    const products = await db.select().from(schema.products);
+    expect(products).toHaveLength(5);
+    expect(products.every((p) => !p.visible)).toBe(true);
+    const mot = products.find((p) => p.title.startsWith("Discipline Over Motivation"))!;
+    expect(mot.tags).toContain(bot.garmentFor(day) === "tee" ? "motivational-t-shirts" : "motivational-hoodies");
+    expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-1\.jpg$/);
+    expect(mot.descriptionHtml).toContain("Motivation comes and goes");
+
+    // Print files: light ink for Black, dark ink for White/Gold; label added; prices default with a 2XL surcharge.
+    const create = calls.find((c) => c.url.endsWith("/store/products") && c.method === "POST")!.body as { sync_variants: { variant_id: number; retail_price: string; files: { type: string; url?: string; id?: number }[] }[] };
+    const black = create.sync_variants.find((v) => v.variant_id === 1)!;
+    const white = create.sync_variants.find((v) => v.variant_id === 3)!;
+    expect(black.files[0]).toMatchObject({ type: "front_large", url: expect.stringMatching(/-dark\.png$/) });
+    expect(white.files[0].url).toMatch(/-light\.png$/);
+    expect(black.files.some((f) => f.type === "label_inside_dtf")).toBe(true);
+    const price = (id: number) => create.sync_variants.find((v) => v.variant_id === id)!.retail_price;
+    expect(Number(price(2)) - Number(price(1))).toBeCloseTo(3);
+    expect([...r2.keys()].filter((k) => k.endsWith(".png")).length).toBe(10);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toEqual(["owner@shop.test"]);
+    expect(sent[0].text).toContain("Approve all 5: https://shop.test/designs/review?d=");
+    expect(sent[0].text).toContain("Image: https://shop.test/uploads/designs/");
+
+    // Runs later that day change nothing and don't email again.
+    await bot.runDesignBot(new Date(`${day}T18:15:00Z`));
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(5);
+    expect(sent).toHaveLength(1);
+
+    // Next day uses the next phrase in each list and the other garment.
+    await bot.runDesignBot(new Date("2026-12-21T17:15:00Z"));
+    const next = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.day, "2026-12-21"));
+    expect(next.find((d) => d.category === "motivational")!.phraseId).toBe("mot-002");
+    expect(next[0].garment).not.toBe(drafts[0].garment);
+  });
+
+  it("approves and skips only with a valid signed link", async () => {
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    const [a, b] = await db.select().from(schema.designDrafts);
+    const url = new URL(await bot.reviewUrl([a.id, b.id], "approve"));
+    const ids = url.searchParams.get("d")!;
+    expect(await bot.checkReviewToken(ids, "approve", url.searchParams.get("t")!)).toBe(true);
+    expect(await bot.checkReviewToken(ids, "skip", url.searchParams.get("t")!)).toBe(false);
+    expect(await bot.checkReviewToken(a.id, "approve", url.searchParams.get("t")!)).toBe(false);
+
+    expect(await bot.decideDraft(a, "approve")).toBe("approved");
+    const [pa] = await db.select().from(schema.products).where(eq(schema.products.id, a.productId!));
+    expect(pa.visible).toBe(true);
+
+    expect(await bot.decideDraft(b, "skip")).toBe("skipped");
+    expect(await db.select().from(schema.products).where(eq(schema.products.id, b.productId!))).toHaveLength(0);
+    expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith(`/store/products/${b.printfulProductId}`))).toBe(true);
+    // Deciding again does nothing.
+    const [b2] = await bot.draftsByIds([b.id]);
+    expect(await bot.decideDraft(b2, "approve")).toBe("skipped");
+  });
+
+  it("is off with DESIGN_BOT=0", async () => {
+    process.env.DESIGN_BOT = "0";
+    expect(await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"))).toEqual({ skipped: "off" });
+    delete process.env.DESIGN_BOT;
+  });
+});

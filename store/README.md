@@ -85,6 +85,11 @@ Judge.me reviews come in with **Reviews → Import**. After an order ships, the 
 | `AI_CHAT` | var | `0` turns off the AI chat assistant and brings back the WhatsApp button (and Tawk.to if set) |
 | `AI_DAILY_NEURONS` | var | Daily Workers AI budget, default 9000 (Cloudflare's free allowance is 10,000 a day) |
 | `BRIEFING_EMAILS` | var | Who gets the morning briefing and urgent alerts (comma separated). Empty = `ORDER_ALERT_EMAILS` |
+| `DESIGN_BOT` | var | `0` turns off the daily design bot |
+| `DESIGN_BOT_EMAILS` | var | Who gets the daily design preview. Empty = `BRIEFING_EMAILS` |
+| `DESIGN_BOT_COLORS` | var | Garment colours for new designs, comma separated (default Black, White, Navy, Maroon and a cream, as Printful names them) |
+| `DESIGN_BOT_TEE_PRODUCT`, `DESIGN_BOT_HOODIE_PRODUCT` | var | Printful catalog products used as blanks (default 71 Bella+Canvas 3001 and 380 Cotton Heritage M2580) |
+| `DESIGN_BOT_HOUR_UTC` | var | Hour (UTC) the day's designs are made, default 17 (9 AM Vancouver in winter) |
 | `OWNER_TIME_ZONE` | var | Time zone for dates in the briefing, default `America/Vancouver` |
 | `OWNER_AI_SUMMARY` | var | `0` drops the short AI summary at the top of the briefing |
 | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ALERTS_TO` | var | WhatsApp alerts: the sending number's ID from Meta, and the number that receives them (digits, e.g. 1778…) |
@@ -121,6 +126,10 @@ Every AI call is counted per UTC day in `ai_usage` and stops before `AI_DAILY_NE
 
 1. In Printful, open the **Manual order / API** store (the one in `PRINTFUL_STORE_ID`), click **Add product**, design it and set retail prices in CAD.
 2. In `/admin/products`, press **Sync from Printful**. New products appear on the shop; running it again updates colours, sizes, prices and mockups but keeps the category, brand and show/hide you set in the admin.
+
+## Daily design bot
+
+Every day after 17:00 UTC the bot makes one new typography design per category (Motivational, Faith, Love, Gym, Funny), alternating tees and hoodies by day. It takes the next unused headline from the curated library in `src/lib/design/phrases/` (only ever add to the end of a list: ids come from positions), lays it out with one of six layouts in `src/lib/design/layouts.ts`, renders a 150 dpi PNG with resvg inside the Worker (`/_internal/design-render` in `custom-worker.ts`, fonts and logo in `public/media/design/`), creates the Printful product with the shop's neck label, adds it to the shop **hidden** and tagged with its collection, fetches Printful mockups, then emails one preview with Approve / Skip buttons. Approve shows the product; Skip deletes it from Printful and the shop. The email buttons open `/designs/review`, which only acts when the button there is pressed. Drafts are also in `/admin/designs`, with "Make today's designs now". Prices copy what the shop already charges for the same blank and size. Preview layouts locally: `npx tsx scripts/design-samples.ts out-dir all 6`.
 
 ## Look
 
