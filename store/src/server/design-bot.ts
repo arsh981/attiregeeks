@@ -14,9 +14,9 @@ import { pickProductType, variantOptions } from "./printful-sync";
 
 /**
  * The daily design bot. Every day after 17:00 UTC (9 AM Vancouver in winter) it
- * makes one new typography design per category from the curated phrase library,
- * creates it as a Printful product and a HIDDEN shop product, fetches Printful
- * mockups, then emails the owner one preview with Approve / Skip links.
+ * makes the day's typography designs (50 by default, evenly across the categories)
+ * from the curated phrase library, creates each as a Printful product and a HIDDEN
+ * shop product, fetches Printful mockups, then emails the owner once with Approve links.
  * Nothing goes live until the owner approves. DESIGN_BOT=0 switches it off.
  */
 
@@ -40,8 +40,6 @@ function recipients() {
 }
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
-/** Tees and hoodies take turns by day. */
-export const garmentFor = (day: string): Garment => (Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000) % 2 === 0 ? "tee" : "hoodie");
 const GARMENT_LABEL: Record<Garment, string> = { tee: "T-Shirt", hoodie: "Hoodie" };
 
 /** Title case a headline: "SLOW PROGRESS|IS STILL|PROGRESS" → "Slow Progress Is Still Progress". */
@@ -171,10 +169,6 @@ async function renderToR2(svg: string, width: number, key: string) {
 
 // ---- Making drafts --------------------------------------------------------
 
-/** The next phrase in a category's list that has never been used. */
-export function nextPhrase(cat: Category, used: Set<string>) {
-  return PHRASES[cat.id].find((p) => !used.has(p.id)) ?? null;
-}
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -192,10 +186,7 @@ export function descriptionHtml(p: Phrase, cat: Category, blankDescription: stri
   return meaning + story + blank;
 }
 
-async function createDraft(cat: Category, day: string, garment: Garment, blank: Blank, used: Set<string>, serial: number) {
-  const phrase = nextPhrase(cat, used);
-  if (!phrase) throw new Error(`The ${cat.label} phrase list is used up. Add more phrases to keep this category going.`);
-  used.add(phrase.id);
+async function createDraft(cat: Category, phrase: Phrase, day: string, garment: Garment, blank: Blank, serial: number) {
   const layout = pickLayout(phrase, serial + CATEGORIES.indexOf(cat), cat.id);
   const [draft] = await db.insert(schema.designDrafts).values({ day, category: cat.id, phraseId: phrase.id, layout, garment, serial }).returning();
 
@@ -237,7 +228,7 @@ async function createDraft(cat: Category, day: string, garment: Garment, blank: 
     });
     await db
       .update(schema.designDrafts)
-      .set({ files, productId, printfulProductId: String(created.id), mockupTask, status: mockupTask ? "draft" : "ready" })
+      .set({ files, productId, printfulProductId: String(created.id), mockupTask })
       .where(eq(schema.designDrafts.id, draft.id));
   } catch (e) {
     await db
@@ -318,8 +309,14 @@ async function startMockups(blank: Blank, files: { dark?: string; light?: string
 }
 
 /** Checks a draft's mockup tasks; when done, copies the pictures to R2 and puts them on the product. */
-async function collectMockups(d: Draft) {
-  if (!d.mockupTask || !d.productId) return false;
+async function collectMockups(d: Draft, blanks: BlankCache) {
+  if (!d.productId) return false;
+  if (!d.mockupTask) {
+    // The task couldn't be started (often Printful's rate limit): try again on this run.
+    const mockupTask = await startMockups(await blanks(d.garment), d.files);
+    await db.update(schema.designDrafts).set({ mockupTask, error: null }).where(eq(schema.designDrafts.id, d.id));
+    return false;
+  }
   const results = [];
   for (const key of d.mockupTask.split(",")) {
     const t = await printful<{ status: string; error?: string; mockups?: { variant_ids: number[]; mockup_url: string }[] }>(`/mockup-generator/task?task_key=${encodeURIComponent(key)}`);
@@ -393,68 +390,174 @@ async function sendPreviewEmail(drafts: Draft[]) {
   if (ok.length > 1) lines.push(`Approve all ${ok.length}: ${await reviewUrl(ok.map((d) => d.id), "approve")}`);
   if (failed.length) lines.push(`Couldn't make: ${failed.map((d) => `${findCategory(d.category)?.label ?? d.category} (${d.error ?? "unknown error"})`).join("; ")}`);
   lines.push(`All drafts are also in your dashboard: ${appUrl("/admin/designs")}`);
-  const sent = to.length ? await sendEmail({ to, subject: `Today's new designs (${ok.length})`, text: lines.join("\n\n") }) : false;
-  if (sent || !to.length)
-    await db
-      .update(schema.designDrafts)
-      .set({ status: "emailed" })
-      .where(inArray(schema.designDrafts.id, ok.filter((d) => d.status === "ready" || d.status === "draft").map((d) => d.id)));
-  return sent;
+  return to.length ? sendEmail({ to, subject: `Today's new designs (${ok.length})`, text: lines.join("\n\n") }) : false;
 }
 
-// ---- The daily run ----------------------------------------------------------
+// ---- Runs -------------------------------------------------------------------
 
-/** Make today's drafts now (one per category). Categories already done today are skipped. */
-export async function makeTodaysDrafts(now = new Date()) {
-  const day = dayOf(now);
-  const garment = garmentFor(day);
-  const existing = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.day, day));
-  const used = new Set((await db.select({ id: schema.designDrafts.phraseId }).from(schema.designDrafts)).map((r) => r.id));
+type BlankCache = (g: Garment) => Promise<Blank>;
+function blankCache(): BlankCache {
+  const cache = new Map<Garment, Promise<Blank>>();
+  return (g) => {
+    if (!cache.has(g)) cache.set(g, loadBlank(g));
+    return cache.get(g)!;
+  };
+}
+
+async function usedPhraseIds() {
+  return new Set((await db.select({ id: schema.designDrafts.phraseId }).from(schema.designDrafts)).map((r) => r.id));
+}
+
+async function draftCount() {
   const [{ n }] = await db.select({ n: count() }).from(schema.designDrafts);
-  let serial = n;
-  const blank = await loadBlank(garment);
-  const out = { made: 0, failed: [] as string[] };
-  for (const cat of CATEGORIES) {
-    if (existing.some((d) => d.category === cat.id)) continue;
+  return n;
+}
+
+// How many drafts a day (Arsh chose 50 on Dec 19: 10 per category). Saved in settings from /admin/designs.
+type BotSettings = { perDay?: number; libraryDoneEmailedAt?: string };
+export const PER_DAY_CHOICES = [5, 10, 25, 50];
+
+export async function botSettings(): Promise<BotSettings> {
+  const [row] = await db.select().from(schema.settings).where(eq(schema.settings.key, "design_bot"));
+  return (row?.value as BotSettings | undefined) ?? {};
+}
+
+export async function saveBotSettings(patch: BotSettings) {
+  const value = { ...(await botSettings()), ...patch };
+  await db
+    .insert(schema.settings)
+    .values({ key: "design_bot", value })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value, updatedAt: new Date() } });
+}
+
+export async function perDay() {
+  const n = (await botSettings()).perDay;
+  return typeof n === "number" && n > 0 && n <= 100 ? n : 50;
+}
+
+/** Drafts per run. The cron runs every 20 minutes, so 50 take about an hour, inside Printful's rate limits. */
+const BATCH = () => {
+  const n = Number(process.env.DESIGN_BOT_BATCH);
+  return Number.isInteger(n) && n > 0 && n <= 40 ? n : 15;
+};
+
+/** Phrases not used yet, a category at a time in turn so every category fills evenly. */
+export function remainingPhrases(used: Set<string>) {
+  const lists = CATEGORIES.map((c) => PHRASES[c.id].map((p, i) => ({ cat: c, phrase: p, index: i })).filter((x) => !used.has(x.phrase.id)));
+  const out: { cat: Category; phrase: Phrase; index: number }[] = [];
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (l[i]) out.push(l[i]);
+  return out;
+}
+
+/** The next drafts from the library. Tees and hoodies alternate by the phrase's place in its list. */
+export async function makeNextBatch(now = new Date(), limit = BATCH()) {
+  const used = await usedPhraseIds();
+  const all = remainingPhrases(used);
+  const todo = all.slice(0, limit);
+  let serial = await draftCount();
+  const blanks = blankCache();
+  const out = { made: 0, left: all.length - todo.length, failed: [] as string[] };
+  for (const { cat, phrase, index } of todo) {
+    const garment: Garment = index % 2 === 0 ? "tee" : "hoodie";
     try {
-      await createDraft(cat, day, garment, blank, used, ++serial);
+      await createDraft(cat, phrase, dayOf(now), garment, await blanks(garment), ++serial);
       out.made++;
     } catch (e) {
-      out.failed.push(`${cat.label}: ${e instanceof Error ? e.message : String(e)}`);
+      out.failed.push(`${phrase.id}: ${e instanceof Error ? e.message : String(e)}`);
+      if (e instanceof Error && /too many|rate/i.test(e.message)) break; // Printful asked us to slow down
     }
   }
   return out;
 }
 
-/** Hourly: make the day's drafts once it's time, collect mockups, then send the email once. */
+/** The day's email when there are many: counts per category, a few mockups, Approve all and a link to the Designs page. */
+async function sendDigestEmail(drafts: Draft[]) {
+  const ok = drafts.filter((d) => d.status !== "failed");
+  const failed = drafts.length - ok.length;
+  const lines = [`${ok.length} new designs are waiting as hidden drafts. Nothing is live until you approve it.`];
+  lines.push(CATEGORIES.map((c) => `${c.label}: ${ok.filter((d) => d.category === c.id).length}`).join("\n"));
+  for (const c of CATEGORIES) {
+    const d = ok.find((x) => x.category === c.id);
+    const p = d && findPhrase(d.phraseId);
+    const img = d && (await previewImage(d));
+    if (d && p) lines.push([`${c.label}, for example: ${productTitle(p, d.garment)}`, ...(img ? [`Image: ${img}`] : [])].join("\n"));
+  }
+  lines.push(`Review designs: ${appUrl("/admin/designs")}`);
+  if (ok.length) lines.push(`Approve all ${ok.length}: ${await reviewUrl(ok.map((d) => d.id), "approve")}`);
+  if (failed) lines.push(`${failed} couldn't be made. They're listed on the Designs page.`);
+  const to = recipients();
+  return to.length ? sendEmail({ to, subject: `Today's new designs (${ok.length})`, text: lines.join("\n\n") }) : false;
+}
+
+/** Every 20 minutes: after the hour, make the day's drafts in batches, collect mockups, then email once. */
 export async function runDesignBot(now = new Date()) {
   if (!designBotEnabled()) return { skipped: "off" };
   const day = dayOf(now);
+  const quota = await perDay();
   const summary: Record<string, unknown> = {};
+
   const today = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.day, day));
-  if (now.getUTCHours() >= RUN_HOUR_UTC() && today.length < CATEGORIES.length && !today.some((d) => d.status === "emailed" || d.status === "approved" || d.status === "skipped")) {
-    summary.make = await makeTodaysDrafts(now);
+  const emailedToday = today.some((d) => d.status === "emailed");
+  if (now.getUTCHours() >= RUN_HOUR_UTC() && today.length < quota && !emailedToday) {
+    summary.make = await makeNextBatch(now, Math.min(BATCH(), quota - today.length));
   }
-  // Mockups for any recent draft still waiting.
+
+  // Mockups for recent drafts still waiting (a few dozen per run).
   const since = dayOf(new Date(now.getTime() - 3 * 86_400_000));
-  const waiting = await db.select().from(schema.designDrafts).where(and(eq(schema.designDrafts.status, "draft"), gte(schema.designDrafts.day, since)));
+  const waiting = await db
+    .select()
+    .from(schema.designDrafts)
+    .where(and(eq(schema.designDrafts.status, "draft"), gte(schema.designDrafts.day, since)))
+    .limit(40);
+  const blanks = blankCache();
   let collected = 0;
   for (const d of waiting) {
     try {
-      if (await collectMockups(d)) collected++;
+      if (await collectMockups(d, blanks)) collected++;
     } catch (e) {
       console.error("mockups", d.id, e);
-      await db.update(schema.designDrafts).set({ status: "ready", error: e instanceof Error ? e.message : String(e) }).where(eq(schema.designDrafts.id, d.id));
+      // Give up on mockups after a day and fall back to the flat artwork.
+      if (now.getTime() - d.createdAt.getTime() > 86_400_000) await fallBackToArtwork(d, e);
+      else await db.update(schema.designDrafts).set({ mockupTask: null, error: e instanceof Error ? e.message : String(e) }).where(eq(schema.designDrafts.id, d.id));
     }
   }
   summary.mockups = collected;
-  // Email once everything from today is ready (or after a few hours regardless).
+
+  // Email once the day's batch is complete (quota reached or library empty) and mockups are in, or after a few hours regardless.
   const fresh = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.day, day));
-  const pendingEmail = fresh.filter((d) => d.status === "ready" || d.status === "draft");
+  const left = remainingPhrases(await usedPhraseIds()).length;
+  const unsent = fresh.filter((d) => d.status === "ready" || d.status === "draft" || d.status === "failed");
+  const complete = fresh.length >= quota || !left;
   const stillWaiting = fresh.some((d) => d.status === "draft");
   const oldest = Math.min(...fresh.map((d) => d.createdAt.getTime()));
-  if (pendingEmail.length && (!stillWaiting || now.getTime() - oldest > EMAIL_AFTER_MS)) summary.emailed = await sendPreviewEmail(fresh.filter((d) => d.status !== "emailed" && d.status !== "approved" && d.status !== "skipped"));
+  if (!fresh.some((d) => d.status === "emailed") && unsent.some((d) => d.status !== "failed") && complete && (!stillWaiting || now.getTime() - oldest > EMAIL_AFTER_MS)) {
+    summary.emailed = unsent.length > 10 ? await sendDigestEmail(unsent) : await sendPreviewEmail(unsent);
+    await db
+      .update(schema.designDrafts)
+      .set({ status: "emailed" })
+      .where(inArray(schema.designDrafts.id, unsent.filter((d) => d.status === "ready" || d.status === "draft").map((d) => d.id)));
+  }
+
+  // Tell the owner once when the library runs out, so new phrases can be added.
+  if (!left && !(await botSettings()).libraryDoneEmailedAt && recipients().length) {
+    await sendEmail({
+      to: recipients(),
+      subject: "The design library is used up",
+      text: `Every phrase in the design library has been made into a draft, so no new designs will come until more phrases are added.\n\nReview designs: ${appUrl("/admin/designs")}`,
+    });
+    await saveBotSettings({ libraryDoneEmailedAt: now.toISOString() });
+  }
   return summary;
+}
+
+/** No mockups: show the print file itself on the product so it isn't picture-less. */
+async function fallBackToArtwork(d: Draft, e: unknown) {
+  const images = [d.files.dark, d.files.light].filter((u): u is string => !!u).map((u) => u.replace(appUrl(""), ""));
+  if (d.productId) await db.update(schema.products).set({ images }).where(eq(schema.products.id, d.productId));
+  await db
+    .update(schema.designDrafts)
+    .set({ status: "ready", error: `No Printful mockups (${e instanceof Error ? e.message : String(e)}); showing the flat artwork` })
+    .where(eq(schema.designDrafts.id, d.id));
 }
 
 // ---- Approve / skip -----------------------------------------------------------
@@ -464,9 +567,37 @@ export async function draftsByIds(ids: string[]) {
   return db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.id, ids.slice(0, 20)));
 }
 
-export async function recentDrafts(days = 21) {
-  const since = dayOf(new Date(Date.now() - days * 86_400_000));
-  return db.select().from(schema.designDrafts).where(gte(schema.designDrafts.day, since)).orderBy(desc(schema.designDrafts.createdAt));
+/** Drafts for the admin page, newest first, with each product's first picture (one query). */
+export async function draftsForAdmin(filter: { status?: "waiting" | "decided"; category?: string } = {}, limit = 600) {
+  const rows = await db
+    .select({ d: schema.designDrafts, images: schema.products.images })
+    .from(schema.designDrafts)
+    .leftJoin(schema.products, eq(schema.products.id, schema.designDrafts.productId))
+    .orderBy(desc(schema.designDrafts.createdAt))
+    .limit(limit);
+  return rows
+    .filter(({ d }) => (!filter.category || d.category === filter.category) && (!filter.status || (filter.status === "waiting") === WAITING.includes(d.status)))
+    .map(({ d, images }) => {
+      const first = images?.[0] ?? d.files.dark ?? d.files.light ?? null;
+      return { ...d, image: first };
+    });
+}
+
+export const WAITING: Draft["status"][] = ["draft", "ready", "emailed"];
+
+/** Approve every waiting draft (optionally one category) in one go. */
+export async function approveAllWaiting(categoryId?: string) {
+  const waiting = (await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, WAITING))).filter(
+    (d) => d.productId && (!categoryId || d.category === categoryId),
+  );
+  for (let i = 0; i < waiting.length; i += 50) {
+    const chunk = waiting.slice(i, i + 50);
+    await db.batch([
+      db.update(schema.products).set({ visible: true, updatedAt: new Date() }).where(inArray(schema.products.id, chunk.map((d) => d.productId!))),
+      db.update(schema.designDrafts).set({ status: "approved", decidedAt: new Date() }).where(inArray(schema.designDrafts.id, chunk.map((d) => d.id))),
+    ]);
+  }
+  return waiting.length;
 }
 
 /** Approve puts the product live; skip deletes it from Printful and the shop. Decided drafts are left alone. */

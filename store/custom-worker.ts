@@ -20,7 +20,7 @@ export const CRON_ROUTES: Record<string, string> = {
   "0 16 * * *": "/api/cron/briefing", // owner's morning briefing (8 AM Vancouver in winter, 9 AM in summer)
   "30 * * * *": "/api/cron/alerts", // urgent alerts, each sent once
   "45 * * * *": "/api/cron/reminders", // cart and viewed-product reminders to shoppers who opted in
-  "15 * * * *": "/api/cron/designs", // daily design bot: makes the day's drafts after 17:00 UTC, then mockups and the email
+  "*/20 * * * *": "/api/cron/designs", // design bot: a batch of drafts (or the day's five after 17:00 UTC), mockups, emails
 };
 
 /** Internal endpoint the design bot calls (through the WORKER_SELF_REFERENCE binding) to turn a design SVG into a PNG in R2. */

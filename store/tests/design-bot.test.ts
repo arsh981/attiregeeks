@@ -80,6 +80,7 @@ describe("design bot", () => {
   beforeEach(async () => {
     await resetDb();
     await db.delete(schema.designDrafts);
+    await db.delete(schema.settings);
     r2.clear();
     sent.length = 0;
     calls.length = 0;
@@ -129,7 +130,8 @@ describe("design bot", () => {
     delete process.env.PRINTFUL_API_TOKEN;
   });
 
-  it("waits until 17:00 UTC, then makes one hidden draft per category and emails once mockups are in", async () => {
+  it("waits until 17:00 UTC, then makes the day's hidden drafts evenly per category and emails once mockups are in", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
     expect(await bot.runDesignBot(new Date("2026-12-20T10:15:00Z"))).toEqual({ mockups: 0 });
     expect(await db.select().from(schema.designDrafts)).toHaveLength(0);
 
@@ -138,13 +140,14 @@ describe("design bot", () => {
     const drafts = await db.select().from(schema.designDrafts);
     expect(drafts.map((d) => d.category).sort()).toEqual(CATEGORIES.map((c) => c.id).sort());
     expect(drafts.every((d) => d.status === "emailed")).toBe(true); // fake mockups complete at once
-    expect(drafts.every((d) => d.garment === bot.garmentFor(day))).toBe(true);
+    expect(drafts.every((d) => d.garment === "tee")).toBe(true); // first phrase of each list
 
     const products = await db.select().from(schema.products);
     expect(products).toHaveLength(5);
     expect(products.every((p) => !p.visible)).toBe(true);
     const mot = products.find((p) => p.title.startsWith("Discipline Over Motivation"))!;
-    expect(mot.tags).toContain(bot.garmentFor(day) === "tee" ? "motivational-t-shirts" : "motivational-hoodies");
+    expect(mot.title).toBe("Discipline Over Motivation T-Shirt");
+    expect(mot.tags).toContain("motivational-t-shirts");
     expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-1\.jpg$/);
     expect(mot.descriptionHtml).toContain("Motivation comes and goes");
 
@@ -169,14 +172,16 @@ describe("design bot", () => {
     expect(await db.select().from(schema.designDrafts)).toHaveLength(5);
     expect(sent).toHaveLength(1);
 
-    // Next day uses the next phrase in each list and the other garment.
+    // Next day uses the next phrase in each list, on a hoodie.
     await bot.runDesignBot(new Date("2026-12-21T17:15:00Z"));
     const next = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.day, "2026-12-21"));
-    expect(next.find((d) => d.category === "motivational")!.phraseId).toBe("mot-002");
-    expect(next[0].garment).not.toBe(drafts[0].garment);
+    const mot2 = next.find((d) => d.category === "motivational")!;
+    expect(mot2.phraseId).toBe("mot-002");
+    expect(mot2.garment).toBe("hoodie");
   });
 
   it("approves and skips only with a valid signed link", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
     await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
     const [a, b] = await db.select().from(schema.designDrafts);
     const url = new URL(await bot.reviewUrl([a.id, b.id], "approve"));
@@ -196,6 +201,40 @@ describe("design bot", () => {
     const [b2] = await bot.draftsByIds([b.id]);
     expect(await bot.decideDraft(b2, "approve")).toBe("skipped");
   });
+
+  it("makes 50 a day by default in batches (10 per category), emails one digest, and says when the library runs out", async () => {
+    const day = "2026-12-20";
+    for (const t of ["17:00", "17:20", "17:40"]) await bot.runDesignBot(new Date(`${day}T${t}:00Z`));
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(45);
+    expect(sent).toHaveLength(0); // not complete yet
+    await bot.runDesignBot(new Date(`${day}T18:00:00Z`));
+    const drafts = await db.select().from(schema.designDrafts);
+    expect(drafts).toHaveLength(50);
+    for (const c of CATEGORIES) {
+      const mine = drafts.filter((d) => d.category === c.id);
+      expect(mine).toHaveLength(10);
+      expect(mine.filter((d) => d.garment === "tee")).toHaveLength(5);
+    }
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe("Today's new designs (50)");
+    expect(sent[0].text).toContain("Review designs: https://shop.test/admin/designs");
+    expect(sent[0].text).toContain("Approve all 50:");
+    await bot.runDesignBot(new Date(`${day}T18:20:00Z`));
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(50);
+
+    expect(await bot.approveAllWaiting("faith")).toBe(10);
+    expect(await bot.approveAllWaiting()).toBe(40);
+    expect((await db.select().from(schema.products)).every((p) => p.visible)).toBe(true);
+
+    // Pretend the rest of the library is used: one "used up" email, once.
+    const used = new Set(drafts.map((d) => d.phraseId));
+    const rest = Object.values(PHRASES).flat().filter((p) => !used.has(p.id));
+    for (let i = 0; i < rest.length; i += 10)
+      await db.insert(schema.designDrafts).values(rest.slice(i, i + 10).map((p, j) => ({ day: "2026-12-01", category: "funny", phraseId: p.id, layout: "stack", garment: "tee" as const, serial: 100 + i + j, status: "skipped" as const })));
+    await bot.runDesignBot(new Date("2026-12-21T17:00:00Z"));
+    await bot.runDesignBot(new Date("2026-12-21T17:20:00Z"));
+    expect(sent.filter((e) => e.subject === "The design library is used up")).toHaveLength(1);
+  }, 120_000);
 
   it("is off with DESIGN_BOT=0", async () => {
     process.env.DESIGN_BOT = "0";
