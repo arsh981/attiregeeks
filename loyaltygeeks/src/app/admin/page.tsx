@@ -204,6 +204,7 @@ async function AdminContent({
               </nav>
             }
           >
+            {flash.error && <Flash error={flash.error} />}
             {list.length === 0 ? (
               <Empty>No accounts here.</Empty>
             ) : (

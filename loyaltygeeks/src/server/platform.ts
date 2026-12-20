@@ -391,10 +391,11 @@ const ENDED_SUBSCRIPTION = ["canceled", "incomplete_expired"];
  * Permanently deletes a business: its locations, customers, orders, wallet cards and
  * everything else (all tables cascade from organizations), plus the logins of its team
  * members who don't belong to any other business. A live plan subscription is canceled
- * in Stripe first. Businesses with a platform admin on the team can't be deleted here,
- * so nobody deletes their own login or another admin's by accident.
+ * in Stripe first. A business that has you, or an admin from PLATFORM_ADMIN_EMAILS, on
+ * its team can't be deleted, so nobody locks themselves or the owner out. Admins added on
+ * /admin whose login is deleted stop being admins.
  */
-export async function deleteBusiness(orgId: string, confirmName: string) {
+export async function deleteBusiness(orgId: string, confirmName: string, byEmail: string) {
   const [o] = await db.select().from(org).where(eq(org.id, orgId));
   if (!o) throw new Error("That business no longer exists");
   if (confirmName.trim().toLowerCase() !== o.name.trim().toLowerCase()) {
@@ -406,8 +407,9 @@ export async function deleteBusiness(orgId: string, confirmName: string) {
     .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
     .where(eq(schema.memberships.orgId, orgId));
   for (const m of members) {
-    if (await isPlatformAdmin(m.email)) {
-      throw new Error(`${m.email} is a platform admin. Remove them as an admin first, then delete this business.`);
+    if (m.email === normEmail(byEmail)) throw new Error("Your own login is on this business, so you can't delete it");
+    if (isEnvAdmin(m.email)) {
+      throw new Error(`${m.email} is a permanent admin (set in PLATFORM_ADMIN_EMAILS), so this business can't be deleted`);
     }
   }
   if (o.stripeSubscriptionId && !ENDED_SUBSCRIPTION.includes(o.subscriptionStatus ?? "")) {
@@ -432,7 +434,10 @@ export async function deleteBusiness(orgId: string, confirmName: string) {
           sql`not exists (select 1 from ${schema.memberships} m where m.user_id = ${schema.users.id})`,
         ),
       )
-      .returning({ id: schema.users.id });
+      .returning({ id: schema.users.id, email: schema.users.email });
+    if (gone.length) {
+      await tx.delete(schema.platformAdmins).where(inArray(schema.platformAdmins.email, gone.map((u) => u.email)));
+    }
     return gone.length;
   });
   return { name: o.name, deletedUsers };

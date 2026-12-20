@@ -82,27 +82,35 @@ describe("platform admin", () => {
     const other = await adminCreateBusiness({ businessName: "Stay Cafe", locationName: "Main", ownerName: "Sam", email: email(), trialDays: 14 });
     await db.insert(schema.memberships).values({ userId: other.user.id, orgId: b.org.id, role: "manager" });
 
-    await expect(deleteBusiness(b.org.id, "Gone")).rejects.toThrow(/Type the business name/);
-    expect(await deleteBusiness(b.org.id, "  gone cafe ")).toMatchObject({ name: "Gone Cafe", deletedUsers: 1 });
+    await expect(deleteBusiness(b.org.id, "Gone", "boss@example.com")).rejects.toThrow(/Type the business name/);
+    expect(await deleteBusiness(b.org.id, "  gone cafe ", "boss@example.com")).toMatchObject({ name: "Gone Cafe", deletedUsers: 1 });
     expect(await db.select().from(schema.organizations).where(eq(schema.organizations.id, b.org.id))).toHaveLength(0);
     expect(await db.select().from(schema.customers).where(eq(schema.customers.orgId, b.org.id))).toHaveLength(0);
     expect(await db.select().from(schema.users).where(eq(schema.users.id, b.user.id))).toHaveLength(0);
     expect(await db.select().from(schema.users).where(eq(schema.users.id, other.user.id))).toHaveLength(1);
-    await expect(deleteBusiness(b.org.id, "Gone Cafe")).rejects.toThrow(/no longer exists/);
+    await expect(deleteBusiness(b.org.id, "Gone Cafe", "boss@example.com")).rejects.toThrow(/no longer exists/);
   });
 
-  it("won't delete a business that has a platform admin or a live paid plan it can't cancel", async () => {
+  it("won't delete your own or a permanent admin's business, or a live paid plan it can't cancel", async () => {
     process.env.PLATFORM_ADMIN_EMAILS = "";
     const a = await adminCreateBusiness({ businessName: "Admin Home", locationName: "Main", ownerName: "Ada", email: email(), trialDays: null });
+    await expect(deleteBusiness(a.org.id, "Admin Home", a.user.email)).rejects.toThrow(/Your own login/);
     process.env.PLATFORM_ADMIN_EMAILS = a.user.email;
-    await expect(deleteBusiness(a.org.id, "Admin Home")).rejects.toThrow(/platform admin/);
+    await expect(deleteBusiness(a.org.id, "Admin Home", "boss@example.com")).rejects.toThrow(/permanent admin/);
     process.env.PLATFORM_ADMIN_EMAILS = "";
+
+    // An admin added on /admin can be deleted along with their workspace.
+    const added = await addPlatformAdmin({ name: "Kay", email: email(), addedBy: "boss@example.com" });
+    const [m] = await db.select().from(schema.memberships).innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId)).where(eq(schema.users.email, added.email));
+    const [ws] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, m.memberships.orgId));
+    await deleteBusiness(ws.id, ws.name, "boss@example.com");
+    expect(await isPlatformAdmin(added.email)).toBe(false);
 
     const p = await adminCreateBusiness({ businessName: "Paying Cafe", locationName: "Main", ownerName: "Pat", email: email(), trialDays: null });
     await db.update(schema.organizations).set({ stripeSubscriptionId: "sub_123", subscriptionStatus: "active" }).where(eq(schema.organizations.id, p.org.id));
-    await expect(deleteBusiness(p.org.id, "Paying Cafe")).rejects.toThrow(/paid plan/);
+    await expect(deleteBusiness(p.org.id, "Paying Cafe", "boss@example.com")).rejects.toThrow(/paid plan/);
     await db.update(schema.organizations).set({ subscriptionStatus: "canceled" }).where(eq(schema.organizations.id, p.org.id));
-    expect((await deleteBusiness(p.org.id, "Paying Cafe")).name).toBe("Paying Cafe");
+    expect((await deleteBusiness(p.org.id, "Paying Cafe", "boss@example.com")).name).toBe("Paying Cafe");
   });
 
   it("makes an existing business owner an admin without a new login", async () => {
