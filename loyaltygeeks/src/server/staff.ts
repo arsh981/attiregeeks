@@ -8,6 +8,7 @@ import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
 import { inStoreSaleTx, redeemTx } from "./orders";
 import { sendReviewRequest } from "./reviews";
+import { deliveryConfigured } from "./messaging";
 
 /** Who is acting, for which business and at which location. */
 export type Actor = { orgId: string; userId: string | null; locationId: string; /** Business currency, for messages. */ currency?: string };
@@ -345,6 +346,8 @@ export async function reviewAskStatus(orgId: string, customerId: string) {
 export async function staffReviewRequest(actor: Actor, input: { customerId: string }) {
   const status = await reviewAskStatus(actor.orgId, input.customerId);
   if (!status.ok) throw new Error(`Can't ask for a review: ${status.reason.toLowerCase()}`);
+  if (!deliveryConfigured()[status.channel === "text" ? "sms" : "email"])
+    throw new Error(`Not sent: ${status.channel === "text" ? "texting" : "email"} isn't set up yet`);
   const sent = await sendReviewRequest({ orgId: actor.orgId, customerId: input.customerId, locationId: actor.locationId });
   if (!sent) throw new Error("Not sent: this customer unsubscribed from messages");
   await db.insert(schema.staffActions).values({

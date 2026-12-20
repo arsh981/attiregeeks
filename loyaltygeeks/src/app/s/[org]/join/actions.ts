@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
 import { applyPoints, upsertCustomer } from "@/server/customers";
-import { sendMessage } from "@/server/messaging";
+import { deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardPath, cardUrl } from "@/server/wallet";
 
 const JoinInput = z.object({
@@ -56,11 +56,13 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
     const day = new Date().toISOString().slice(0, 10);
     const body = `Here's your ${org.name} rewards card: ${cardUrl(existing.id)}`;
     // Prefer the channel the person just typed, and only send to what's already on file.
-    if (phone && existing.phone === phone) {
+    // Only claim a message went out when that channel is actually set up.
+    const can = deliveryConfigured();
+    if (can.sms && phone && existing.phone === phone) {
       await sendMessage({ orgId: org.id, customerId: existing.id, channel: "sms", to: phone, body, dedupeKey: `card-link:sms:${existing.id}:${day}` });
       return { sent: "sms" };
     }
-    if (email && existing.email === email) {
+    if (can.email && email && existing.email === email) {
       await sendMessage({
         orgId: org.id,
         customerId: existing.id,

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
@@ -10,7 +10,7 @@ import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatu
 import { applyPoints, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
-import { deliver, sendMessage } from "@/server/messaging";
+import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardUrl, updateGoogleClass } from "@/server/wallet";
 import { CARD_IMAGE_SPECS, saveCardDesign, type CardImageName } from "@/server/card-design";
 import { syncSubscriptionQuantity } from "@/server/billing";
@@ -162,6 +162,12 @@ export async function sendCardLink(fd: FormData) {
     if (!c) throw new Error("Customer not found");
     const to = channel === "sms" ? c.phone : c.email;
     if (!to) throw new Error(channel === "sms" ? "This customer has no phone number" : "This customer has no email");
+    if (!deliveryConfigured()[channel])
+      throw new Error(
+        channel === "sms"
+          ? "Not sent: texting isn't set up yet. Use \"Text from my phone\" instead."
+          : "Not sent: email isn't set up yet. Use \"Email from my app\" instead.",
+      );
     const sent = await sendMessage({
       orgId: auth.org.id,
       customerId: c.id,
@@ -171,6 +177,13 @@ export async function sendCardLink(fd: FormData) {
       body: `Here's your ${auth.org.name} rewards card: ${cardUrl(c.id)}`,
     });
     if (!sent) throw new Error("Not sent: this customer has unsubscribed from messages");
+    const [last] = await db
+      .select({ status: schema.messages.status, error: schema.messages.error })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.customerId, c.id), eq(schema.messages.channel, channel)))
+      .orderBy(desc(schema.messages.createdAt))
+      .limit(1);
+    if (last && last.status !== "sent") throw new Error(`Not sent: ${last.error ?? "the provider didn't accept it"}`);
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
   }
@@ -210,6 +223,8 @@ export async function requestReview(fd: FormData) {
   const auth = await requireAuth();
   const id = str(fd, "id");
   let sent = false;
+  const can = deliveryConfigured();
+  if (!can.sms && !can.email) back(`/dashboard/customers/${id}`, "Not sent: texting and email aren't set up yet", "error");
   try {
     sent = await sendReviewRequest({ orgId: auth.org.id, customerId: id });
   } catch (e) {
