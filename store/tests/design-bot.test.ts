@@ -194,6 +194,13 @@ describe("design bot", () => {
     const [pa] = await db.select().from(schema.products).where(eq(schema.products.id, a.productId!));
     expect(pa.visible).toBe(true);
 
+    // Approved before its mockups came back: the next run still fills in the pictures and keeps it live.
+    await db.update(schema.products).set({ images: [] }).where(eq(schema.products.id, a.productId!));
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    const [pa2] = await db.select().from(schema.products).where(eq(schema.products.id, a.productId!));
+    expect(pa2.images.length).toBeGreaterThan(0);
+    expect((await bot.draftsByIds([a.id]))[0].status).toBe("approved");
+
     expect(await bot.decideDraft(b, "skip")).toBe("skipped");
     expect(await db.select().from(schema.products).where(eq(schema.products.id, b.productId!))).toHaveLength(0);
     expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith(`/store/products/${b.printfulProductId}`))).toBe(true);

@@ -375,7 +375,7 @@ async function collectMockups(d: Draft, blanks: BlankCache) {
         .set({ imageUrl: url })
         .where(and(eq(schema.variants.productId, d.productId!), inArray(schema.variants.id, variants.filter((v) => v.options[0] === colour).map((v) => v.id)))),
     ),
-    db.update(schema.designDrafts).set({ status: "ready" }).where(eq(schema.designDrafts.id, d.id)),
+    ...(d.status === "draft" ? [db.update(schema.designDrafts).set({ status: "ready" }).where(eq(schema.designDrafts.id, d.id))] : []),
   ]);
   return true;
 }
@@ -529,11 +529,17 @@ export async function runDesignBot(now = new Date()) {
 
   // Mockups for recent drafts still waiting (a few dozen per run).
   const since = dayOf(new Date(now.getTime() - 3 * 86_400_000));
-  const waiting = await db
-    .select()
-    .from(schema.designDrafts)
-    .where(and(eq(schema.designDrafts.status, "draft"), gte(schema.designDrafts.day, since)))
-    .limit(40);
+  // Approved before its mockups came back still needs them, or the live product has no pictures.
+  const waiting = (
+    await db
+      .select({ d: schema.designDrafts, images: schema.products.images })
+      .from(schema.designDrafts)
+      .leftJoin(schema.products, eq(schema.products.id, schema.designDrafts.productId))
+      .where(and(inArray(schema.designDrafts.status, ["draft", "approved"]), gte(schema.designDrafts.day, since)))
+  )
+    .filter(({ d, images }) => d.status === "draft" || (d.productId && !images?.length))
+    .map(({ d }) => d)
+    .slice(0, 40);
   const blanks = blankCache();
   let collected = 0;
   for (const d of waiting) {
@@ -592,7 +598,7 @@ async function fallBackToArtwork(d: Draft, e: unknown) {
   if (d.productId) await db.update(schema.products).set({ images }).where(eq(schema.products.id, d.productId));
   await db
     .update(schema.designDrafts)
-    .set({ status: "ready", error: `No Printful mockups (${e instanceof Error ? e.message : String(e)}); showing the flat artwork` })
+    .set({ ...(d.status === "draft" ? { status: "ready" as const } : {}), error: `No Printful mockups (${e instanceof Error ? e.message : String(e)}); showing the flat artwork` })
     .where(eq(schema.designDrafts.id, d.id));
 }
 
