@@ -190,6 +190,7 @@ async function createDraft(cat: Category, phrase: Phrase, day: string, garment: 
   const layout = pickLayout(phrase, serial + CATEGORIES.indexOf(cat), cat.id);
   const [draft] = await db.insert(schema.designDrafts).values({ day, category: cat.id, phraseId: phrase.id, layout, garment, serial }).returning();
 
+  let syncId: number | null = null;
   try {
     // Print files: light ink for dark garments, dark ink for light ones. 150 dpi keeps the PNG inside Worker memory.
     const { printfile } = blank;
@@ -204,22 +205,25 @@ async function createDraft(cat: Category, phrase: Phrase, day: string, garment: 
 
     const title = productTitle(phrase, garment);
     const prices = await pricesFor(blank);
-    const created = await printful<{ id: number }>("/store/products", {
-      method: "POST",
-      body: {
-        sync_product: { external_id: `design-${draft.id}`, name: title },
-        sync_variants: blank.variants.map((v) => ({
-          external_id: `design-${draft.id}-${v.id}`,
-          variant_id: v.id,
-          retail_price: (prices.get(v.id)! / 100).toFixed(2),
-          files: orderableFiles([{ type: blank.placement, url: v.dark ? files.dark : files.light }, { type: "label_inside_dtf" }], v.color).map((f) => ({
-            ...(f.id ? { id: f.id } : { url: f.url }),
-            type: f.type,
-            ...(f.options?.length ? { options: f.options } : {}),
-          })),
+    const body = (withLabel: boolean) => ({
+      sync_product: { external_id: `design-${draft.id}`, name: title },
+      sync_variants: blank.variants.map((v) => ({
+        external_id: `design-${draft.id}-${v.id}`,
+        variant_id: v.id,
+        retail_price: (prices.get(v.id)! / 100).toFixed(2),
+        files: orderableFiles([{ type: blank.placement, url: v.dark ? files.dark : files.light }, ...(withLabel ? [{ type: "label_inside_dtf" }] : [])], v.color).map((f) => ({
+          ...(f.id ? { id: f.id } : { url: f.url }),
+          type: f.type,
+          ...(f.options?.length ? { options: f.options } : {}),
         })),
-      },
+      })),
     });
+    const created = await printful<{ id: number }>("/store/products", { method: "POST", body: body(true) }).catch((e) => {
+      // If Printful won't take the neck label on a store product, make it without one rather than not at all.
+      if (e instanceof Error && /label/i.test(e.message)) return printful<{ id: number }>("/store/products", { method: "POST", body: body(false) });
+      throw e;
+    });
+    syncId = created.id;
     const { sync_variants } = await getStoreProduct(created.id);
     const productId = await addHiddenProduct({ phrase, cat, garment, blank, title, syncId: created.id, syncVariants: sync_variants });
     const mockupTask = await startMockups(blank, files).catch((e) => {
@@ -231,10 +235,11 @@ async function createDraft(cat: Category, phrase: Phrase, day: string, garment: 
       .set({ files, productId, printfulProductId: String(created.id), mockupTask })
       .where(eq(schema.designDrafts.id, draft.id));
   } catch (e) {
-    await db
-      .update(schema.designDrafts)
-      .set({ status: "failed", error: e instanceof Error ? e.message : String(e) })
-      .where(eq(schema.designDrafts.id, draft.id));
+    // Don't leave a half-made product in Printful.
+    if (syncId) await printful(`/store/products/${syncId}`, { method: "DELETE" }).catch(() => {});
+    const error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+    console.error("design draft failed", phrase.id, error);
+    await db.update(schema.designDrafts).set({ status: "failed", error }).where(eq(schema.designDrafts.id, draft.id));
     throw e;
   }
 }
@@ -414,7 +419,7 @@ async function draftCount() {
 }
 
 // How many drafts a day (Arsh chose 50 on Dec 19: 10 per category). Saved in settings from /admin/designs.
-type BotSettings = { perDay?: number; libraryDoneEmailedAt?: string };
+type BotSettings = { perDay?: number; libraryDoneEmailedAt?: string; failNoticeDay?: string };
 export const PER_DAY_CHOICES = [5, 10, 25, 50];
 
 export async function botSettings(): Promise<BotSettings> {
@@ -458,6 +463,8 @@ export async function makeNextBatch(now = new Date(), limit = BATCH()) {
   const blanks = blankCache();
   const out = { made: 0, left: all.length - todo.length, failed: [] as string[] };
   for (const { cat, phrase, index } of todo) {
+    // The same problem every time (say Printful refusing the product): stop instead of using up the library.
+    if (out.failed.length >= 3 && !out.made) break;
     const garment: Garment = index % 2 === 0 ? "tee" : "hoodie";
     try {
       await createDraft(cat, phrase, dayOf(now), garment, await blanks(garment), ++serial);
@@ -538,6 +545,17 @@ export async function runDesignBot(now = new Date()) {
       .where(inArray(schema.designDrafts.id, unsent.filter((d) => d.status === "ready" || d.status === "draft").map((d) => d.id)));
   }
 
+  // Nothing could be made today: say so once, with the error, instead of staying silent.
+  const failedToday = fresh.filter((d) => d.status === "failed");
+  if (fresh.length && failedToday.length === fresh.length && (await botSettings()).failNoticeDay !== day && recipients().length) {
+    await sendEmail({
+      to: recipients(),
+      subject: `Today's designs couldn't be made (${failedToday.length})`,
+      text: `The design bot drew ${failedToday.length} designs today but couldn't create them as products, so nothing is waiting for approval.\n\nError: ${failedToday[0].error ?? "unknown"}\n\nOnce it's fixed, press "Retry failed" on the Designs page: ${appUrl("/admin/designs")}`,
+    });
+    await saveBotSettings({ failNoticeDay: day });
+  }
+
   // Tell the owner once when the library runs out, so new phrases can be added.
   if (!left && !(await botSettings()).libraryDoneEmailedAt && recipients().length) {
     await sendEmail({
@@ -581,6 +599,23 @@ export async function draftsForAdmin(filter: { status?: "waiting" | "decided"; c
       const first = images?.[0] ?? d.files.dark ?? d.files.light ?? null;
       return { ...d, image: first };
     });
+}
+
+/**
+ * Forgets failed drafts so their phrases go back into the library (and today's count),
+ * then makes them again straight away. Returns what the new batch did.
+ */
+export async function retryFailedDrafts(now = new Date(), limit = BATCH()) {
+  const failed = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.status, "failed"));
+  for (const d of failed) {
+    if (d.printfulProductId) await printful(`/store/products/${d.printfulProductId}`, { method: "DELETE" }).catch(() => {});
+    if (d.productId) await db.delete(schema.products).where(eq(schema.products.id, d.productId));
+  }
+  for (let i = 0; i < failed.length; i += 50) {
+    await db.delete(schema.designDrafts).where(inArray(schema.designDrafts.id, failed.slice(i, i + 50).map((d) => d.id)));
+  }
+  const made = failed.length ? await makeNextBatch(now, limit) : { made: 0, left: 0, failed: [] as string[] };
+  return { cleared: failed.length, ...made };
 }
 
 export const WAITING: Draft["status"][] = ["draft", "ready", "emailed"];

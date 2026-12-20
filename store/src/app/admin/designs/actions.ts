@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin-auth";
-import { approveAllWaiting, decideDraft, designBotEnabled, draftsByIds, makeNextBatch, PER_DAY_CHOICES, runDesignBot, saveBotSettings } from "@/server/design-bot";
+import { approveAllWaiting, decideDraft, designBotEnabled, draftsByIds, makeNextBatch, PER_DAY_CHOICES, retryFailedDrafts, runDesignBot, saveBotSettings } from "@/server/design-bot";
 import type { ActionState } from "../actions";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -38,6 +38,21 @@ export async function makeDesignsNowAction(_: ActionState): Promise<ActionState>
     revalidatePath("/admin", "layout");
     if (made.failed.length) return { error: `Made ${made.made}. Problems: ${made.failed.slice(0, 5).join(" | ")}` };
     return { ok: made.made ? `Made ${made.made} new drafts. Mockups follow within about 20 minutes.` : "Nothing new to make." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+/** Clears failed drafts and makes them again (one batch now; the rest follow on the next runs today). */
+export async function retryFailedAction(_: ActionState): Promise<ActionState> {
+  await requireAdmin();
+  if (!designBotEnabled()) return { error: "The design bot is off (DESIGN_BOT=0) or Printful isn't connected." };
+  try {
+    const r = await retryFailedDrafts();
+    revalidatePath("/admin", "layout");
+    if (!r.cleared) return { ok: "No failed designs to retry." };
+    if (r.failed.length) return { error: `Cleared ${r.cleared} failed. Made ${r.made}. Still failing: ${r.failed.slice(0, 3).join(" | ")}` };
+    return { ok: `Cleared ${r.cleared} failed designs and made ${r.made} again. The rest follow every 20 minutes today.` };
   } catch (e) {
     return { error: msg(e) };
   }

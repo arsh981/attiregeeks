@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { db, schema } from "@/db";
 import { designBotEnabled, draftsForAdmin, PER_DAY_CHOICES, perDay, productTitle, WAITING } from "@/server/design-bot";
 import { ActionForm } from "../ui";
-import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, setPerDayAction } from "./actions";
+import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, retryFailedAction, setPerDayAction } from "./actions";
 
 export const metadata = { title: "Designs", robots: { index: false } };
 
@@ -29,6 +29,7 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
   const total = Object.values(PHRASES).flat().length;
   const items = all.filter((d) => (!cat || d.category === cat) && (!show || (show === "waiting") === WAITING.includes(d.status)));
   const waitingCount = all.filter((d) => WAITING.includes(d.status) && (!cat || d.category === cat)).length;
+  const failedRows = all.filter((d) => d.status === "failed");
   const link = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     const next = { category: cat, show: q.show as string | undefined, ...patch };
@@ -41,7 +42,7 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
     <>
       <h1 className="text-2xl font-bold tracking-tight">Designs</h1>
       <p className="mt-1 max-w-3xl text-sm text-neutral-600">
-        {`Every day after 9 AM Vancouver time the design bot makes ${quota} new designs from the library as hidden drafts, spread evenly over the categories, and emails you once they're ready. ${used.size} of ${total} library phrases used so far.`}{" "}
+        {`Every day from 10 AM Vancouver time (17:00 UTC) the design bot makes ${quota} new designs from the library as hidden drafts, spread evenly over the categories, and emails you once they're ready. ${used.size} of ${total} library phrases used so far.`}{" "}
         Approve puts a design live; Skip deletes it from Printful and the shop.
         {designBotEnabled() ? "" : " The bot is currently off (DESIGN_BOT=0 or Printful not connected)."}
       </p>
@@ -52,6 +53,7 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
         </ActionForm>
         <ActionForm action={makeDesignsNowAction} submit="Make the next batch now" pendingText="Designing… (about a minute)" className="space-y-2" />
         <ActionForm action={checkDesignsAction} submit="Check mockups now" className="space-y-2" />
+        {failedRows.length > 0 && <ActionForm action={retryFailedAction} submit={`Retry ${failedRows.length} failed`} pendingText="Retrying… (about a minute)" className="space-y-2" />}
         <form action={setPerDayAction} className="flex items-center gap-2 text-sm">
           <label htmlFor="perDay" className="text-neutral-600">Designs a day</label>
           <select id="perDay" name="perDay" defaultValue={quota} className="rounded-full border border-black/10 bg-white px-3 py-2">
@@ -62,6 +64,13 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
           <button className="rounded-full bg-white px-4 py-2 font-semibold text-neutral-700 ring-1 ring-black/10 hover:bg-neutral-100">Save</button>
         </form>
       </div>
+
+      {failedRows.length > 0 && (
+        <div className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-800">
+          <p className="font-semibold">{`${failedRows.length} designs couldn't be made, so they aren't waiting for approval.`}</p>
+          <p className="mt-1">{`Latest error: ${failedRows[0].error ?? "unknown"}`}</p>
+        </div>
+      )}
 
       <p className="mt-4 text-sm text-neutral-600">Phrases left: {CATEGORIES.map((c) => `${c.label} ${PHRASES[c.id].filter((p) => !used.has(p.id)).length}`).join(" · ")}</p>
 
