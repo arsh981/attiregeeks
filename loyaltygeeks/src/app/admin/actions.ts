@@ -133,13 +133,13 @@ export async function removeAdminAction(fd: FormData) {
 }
 
 export async function deleteBusinessAction(fd: FormData) {
-  await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin();
   let name = "";
   try {
-    name = (await deleteBusiness(str(fd, "orgId"), str(fd, "confirm"))).name;
+    name = (await deleteBusiness(str(fd, "orgId"), str(fd, "confirm"), auth.user.email)).name;
   } catch (e) {
-    back("/admin?view=all#accounts", errMsg(e), "error");
+    back("/admin?view=all", errMsg(e), "error");
   }
   revalidatePath("/admin");
-  back("/admin?view=all#accounts", `${name} was deleted`);
+  back("/admin?view=all", `${name} was deleted`);
 }
