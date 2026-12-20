@@ -7,6 +7,7 @@ import {
   addPlatformAdmin,
   adminCreateBusiness,
   adminSetupLink,
+  deleteBusiness,
   removePlatformAdmin,
   createSetupLink,
   extendTrial,
@@ -129,4 +130,16 @@ export async function removeAdminAction(fd: FormData) {
   }
   revalidatePath("/admin");
   back("/admin", "Admin removed");
+}
+
+export async function deleteBusinessAction(fd: FormData) {
+  await requirePlatformAdmin();
+  let name = "";
+  try {
+    name = (await deleteBusiness(str(fd, "orgId"), str(fd, "confirm"))).name;
+  } catch (e) {
+    back("/admin?view=all#accounts", errMsg(e), "error");
+  }
+  revalidatePath("/admin");
+  back("/admin?view=all#accounts", `${name} was deleted`);
 }

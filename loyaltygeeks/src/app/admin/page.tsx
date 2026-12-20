@@ -16,7 +16,7 @@ import {
   Td,
 } from "@/components/ui";
 import { removeAdminAction, updateAccessAction } from "./actions";
-import { AddAdminForm, AdminSetupLinkButton, CreateBusinessForm, SetupLinkButton } from "./forms";
+import { AddAdminForm, AdminSetupLinkButton, CreateBusinessForm, DeleteBusinessButton, SetupLinkButton } from "./forms";
 
 export const metadata: Metadata = {
   title: "LoyaltyGeeks",
@@ -68,6 +68,7 @@ function AccessForm({ b }: { b: Biz }) {
       ) : (
         <OpButton b={b} op="suspend" label="Pause" danger />
       )}
+      <DeleteBusinessButton orgId={b.id} name={b.name} />
     </div>
   );
 }

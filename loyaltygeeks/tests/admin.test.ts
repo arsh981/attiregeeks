@@ -8,6 +8,7 @@ import {
   addPlatformAdmin,
   adminCreateBusiness,
   adminSetupLink,
+  deleteBusiness,
   listPlatformAdmins,
   removePlatformAdmin,
   createSetupLink,
@@ -72,6 +73,36 @@ describe("platform admin", () => {
       await db.execute(sql`alter table platform_admins_hidden rename to platform_admins`);
       process.env.PLATFORM_ADMIN_EMAILS = "";
     }
+  });
+
+  it("deletes a business with its data and its team's logins, after the name is typed", async () => {
+    const b = await adminCreateBusiness({ businessName: "Gone Cafe", locationName: "Main", ownerName: "Gil", email: email(), trialDays: 14 });
+    await db.insert(schema.customers).values({ orgId: b.org.id, name: "Cus", email: "cus@test.dev" });
+    // A manager who also works at another business keeps their login.
+    const other = await adminCreateBusiness({ businessName: "Stay Cafe", locationName: "Main", ownerName: "Sam", email: email(), trialDays: 14 });
+    await db.insert(schema.memberships).values({ userId: other.user.id, orgId: b.org.id, role: "manager" });
+
+    await expect(deleteBusiness(b.org.id, "Gone")).rejects.toThrow(/Type the business name/);
+    expect(await deleteBusiness(b.org.id, "  gone cafe ")).toMatchObject({ name: "Gone Cafe", deletedUsers: 1 });
+    expect(await db.select().from(schema.organizations).where(eq(schema.organizations.id, b.org.id))).toHaveLength(0);
+    expect(await db.select().from(schema.customers).where(eq(schema.customers.orgId, b.org.id))).toHaveLength(0);
+    expect(await db.select().from(schema.users).where(eq(schema.users.id, b.user.id))).toHaveLength(0);
+    expect(await db.select().from(schema.users).where(eq(schema.users.id, other.user.id))).toHaveLength(1);
+    await expect(deleteBusiness(b.org.id, "Gone Cafe")).rejects.toThrow(/no longer exists/);
+  });
+
+  it("won't delete a business that has a platform admin or a live paid plan it can't cancel", async () => {
+    process.env.PLATFORM_ADMIN_EMAILS = "";
+    const a = await adminCreateBusiness({ businessName: "Admin Home", locationName: "Main", ownerName: "Ada", email: email(), trialDays: null });
+    process.env.PLATFORM_ADMIN_EMAILS = a.user.email;
+    await expect(deleteBusiness(a.org.id, "Admin Home")).rejects.toThrow(/platform admin/);
+    process.env.PLATFORM_ADMIN_EMAILS = "";
+
+    const p = await adminCreateBusiness({ businessName: "Paying Cafe", locationName: "Main", ownerName: "Pat", email: email(), trialDays: null });
+    await db.update(schema.organizations).set({ stripeSubscriptionId: "sub_123", subscriptionStatus: "active" }).where(eq(schema.organizations.id, p.org.id));
+    await expect(deleteBusiness(p.org.id, "Paying Cafe")).rejects.toThrow(/paid plan/);
+    await db.update(schema.organizations).set({ subscriptionStatus: "canceled" }).where(eq(schema.organizations.id, p.org.id));
+    expect((await deleteBusiness(p.org.id, "Paying Cafe")).name).toBe("Paying Cafe");
   });
 
   it("makes an existing business owner an admin without a new login", async () => {

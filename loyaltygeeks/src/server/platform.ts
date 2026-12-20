@@ -4,6 +4,7 @@ import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { hashPassword } from "@/lib/auth-hash";
 import { createBusiness } from "./onboarding";
+import { stripe, stripeEnabled } from "./stripe";
 
 /** Trial length given to businesses that sign up on their own. */
 export const SELF_SIGNUP_TRIAL_DAYS = 14;
@@ -382,4 +383,57 @@ export async function redeemSetupToken(token: string, password: string) {
       .where(and(eq(schema.setupTokens.userId, t.userId), isNull(schema.setupTokens.usedAt)));
     return t.userId;
   });
+}
+
+const ENDED_SUBSCRIPTION = ["canceled", "incomplete_expired"];
+
+/**
+ * Permanently deletes a business: its locations, customers, orders, wallet cards and
+ * everything else (all tables cascade from organizations), plus the logins of its team
+ * members who don't belong to any other business. A live plan subscription is canceled
+ * in Stripe first. Businesses with a platform admin on the team can't be deleted here,
+ * so nobody deletes their own login or another admin's by accident.
+ */
+export async function deleteBusiness(orgId: string, confirmName: string) {
+  const [o] = await db.select().from(org).where(eq(org.id, orgId));
+  if (!o) throw new Error("That business no longer exists");
+  if (confirmName.trim().toLowerCase() !== o.name.trim().toLowerCase()) {
+    throw new Error(`Type the business name exactly ("${o.name}") to delete it`);
+  }
+  const members = await db
+    .select({ id: schema.users.id, email: schema.users.email })
+    .from(schema.memberships)
+    .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+    .where(eq(schema.memberships.orgId, orgId));
+  for (const m of members) {
+    if (await isPlatformAdmin(m.email)) {
+      throw new Error(`${m.email} is a platform admin. Remove them as an admin first, then delete this business.`);
+    }
+  }
+  if (o.stripeSubscriptionId && !ENDED_SUBSCRIPTION.includes(o.subscriptionStatus ?? "")) {
+    if (!stripeEnabled()) throw new Error("This business has a paid plan, and Stripe isn't set up here to cancel it");
+    try {
+      await stripe().subscriptions.cancel(o.stripeSubscriptionId);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code !== "resource_missing") throw new Error("Couldn't cancel the plan in Stripe, so nothing was deleted");
+    }
+  }
+  const ids = members.map((m) => m.id);
+  const deletedUsers = await db.transaction(async (tx) => {
+    await tx.delete(org).where(eq(org.id, orgId));
+    if (!ids.length) return 0;
+    // Logins that belonged only to this business can't sign in anymore, so remove them too.
+    const gone = await tx
+      .delete(schema.users)
+      .where(
+        and(
+          inArray(schema.users.id, ids),
+          sql`not exists (select 1 from ${schema.memberships} m where m.user_id = ${schema.users.id})`,
+        ),
+      )
+      .returning({ id: schema.users.id });
+    return gone.length;
+  });
+  return { name: o.name, deletedUsers };
 }
