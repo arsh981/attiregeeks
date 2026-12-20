@@ -9,6 +9,7 @@ import { getLocations } from "@/server/queries";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, Stat, Table, Td } from "@/components/ui";
 import { addCustomerPurchase, adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
 import { cardUrl, walletStatus } from "@/server/wallet";
+import { deliveryConfigured } from "@/server/messaging";
 import { StatusBadge } from "../../orders/status";
 import { giveCredit } from "../../counter-actions";
 import { ACTION_LABELS, listActivity, listGiftCards } from "@/server/staff";
@@ -45,6 +46,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const [counter, gifts] = await Promise.all([listActivity({ orgId: auth.org.id, customerId: id, limit: 30 }), listGiftCards(auth.org.id, { customerId: id })]);
   const org = auth.org;
   const wallet = walletStatus();
+  const delivery = deliveryConfigured();
+  const cardMessage = `Here's your ${auth.org.name} rewards card: ${cardUrl(c.id)}`;
   const canRedeem = rewardsAvailable(c.pointsBalance, org.rewardThreshold) > 0;
   const rewards = await getRewards(org.id);
   const tier = tierFor(c.lifetimePoints, org.tiers);
@@ -166,17 +169,34 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 Open card
               </a>
               {c.phone && (
+                // Opens Messages on the phone/Mac with the link filled in. Works without a texting provider.
+                <a
+                  href={`sms:${c.phone}?&body=${encodeURIComponent(cardMessage)}`}
+                  className="text-sm font-medium text-brand-600 hover:underline"
+                >
+                  Text from my phone
+                </a>
+              )}
+              {c.email && (
+                <a
+                  href={`mailto:${c.email}?subject=${encodeURIComponent(`Your ${auth.org.name} rewards card`)}&body=${encodeURIComponent(cardMessage)}`}
+                  className="text-sm font-medium text-brand-600 hover:underline"
+                >
+                  Email from my app
+                </a>
+              )}
+              {c.phone && delivery.sms && (
                 <form action={sendCardLink}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="channel" value="sms" />
-                  <button className="text-sm font-medium text-brand-600 hover:underline">Text it</button>
+                  <button className="text-sm font-medium text-brand-600 hover:underline">Send text automatically</button>
                 </form>
               )}
-              {c.email && (
+              {c.email && delivery.email && (
                 <form action={sendCardLink}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="channel" value="email" />
-                  <button className="text-sm font-medium text-brand-600 hover:underline">Email it</button>
+                  <button className="text-sm font-medium text-brand-600 hover:underline">Send email automatically</button>
                 </form>
               )}
             </div>
