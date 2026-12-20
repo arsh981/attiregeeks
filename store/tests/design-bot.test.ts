@@ -98,7 +98,7 @@ describe("design bot", () => {
       const u = new URL(url);
       if (u.pathname === "/products/71" || u.pathname === "/products/380")
         return ok({
-          product: { type_name: u.pathname.endsWith("71") ? "T-Shirt" : "Hoodie", description: "Soft and light.", files: [{ type: "front_large" }, { type: "label_inside_dtf" }] },
+          product: { type_name: u.pathname.endsWith("71") ? "T-Shirt" : "Hoodie", description: "Soft and light.", files: [{ type: "front_large" }, { type: "label_inside" }, { type: "label_inside_dtf" }] },
           variants: [
             { id: 1, color: "Black", color_code: "#0b0b0b", size: "M", in_stock: true },
             { id: 2, color: "Black", color_code: "#0b0b0b", size: "2XL", in_stock: true },
@@ -157,7 +157,7 @@ describe("design bot", () => {
     const white = create.sync_variants.find((v) => v.variant_id === 3)!;
     expect(black.files[0]).toMatchObject({ type: "front_large", url: expect.stringMatching(/-dark\.png$/) });
     expect(white.files[0].url).toMatch(/-light\.png$/);
-    expect(black.files.some((f) => f.type === "label_inside_dtf")).toBe(true);
+    expect(black.files.some((f) => f.type === "label_inside" && !!f.id)).toBe(true);
     const price = (id: number) => create.sync_variants.find((v) => v.variant_id === id)!.retail_price;
     expect(Number(price(2)) - Number(price(1))).toBeCloseTo(3);
     expect([...r2.keys()].filter((k) => k.endsWith(".png")).length).toBe(10);
@@ -240,5 +240,17 @@ describe("design bot", () => {
     process.env.DESIGN_BOT = "0";
     expect(await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"))).toEqual({ skipped: "off" });
     delete process.env.DESIGN_BOT;
+  });
+});
+
+describe("design bot print files", () => {
+  it("uses the DTG inside label next to a DTG front, and none when the blank has no label", async () => {
+    const { designFiles } = await import("@/server/design-bot");
+    const files = { dark: "https://x/d.png", light: "https://x/l.png" };
+    const dark = designFiles({ placement: "front", labelType: "label_inside" }, { dark: true }, files);
+    expect(dark).toEqual([{ type: "front", url: files.dark }, { type: "label_inside", id: expect.any(Number) }]);
+    expect(dark.some((f) => f.type === "label_inside_dtf")).toBe(false);
+    expect(designFiles({ placement: "front", labelType: null }, { dark: false }, files)).toEqual([{ type: "front", url: files.light }]);
+    expect(designFiles({ placement: "front", labelType: "label_inside" }, { dark: false }, files, false)).toHaveLength(1);
   });
 });
