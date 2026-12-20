@@ -6,6 +6,7 @@ import {
   addAdminAction,
   adminSetupLinkAction,
   createBusinessAction,
+  deleteBusinessAction,
   newSetupLinkAction,
   type LinkState,
 } from "./actions";
@@ -123,6 +124,53 @@ export function AdminSetupLinkButton({ email }: { email: string }) {
       </button>
       {state.error && <p className="mt-1 text-xs text-red-600">{state.error}</p>}
       <CopyLink state={state} />
+    </form>
+  );
+}
+
+export function DeleteBusinessButton({ orgId, name }: { orgId: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-lg px-2 py-1 text-xs font-semibold text-red-700 ring-1 ring-red-300 hover:bg-red-50"
+      >
+        Delete
+      </button>
+    );
+  }
+  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+  return (
+    <form action={deleteBusinessAction} className="mt-2 w-full max-w-xs rounded-xl bg-red-50 p-3 ring-1 ring-red-200">
+      <input type="hidden" name="orgId" value={orgId} />
+      <p className="text-xs text-red-800">
+        This permanently deletes <b>{name}</b> with all its locations, customers, orders, points and wallet cards, and
+        its team&apos;s logins. A paid plan is canceled. This can&apos;t be undone.
+      </p>
+      <label className="mt-2 block text-xs font-medium text-red-900">
+        Type <b>{name}</b> to confirm
+        <input
+          name="confirm"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          autoComplete="off"
+          className="mt-1 w-full rounded-lg bg-white px-2 py-1 text-xs ring-1 ring-red-300"
+        />
+      </label>
+      <div className="mt-2 flex gap-2">
+        <button
+          disabled={!matches}
+          className="rounded-lg bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40"
+        >
+          Delete forever
+        </button>
+        <button type="button" onClick={() => { setOpen(false); setTyped(""); }} className="text-xs font-semibold text-slate-600 hover:underline">
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }
