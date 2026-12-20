@@ -9,7 +9,7 @@ import { slugify } from "@/lib/money";
 import { appUrl, ownerEmails } from "./config";
 import { sendEmail } from "./email";
 import { mediaBucket } from "./media";
-import { isDarkGarment, orderableFiles, printful, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
+import { isDarkGarment, labelFileId, printful, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
 import { pickProductType, variantOptions } from "./printful-sync";
 
 /**
@@ -95,6 +95,8 @@ type Blank = {
   typeName: string;
   description: string;
   placement: string;
+  /** The neck label placement that goes with a DTG front ("label_inside"), or null when the blank has none. */
+  labelType: string | null;
   printfile: { width: number; height: number; dpi: number };
   variants: { id: number; color: string; size: string; dark: boolean }[];
 };
@@ -115,6 +117,8 @@ export async function loadBlank(garment: Garment): Promise<Blank> {
   const catalog = await printful<{ product: { type_name?: string; description?: string; files?: { type: string }[] }; variants: CatalogVariant[] }>(`/products/${productId}`);
   const types = (catalog.product.files ?? []).map((f) => f.type);
   const placement = ["front_large", "front", "default"].find((t) => types.includes(t)) ?? "front";
+  // Printful refuses the DTF label ("label_inside_dtf") next to a DTG front, so use the DTG inside label.
+  const labelType = types.includes("label_inside") ? "label_inside" : null;
   const pf = await printful<{ printfiles: { printfile_id: number; width: number; height: number; dpi: number }[]; variant_printfiles: { variant_id: number; placements: Record<string, number> }[] }>(
     `/mockup-generator/printfiles/${productId}`,
   );
@@ -133,7 +137,7 @@ export async function loadBlank(garment: Garment): Promise<Blank> {
     .sort((a, b) => chosen.indexOf(a.color!) - chosen.indexOf(b.color!))
     .map((v) => ({ id: v.id, color: v.color!, size: v.size!, dark: luminanceDark(v.color_code) ?? isDarkGarment(v.color) }));
   if (!variants.length) throw new Error(`No colours to use on Printful product ${productId}`);
-  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", placement, printfile, variants };
+  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", placement, labelType, printfile, variants };
 }
 
 /** Same price the shop already charges for that exact blank, size and colour; else a sensible default. */
@@ -186,6 +190,14 @@ export function descriptionHtml(p: Phrase, cat: Category, blankDescription: stri
   return meaning + story + blank;
 }
 
+/** A variant's files: the design on the front, plus the logo neck label when the blank takes one. */
+export function designFiles(blank: Pick<Blank, "placement" | "labelType">, v: { dark: boolean }, files: { dark?: string; light?: string }, withLabel = true) {
+  const out: { type: string; url?: string; id?: number }[] = [{ type: blank.placement, url: v.dark ? files.dark : files.light }];
+  const labelId = withLabel && blank.labelType ? labelFileId(v.dark) : null;
+  if (labelId) out.push({ type: blank.labelType!, id: labelId });
+  return out;
+}
+
 async function createDraft(cat: Category, phrase: Phrase, day: string, garment: Garment, blank: Blank, serial: number) {
   const layout = pickLayout(phrase, serial + CATEGORIES.indexOf(cat), cat.id);
   const [draft] = await db.insert(schema.designDrafts).values({ day, category: cat.id, phraseId: phrase.id, layout, garment, serial }).returning();
@@ -211,11 +223,7 @@ async function createDraft(cat: Category, phrase: Phrase, day: string, garment: 
         external_id: `design-${draft.id}-${v.id}`,
         variant_id: v.id,
         retail_price: (prices.get(v.id)! / 100).toFixed(2),
-        files: orderableFiles([{ type: blank.placement, url: v.dark ? files.dark : files.light }, ...(withLabel ? [{ type: "label_inside_dtf" }] : [])], v.color).map((f) => ({
-          ...(f.id ? { id: f.id } : { url: f.url }),
-          type: f.type,
-          ...(f.options?.length ? { options: f.options } : {}),
-        })),
+        files: designFiles(blank, v, files, withLabel),
       })),
     });
     const created = await printful<{ id: number }>("/store/products", { method: "POST", body: body(true) }).catch((e) => {

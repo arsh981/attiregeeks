@@ -114,7 +114,7 @@ export type PrintfulOrderItem = {
 const LABEL_WHITE_FILE_ID = 659919572; // attire-white.png
 const LABEL_BLACK_FILE_ID = 660254825; // ag-png.png
 
-function labelFileId(dark: boolean): number | null {
+export function labelFileId(dark: boolean): number | null {
   const raw = (dark ? process.env.PRINTFUL_LABEL_WHITE_FILE_ID : process.env.PRINTFUL_LABEL_BLACK_FILE_ID)?.trim();
   if (raw === "off") return null;
   const n = raw ? Number(raw) : NaN;
