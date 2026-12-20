@@ -11,7 +11,8 @@ import { applyPoints, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
 import { deliver, sendMessage } from "@/server/messaging";
-import { cardUrl } from "@/server/wallet";
+import { cardUrl, updateGoogleClass } from "@/server/wallet";
+import { CARD_IMAGE_SPECS, saveCardDesign, type CardImageName } from "@/server/card-design";
 import { syncSubscriptionQuantity } from "@/server/billing";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
 import type { SegmentRules } from "@/db/schema";
@@ -511,4 +512,28 @@ export async function removeReward(fd: FormData) {
     .set({ active: false })
     .where(and(eq(schema.rewards.id, str(fd, "id")), eq(schema.rewards.orgId, auth.org.id)));
   back("/dashboard/program", "Reward removed");
+}
+
+// ---------- Wallet card design ----------
+
+/** Owner saves the card colors, logo and banner. Every customer's wallet card picks up the new look. */
+export async function saveCardDesignAction(fd: FormData) {
+  const auth = await requireAuth("owner");
+  try {
+    const images: Partial<Record<CardImageName, string>> = {};
+    for (const name of Object.keys(CARD_IMAGE_SPECS) as CardImageName[]) {
+      const v = fd.get(`img:${name}`);
+      if (typeof v === "string" && v) images[name] = v;
+    }
+    const remove = (["logo", "banner"] as const).filter((k) => fd.get(`remove:${k}`) === "1");
+    await saveCardDesign(auth.org.id, {
+      colors: { backgroundColor: str(fd, "backgroundColor"), textColor: str(fd, "textColor"), labelColor: str(fd, "labelColor") },
+      images,
+      remove,
+    });
+    await updateGoogleClass(auth.org.id).catch((e) => console.error("[wallet] Google design update failed", e));
+  } catch (e) {
+    back("/dashboard/wallet", errMsg(e), "error");
+  }
+  back("/dashboard/wallet", "Card design saved. Cards in customers' wallets update next time they open them.");
 }

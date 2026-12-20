@@ -1,12 +1,17 @@
 import QRCode from "qrcode";
 import { requireAuth } from "@/lib/auth";
-import { Badge, Card, Input, PageHeader } from "@/components/ui";
+import { Badge, Card, Flash, Input, PageHeader } from "@/components/ui";
+import { flashFrom } from "@/lib/forms";
+import { getCardDesign } from "@/server/card-design";
+import { CardDesigner } from "./card-designer";
 import { appUrl } from "@/server/messaging";
-import { walletStatus } from "@/server/wallet";
+import { cardImageUrl, walletStatus } from "@/server/wallet";
 
 /** Wallet cards: what customers get, the Join rewards link to share, and whether Apple/Google Wallet are on. */
-export default async function WalletPage() {
+export default async function WalletPage({ searchParams }: PageProps<"/dashboard/wallet">) {
   const auth = await requireAuth("owner");
+  const flash = flashFrom(await searchParams);
+  const design = await getCardDesign(auth.org.id);
   const org = auth.org;
   const wallet = walletStatus();
   const joinUrl = appUrl(`/s/${org.slug}/join`);
@@ -19,6 +24,16 @@ export default async function WalletPage() {
         title="Wallet cards"
         subtitle="Customers get a free rewards card they can add to Apple Wallet or Google Wallet. Points on it update by themselves."
       />
+      <Flash {...flash} />
+      <Card title="Card design" className="mb-6">
+        <p className="mb-4 text-sm text-slate-600">Make the card yours: your colors, logo and a banner image. This is what customers see in Apple Wallet and Google Wallet.</p>
+        <CardDesigner
+          orgName={org.name}
+          colors={{ backgroundColor: design.backgroundColor, textColor: design.textColor, labelColor: design.labelColor }}
+          logoUrl={design.images.includes("logo@2x.png") ? cardImageUrl(org.id, "logo@2x.png", design.version) : null}
+          bannerUrl={design.images.includes("strip@2x.png") ? cardImageUrl(org.id, "strip@2x.png", design.version) : null}
+        />
+      </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Share your Join rewards page">
           <p className="text-sm text-slate-600">

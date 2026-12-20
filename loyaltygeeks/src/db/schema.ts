@@ -467,3 +467,28 @@ export const cloverOrders = pgTable(
   },
   (t) => [uniqueIndex("clover_orders_merchant_order").on(t.merchantId, t.cloverOrderId)],
 );
+
+/** A business's wallet card look: colors (hex) and when it last changed (cache-busts images). */
+export const cardDesigns = pgTable("card_designs", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  backgroundColor: text("background_color").notNull(),
+  textColor: text("text_color").notNull(),
+  labelColor: text("label_color").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Card images a business uploaded (base64 PNG), by wallet file name, e.g. logo@2x.png, strip.png. */
+export const cardImages = pgTable(
+  "card_images",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    data: text("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("card_images_org_name").on(t.orgId, t.name)],
+);

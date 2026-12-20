@@ -4,13 +4,16 @@ import forge from "node-forge";
 import { db } from "@/db";
 import { createBusiness } from "@/server/onboarding";
 import { applyPoints, upsertCustomer } from "@/server/customers";
+import { imageNamesFor, saveCardDesign } from "@/server/card-design";
 import {
+  applePassJson,
   appleAuthToken,
   buildApplePass,
   cardSummary,
   cardToken,
   checkAppleAuth,
   getCardData,
+  googleLoyaltyClass,
   googleSaveUrl,
   registerAppleDevice,
   unregisterAppleDevice,
@@ -88,7 +91,7 @@ describe("wallet cards", () => {
     process.env.APPLE_WWDR_CERT = Buffer.from(certs.wwdr).toString("base64");
     expect(walletStatus().apple).toBe(true);
 
-    const pkpass = buildApplePass((await getCardData(customerId))!);
+    const pkpass = await buildApplePass((await getCardData(customerId))!);
     const text = pkpass.toString("latin1");
     expect(pkpass.subarray(0, 2).toString()).toBe("PK"); // a zip
     for (const f of ["pass.json", "manifest.json", "signature", "icon.png", "logo@2x.png"]) expect(text).toContain(f);
@@ -136,4 +139,49 @@ describe("wallet cards", () => {
     expect(claims.payload.loyaltyClasses[0].programLogo.sourceUri.uri).toBe("https://hub.example.com/loyalty/wallet/program-logo.png");
   });
 
+});
+
+describe("card design", () => {
+  // A valid 1x1 PNG stands in for each resized image.
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const all = (kind: "logo" | "banner") => Object.fromEntries(imageNamesFor(kind).map((n) => [n, `data:image/png;base64,${PNG}`]));
+  const colors = { backgroundColor: "#112233", textColor: "#ffffff", labelColor: "#aabbcc" };
+
+  it("rejects bad colors and half-uploaded images", async () => {
+    await expect(saveCardDesign(orgId, { colors: { ...colors, backgroundColor: "red" } })).rejects.toThrow(/color/);
+    await expect(saveCardDesign(orgId, { colors, images: { "logo.png": PNG } })).rejects.toThrow(/completely/);
+    await expect(saveCardDesign(orgId, { colors, images: { ...all("logo"), "logo.png": "bm90IGEgcG5n" } })).rejects.toThrow(/couldn't be read/);
+  });
+
+  it("puts the business's colors, logo and banner on Apple and Google cards", async () => {
+    await saveCardDesign(orgId, { colors, images: { ...all("logo"), ...all("banner") } });
+    const data = (await getCardData(customerId))!;
+    expect(data.design?.backgroundColor).toBe("#112233");
+    expect(data.design?.images).toContain("strip@2x.png");
+
+    const pass = applePassJson(data, { passTypeId: "pass.test.loyalty", teamId: "ABCDE12345" });
+    expect(pass.backgroundColor).toBe("rgb(17, 34, 51)");
+    expect(pass.labelColor).toBe("rgb(170, 187, 204)");
+    expect("logoText" in pass).toBe(false); // the logo carries the name
+
+    const cls = googleLoyaltyClass(data, "3388000000012345678");
+    expect(cls.hexBackgroundColor).toBe("#112233");
+    expect(cls.programLogo.sourceUri.uri).toContain(`/api/wallet/image/${orgId}/google-logo.png?v=`);
+    expect(cls.heroImage?.sourceUri.uri).toContain("hero.png");
+
+    const certs = testCertificates();
+    process.env.APPLE_PASS_CERT = Buffer.from(certs.cert).toString("base64");
+    process.env.APPLE_PASS_KEY = certs.key;
+    process.env.APPLE_WWDR_CERT = Buffer.from(certs.wwdr).toString("base64");
+    const pkpass = await buildApplePass(data);
+    expect(pkpass.toString("latin1")).toContain("strip@2x.png");
+    delete process.env.APPLE_PASS_CERT;
+  });
+
+  it("goes back to the default logo when removed", async () => {
+    await saveCardDesign(orgId, { colors, remove: ["logo"] });
+    const d = (await getCardData(customerId))!.design!;
+    expect(d.images.some((n) => n.startsWith("logo"))).toBe(false);
+    expect(d.images).toContain("hero.png");
+  });
 });

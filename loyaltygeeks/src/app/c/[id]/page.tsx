@@ -2,7 +2,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { WalletButtons } from "@/components/wallet-buttons";
 import { getRewards } from "@/server/customers";
-import { cardSummary, getCardData, scanUrl, verifyCardToken, walletStatus } from "@/server/wallet";
+import { cardImageUrl, cardSummary, getCardData, scanUrl, verifyCardToken, walletStatus } from "@/server/wallet";
 
 /** A customer's loyalty card: points, progress to the next reward, QR code and wallet buttons. */
 export default async function CardPage({ params, searchParams }: PageProps<"/c/[id]">) {
@@ -24,6 +24,10 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
   const qr = await QRCode.toString(scanUrl(customer.id), { type: "svg", margin: 0, color: { dark: "#1e1b4b", light: "#ffffff" } });
   const wallets = walletStatus();
   const rewards = await getRewards(org.id);
+  // The business's own card design, if they set one.
+  const d = data.design;
+  const custom = d && d.version > 0 ? { backgroundColor: d.backgroundColor, color: d.textColor } : undefined;
+  const logo = d?.images.includes("logo@2x.png") ? cardImageUrl(org.id, "logo@2x.png", d.version) : null;
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8">
@@ -33,10 +37,15 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
             Welcome to {org.name} Rewards! Save this card so you can show it at the counter.
           </p>
         )}
-        <div className="bg-brand-gradient relative overflow-hidden rounded-3xl p-6 text-white shadow-lift">
+        <div className={`${custom ? "" : "bg-brand-gradient"} relative overflow-hidden rounded-3xl p-6 text-white shadow-lift`} style={custom}>
           <div className="absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
           <div className="relative flex items-center justify-between">
-            <div className="font-semibold">{org.name}</div>
+            {logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logo} alt={org.name} className="h-9 max-w-[60%] object-contain object-left" />
+            ) : (
+              <div className="font-semibold">{org.name}</div>
+            )}
             {s.tier ? (
               <div className="rounded-full bg-white/20 px-3 py-0.5 text-xs font-semibold tracking-wide uppercase">{s.tier}</div>
             ) : (
