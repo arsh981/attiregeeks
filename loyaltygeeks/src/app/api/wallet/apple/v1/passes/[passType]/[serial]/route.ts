@@ -8,7 +8,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/wallet/apple/v1/
   if (!checkAppleAuth(serial, req.headers.get("authorization"))) return new Response(null, { status: 401 });
   const data = await getCardData(serial);
   if (!data) return new Response(null, { status: 404 });
-  return new Response(new Uint8Array(buildApplePass(data)), {
+  return new Response(new Uint8Array(await buildApplePass(data)), {
     headers: {
       "content-type": "application/vnd.apple.pkpass",
       "last-modified": data.customer.walletUpdatedAt.toUTCString(),

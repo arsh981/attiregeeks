@@ -8,7 +8,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/wallet/apple/car
   if (!appleConfig()) return new Response("Apple Wallet cards aren't set up yet.", { status: 503 });
   const data = await getCardData(id);
   if (!data) return new Response("Card not found.", { status: 404 });
-  const pass = buildApplePass(data);
+  const pass = await buildApplePass(data);
   return new Response(new Uint8Array(pass), {
     headers: {
       "content-type": "application/vnd.apple.pkpass",

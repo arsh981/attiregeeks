@@ -7,6 +7,7 @@ import { db, schema } from "@/db";
 import { currencySymbol, formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
 import { appUrl } from "@/server/messaging";
 import { PASS_IMAGES } from "@/server/wallet-images";
+import { getCardDesign, getCardImageFiles, hexToRgb, APPLE_IMAGE_NAMES, DEFAULT_DESIGN, type CardDesign } from "@/server/card-design";
 
 /**
  * Digital loyalty cards for Apple Wallet and Google Wallet.
@@ -22,7 +23,7 @@ import { PASS_IMAGES } from "@/server/wallet-images";
 
 type Customer = typeof schema.customers.$inferSelect;
 type Org = typeof schema.organizations.$inferSelect;
-export type CardData = { customer: Customer; org: Org };
+export type CardData = { customer: Customer; org: Org; design?: CardDesign };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID.test(s);
@@ -126,7 +127,8 @@ export async function getCardData(customerId: string): Promise<CardData | null> 
     .from(schema.customers)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.customers.orgId))
     .where(eq(schema.customers.id, customerId));
-  return row ?? null;
+  if (!row) return null;
+  return { ...row, design: await getCardDesign(row.org.id) };
 }
 
 export function cardSummary({ customer, org }: CardData) {
@@ -162,6 +164,7 @@ export function checkAppleAuth(customerId: string, header: string | null) {
 
 export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId: string }) {
   const s = cardSummary(data);
+  const d = data.design ?? DEFAULT_DESIGN;
   const serviceUrl = appUrl("/api/wallet/apple");
   return {
     formatVersion: 1,
@@ -170,10 +173,10 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
     serialNumber: data.customer.id,
     organizationName: data.org.name,
     description: `${data.org.name} rewards card`,
-    logoText: data.org.name,
-    foregroundColor: "rgb(255, 255, 255)",
-    labelColor: "rgb(233, 213, 255)",
-    backgroundColor: "rgb(109, 40, 217)",
+    ...(!d.images.includes("logo.png") && { logoText: data.org.name }),
+    foregroundColor: hexToRgb(d.textColor),
+    labelColor: hexToRgb(d.labelColor),
+    backgroundColor: hexToRgb(d.backgroundColor),
     // Apple only talks to an https web service.
     ...(serviceUrl.startsWith("https://") && { webServiceURL: serviceUrl, authenticationToken: appleAuthToken(data.customer.id) }),
     barcodes: [{ format: "PKBarcodeFormatQR", message: scanUrl(data.customer.id), messageEncoding: "iso-8859-1", altText: `Member ${s.member}` }],
@@ -195,11 +198,15 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
   };
 }
 
-export function buildApplePass(data: CardData): Buffer {
+export async function buildApplePass(data: CardData): Promise<Buffer> {
   const cfg = appleConfig();
   if (!cfg) throw new Error("Apple Wallet isn't set up yet");
   const files: Record<string, Buffer> = { "pass.json": Buffer.from(JSON.stringify(applePassJson(data, cfg))) };
   for (const [name, b64] of Object.entries(PASS_IMAGES)) files[name] = Buffer.from(b64, "base64");
+  // The business's own logo, icon and banner replace the defaults.
+  if (data.design?.images.length) {
+    Object.assign(files, await getCardImageFiles(data.org.id, APPLE_IMAGE_NAMES));
+  }
   const pass = new PKPass(files, {
     wwdr: cfg.wwdr,
     signerCert: cfg.cert,
@@ -315,16 +322,30 @@ export function googleIds(data: CardData, issuerId: string) {
   return { classId: `${issuerId}.lg-${data.org.id}`, objectId: `${issuerId}.lg-${data.customer.id}` };
 }
 
+/** Public URL of one of the business's uploaded card images (Google fetches these). */
+export function cardImageUrl(orgId: string, name: string, version: number) {
+  return appUrl(`/api/wallet/image/${orgId}/${name}?v=${version}`);
+}
+
 export function googleLoyaltyClass(data: CardData, issuerId: string) {
+  const d = data.design ?? DEFAULT_DESIGN;
+  const hasLogo = d.images.includes("google-logo.png");
+  const hasHero = d.images.includes("hero.png");
   return {
-    id: googleIds(data, issuerId).classId,
+    id: `${issuerId}.lg-${data.org.id}`,
     issuerName: data.org.name,
     programName: `${data.org.name} Rewards`,
     programLogo: {
-      sourceUri: { uri: appUrl("/wallet/program-logo.png") },
+      sourceUri: { uri: hasLogo ? cardImageUrl(data.org.id, "google-logo.png", d.version) : appUrl("/wallet/program-logo.png") },
       contentDescription: { defaultValue: { language: "en-US", value: `${data.org.name} logo` } },
     },
-    hexBackgroundColor: "#6d28d9",
+    ...(hasHero && {
+      heroImage: {
+        sourceUri: { uri: cardImageUrl(data.org.id, "hero.png", d.version) },
+        contentDescription: { defaultValue: { language: "en-US", value: `${data.org.name}` } },
+      },
+    }),
+    hexBackgroundColor: d.backgroundColor,
     reviewStatus: "UNDER_REVIEW",
   };
 }
@@ -410,6 +431,24 @@ export async function updateGoogleCard(data: CardData) {
   });
   // 404: the link was handed out but the customer never saved the card.
   if (!res.ok && res.status !== 404) console.error(`[wallet] Google card update failed (${res.status})`);
+}
+
+/** After a business changes its card look: update the Google Wallet card design (if it was created). */
+export async function updateGoogleClass(orgId: string) {
+  const cfg = googleConfig();
+  if (!cfg) return;
+  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, orgId));
+  if (!org) return;
+  const data = { org, design: await getCardDesign(orgId) } as CardData;
+  const cls = googleLoyaltyClass(data, cfg.issuerId);
+  const token = await googleAccessToken();
+  const res = await fetch(`https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(cls.id)}`, {
+    method: "PUT",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(cls),
+  });
+  // 404: no customer has saved a Google card yet, so the design is created on first save.
+  if (!res.ok && res.status !== 404) console.error(`[wallet] Google card design update failed (${res.status})`);
 }
 
 export async function markGoogleCardIssued(customerId: string) {

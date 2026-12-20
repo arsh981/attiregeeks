@@ -17,7 +17,10 @@ const nextConfig: NextConfig = {
   // "workerd" entry, which talks to the database over Workers sockets (with TLS for Neon).
   // Bundled, it would use the Node entry, whose TLS upgrade doesn't work on Workers.
   serverExternalPackages: ["postgres"],
-  experimental: allowedOrigins.length ? { serverActions: { allowedOrigins } } : undefined,
+  experimental: {
+    // Card design uploads send a logo and banner in several sizes (PNG), well over the 1 MB default.
+    serverActions: { bodySizeLimit: "10mb", ...(allowedOrigins.length && { allowedOrigins }) },
+  },
   turbopack: {
     rules: {
       "*.css": {
