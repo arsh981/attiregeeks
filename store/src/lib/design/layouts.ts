@@ -327,18 +327,29 @@ const TOP = 140;
 /**
  * The print file as SVG. Without `canvas` it is trimmed to the artwork (handy for previews).
  * With `canvas` (the print area's pixel size) it has the print area's shape, with the
- * artwork centred near the top at up to `maxWidth` of its width, because Printful
- * stretches a file to fill the print area.
+ * artwork centred across at up to `maxWidth` of its width, starting `top` of the way down
+ * and ending above `bottom`, because Printful stretches a file to fill the print area.
  * Fonts are named by family; logos use "asset:" links the renderer fills in.
  */
-export function designSvg(input: { phrase: Phrase; layout: LayoutId; ink: Ink; category: string; serial: number; canvas?: { width: number; height: number }; maxWidth?: number }) {
+export function designSvg(input: {
+  phrase: Phrase;
+  layout: LayoutId;
+  ink: Ink;
+  category: string;
+  serial: number;
+  canvas?: { width: number; height: number };
+  maxWidth?: number;
+  top?: number;
+  bottom?: number;
+}) {
   const { svg, bottom } = RENDER[input.layout]({ p: input.phrase, ink: input.ink, category: input.category, serial: input.serial });
   const artH = Math.ceil(bottom + 60 - TOP);
   const head = (w: number, h: number, vb: string) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="${vb}">`;
   if (!input.canvas) return { svg: `${head(W, artH, `0 ${TOP} ${W} ${artH}`)}${svg}</svg>`, width: W, height: artH };
   const ch = Math.round((W * input.canvas.height) / input.canvas.width);
-  const s = Math.min(input.maxWidth ?? 0.78, (ch * 0.9) / artH);
+  const top = input.top ?? 0.03;
+  const s = Math.min(input.maxWidth ?? 0.78, (ch * ((input.bottom ?? 0.93) - top)) / artH);
   const tx = (W - W * s) / 2;
-  const ty = ch * 0.03 - TOP * s;
+  const ty = ch * top - TOP * s;
   return { svg: `${head(W, ch, `0 0 ${W} ${ch}`)}<g transform="translate(${r1(tx)} ${r1(ty)}) scale(${s.toFixed(4)})">${svg}</g></svg>`, width: W, height: ch };
 }

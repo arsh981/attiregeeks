@@ -190,6 +190,16 @@ export function descriptionHtml(p: Phrase, cat: Category, blankDescription: stri
   return meaning + story + blank;
 }
 
+/**
+ * Where the art sits in the print area. The areas start close to the collar, so the art
+ * starts a little lower (chest height) and fills more of the width; the hoodie's art
+ * stays clear of the front pocket.
+ */
+export const PLACEMENT: Record<Garment, { maxWidth: number; top: number; bottom: number }> = {
+  tee: { maxWidth: 0.88, top: 0.1, bottom: 0.92 },
+  hoodie: { maxWidth: 0.85, top: 0.12, bottom: 0.84 },
+};
+
 /** A variant's files: the design on the front, plus the logo neck label when the blank takes one. */
 export function designFiles(blank: Pick<Blank, "placement" | "labelType">, v: { dark: boolean }, files: { dark?: string; light?: string }, withLabel = true) {
   const out: { type: string; url?: string; id?: number }[] = [{ type: blank.placement, url: v.dark ? files.dark : files.light }];
@@ -211,7 +221,7 @@ async function createDraft(cat: Category, phrase: Phrase, day: string, garment: 
     for (const shade of ["dark", "light"] as const) {
       if (!blank.variants.some((v) => v.dark === (shade === "dark"))) continue;
       const ink: Ink = shade === "dark" ? cat.onDark : cat.onLight;
-      const { svg } = designSvg({ phrase, layout, ink, category: cat.label, serial, canvas: printfile, maxWidth: garment === "hoodie" ? 0.72 : 0.78 });
+      const { svg } = designSvg({ phrase, layout, ink, category: cat.label, serial, canvas: printfile, ...PLACEMENT[garment] });
       files[shade] = await renderToR2(svg, width, `designs/${day}/${phrase.id}-${shade}.png`);
     }
 
@@ -613,8 +623,8 @@ export async function draftsForAdmin(filter: { status?: "waiting" | "decided"; c
  * Forgets failed drafts so their phrases go back into the library (and today's count),
  * then makes them again straight away. Returns what the new batch did.
  */
-export async function retryFailedDrafts(now = new Date(), limit = BATCH()) {
-  const failed = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.status, "failed"));
+export async function retryFailedDrafts(now = new Date(), limit = BATCH(), statuses: Draft["status"][] = ["failed"]) {
+  const failed = await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, statuses));
   for (const d of failed) {
     if (d.printfulProductId) await printful(`/store/products/${d.printfulProductId}`, { method: "DELETE" }).catch(() => {});
     if (d.productId) await db.delete(schema.products).where(eq(schema.products.id, d.productId));

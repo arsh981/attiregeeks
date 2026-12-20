@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { db, schema } from "@/db";
 import { designBotEnabled, draftsForAdmin, PER_DAY_CHOICES, perDay, productTitle, WAITING } from "@/server/design-bot";
 import { ActionForm } from "../ui";
-import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, retryFailedAction, setPerDayAction } from "./actions";
+import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, remakeWaitingAction, retryFailedAction, setPerDayAction } from "./actions";
 
 export const metadata = { title: "Designs", robots: { index: false } };
 
@@ -29,6 +29,7 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
   const total = Object.values(PHRASES).flat().length;
   const items = all.filter((d) => (!cat || d.category === cat) && (!show || (show === "waiting") === WAITING.includes(d.status)));
   const waitingCount = all.filter((d) => WAITING.includes(d.status) && (!cat || d.category === cat)).length;
+  const allWaiting = all.filter((d) => WAITING.includes(d.status)).length;
   const failedRows = all.filter((d) => d.status === "failed");
   const link = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -53,6 +54,7 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
         </ActionForm>
         <ActionForm action={makeDesignsNowAction} submit="Make the next batch now" pendingText="Designing… (about a minute)" className="space-y-2" />
         <ActionForm action={checkDesignsAction} submit="Check mockups now" className="space-y-2" />
+        {allWaiting > 0 && <ActionForm action={remakeWaitingAction} submit={`Remake all ${allWaiting} waiting`} pendingText="Remaking… (about a minute)" className="space-y-2" />}
         {failedRows.length > 0 && <ActionForm action={retryFailedAction} submit={`Retry ${failedRows.length} failed`} pendingText="Retrying… (about a minute)" className="space-y-2" />}
         <form action={setPerDayAction} className="flex items-center gap-2 text-sm">
           <label htmlFor="perDay" className="text-neutral-600">Designs a day</label>
