@@ -162,6 +162,7 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
     };
   }
   const hasBanner = !!bannerImg || !!savedBanner;
+  const showBanner = hasBanner && !remove.banner;
 
   const colorField = (key: keyof CardColors, label: string) => (
     <label className="flex items-center justify-between gap-3 text-sm">
@@ -204,7 +205,7 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
 
         <div className="space-y-1 text-sm">
           <div className="font-medium">Banner image</div>
-          <p className="text-xs text-slate-500">A wide photo, like your food or shop. It&apos;s shown across the card behind the points.</p>
+          <p className="text-xs text-slate-500">A wide photo, like your food or shop. It&apos;s shown across the card, with the points just below it.</p>
           <p className="text-xs text-slate-500">
             <span className="font-medium text-slate-700">Best size: 1125 × 369 pixels</span> (about 3 wide to 1 tall) or bigger, PNG or JPG.
           </p>
@@ -294,19 +295,22 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
                 <img src={savedBanner} alt="" className="absolute inset-0 h-full w-full object-cover" />
               )
             )}
-            <div className="pointer-events-none absolute bottom-2 left-4">
-              <div className="text-[10px] font-semibold uppercase" style={{ color: colors.labelColor }}>
-                Points
+            {/* Without a banner the points sit big on the card color; with one they move below it. */}
+            {!showBanner && (
+              <div className="pointer-events-none absolute bottom-2 left-4">
+                <div className="text-[10px] font-semibold uppercase" style={{ color: colors.labelColor }}>
+                  Points
+                </div>
+                <div className="text-3xl font-light">1,250</div>
               </div>
-              <div className="text-3xl font-light">1,250</div>
-            </div>
+            )}
           </div>
-          <div className="flex justify-between px-4 py-3 text-sm">
+          <div className="flex justify-between px-4 pt-3 text-sm">
             <div>
               <div className="text-[10px] font-semibold uppercase" style={{ color: colors.labelColor }}>
-                Name
+                {showBanner ? "Points" : "Name"}
               </div>
-              Alex
+              {showBanner ? <span className="text-lg">1,250</span> : "Alex"}
             </div>
             <div className="text-right">
               <div className="text-[10px] font-semibold uppercase" style={{ color: colors.labelColor }}>
@@ -315,6 +319,15 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
               250 points to go
             </div>
           </div>
+          {showBanner && (
+            <div className="px-4 pt-2 text-sm">
+              <div className="text-[10px] font-semibold uppercase" style={{ color: colors.labelColor }}>
+                Name
+              </div>
+              Alex
+            </div>
+          )}
+          <div className="pb-3" />
           <div className="flex justify-center pb-5 pt-2">
             <div className="h-24 w-24 rounded-lg bg-white" />
           </div>

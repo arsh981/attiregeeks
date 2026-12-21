@@ -167,6 +167,8 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
   const s = cardSummary(data);
   const d = data.design ?? DEFAULT_DESIGN;
   const serviceUrl = appUrl("/api/wallet/apple");
+  const hasBanner = d.images.some((n) => n.startsWith("strip"));
+  const balanceField = { key: "balance", label: "POINTS", value: s.balance, changeMessage: "You now have %@ points" };
   return {
     formatVersion: 1,
     passTypeIdentifier: cfg.passTypeId,
@@ -185,11 +187,24 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
       headerFields: s.tier
         ? [{ key: "tier", label: "TIER", value: s.tier, changeMessage: "You're now %@!" }]
         : [{ key: "member", label: "MEMBER", value: s.member }],
-      primaryFields: [{ key: "balance", label: "POINTS", value: s.balance, changeMessage: "You now have %@ points" }],
-      secondaryFields: [
-        { key: "name", label: "NAME", value: s.name },
-        { key: "reward", label: "NEXT REWARD", value: s.nextReward, changeMessage: "%@" },
-      ],
+      // Apple draws primary fields on top of the banner (strip) image, where a busy picture
+      // makes the number hard to read. With a banner, points move to the row below it.
+      ...(hasBanner
+        ? {
+            primaryFields: [],
+            secondaryFields: [
+              balanceField,
+              { key: "reward", label: "NEXT REWARD", value: s.nextReward, changeMessage: "%@" },
+            ],
+            auxiliaryFields: [{ key: "name", label: "NAME", value: s.name }],
+          }
+        : {
+            primaryFields: [balanceField],
+            secondaryFields: [
+              { key: "name", label: "NAME", value: s.name },
+              { key: "reward", label: "NEXT REWARD", value: s.nextReward, changeMessage: "%@" },
+            ],
+          }),
       backFields: [
         ...(s.tierLine ? [{ key: "tierLine", label: "Your tier", value: s.tierLine }] : []),
         { key: "how", label: "How it works", value: s.howItWorks },
