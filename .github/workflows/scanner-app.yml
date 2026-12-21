@@ -71,7 +71,7 @@ jobs:
   # Capacitor 9 needs Xcode 27, which GitHub does not offer dependably yet, so the app stays on 8.
   ios:
     if: github.event_name == 'pull_request' || inputs.ios
-    runs-on: macos-26
+    runs-on: macos-26-intel # the arm64 Macs are often out of capacity
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -83,7 +83,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO -quiet
           SIM=$(xcrun simctl list devices available | grep -E "iPhone .*Pro Max" | tail -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot "$SIM" && xcrun simctl bootstatus "$SIM"
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/App.app
