@@ -189,6 +189,9 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
         <div className="space-y-1 text-sm">
           <div className="font-medium">Logo</div>
           <p className="text-xs text-slate-500">A wide logo with a see-through background (PNG) looks best. It also becomes the card&apos;s icon.</p>
+          <p className="text-xs text-slate-500">
+            <span className="font-medium text-slate-700">Best size: 480 × 150 pixels</span> or bigger.
+          </p>
           <div className="flex items-center gap-3">
             <input type="file" accept="image/*" onChange={(e) => pickLogo(e.target.files?.[0])} className="text-xs" aria-label="Upload logo" />
             {logo && (
@@ -202,6 +205,9 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
         <div className="space-y-1 text-sm">
           <div className="font-medium">Banner image</div>
           <p className="text-xs text-slate-500">A wide photo, like your food or shop. It&apos;s shown across the card behind the points.</p>
+          <p className="text-xs text-slate-500">
+            <span className="font-medium text-slate-700">Best size: 1125 × 369 pixels</span> (about 3 wide to 1 tall) or bigger, PNG or JPG.
+          </p>
           <div className="flex items-center gap-3">
             <input type="file" accept="image/*" onChange={(e) => pickBanner(e.target.files?.[0])} className="text-xs" aria-label="Upload banner image" />
             {hasBanner && (
@@ -210,6 +216,11 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
               </button>
             )}
           </div>
+          {bannerImg && (bannerImg.naturalWidth < 1125 || bannerImg.naturalHeight < 369) && (
+            <p className="text-xs text-amber-700">
+              This image is {bannerImg.naturalWidth} × {bannerImg.naturalHeight} pixels, smaller than 1125 × 369, so it may look blurry on the card.
+            </p>
+          )}
           {bannerImg ? (
             <div className="mt-2 space-y-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
               <p className="text-xs text-slate-600">Drag the banner in the preview to move it. Use the slider to zoom and crop.</p>
