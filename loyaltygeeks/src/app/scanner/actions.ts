@@ -4,6 +4,7 @@ import { and, eq, or } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
+import { destroySession } from "@/lib/auth";
 import { back, cents, errMsg, optStr, str } from "@/lib/forms";
 import { formatMoney, normalizeEmail, normalizePhone } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
@@ -42,6 +43,12 @@ export async function lookupCustomer(fd: FormData) {
     .limit(1);
   if (!c) back("/scanner", "No customer with that phone or email", "error");
   redirect(`/scanner/c/${c.id}`);
+}
+
+/** Log out on a shared phone, ready for the next person's login. */
+export async function scannerLogout() {
+  await destroySession();
+  redirect(`/login?next=${encodeURIComponent("/scanner")}`);
 }
 
 /** Pick which branch this phone is working at. */

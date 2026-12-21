@@ -1,0 +1,110 @@
+# Builds the LoyaltyGeeks Scanner phone app. Pull requests check that both apps compile.
+# Run it by hand ("Run workflow") for store builds: a signed .aab for Google Play and an
+# iPhone build sent to TestFlight. Setup: loyaltygeeks-scanner-app/README.md
+name: Scanner app
+
+on:
+  pull_request:
+    paths:
+      - "loyaltygeeks-scanner-app/**"
+      - ".github/workflows/scanner-app.yml"
+  workflow_dispatch:
+    inputs:
+      android:
+        description: Build for Google Play
+        type: boolean
+        default: true
+      ios:
+        description: Build and send to TestFlight
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: loyaltygeeks-scanner-app
+
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  android:
+    if: github.event_name == 'pull_request' || inputs.android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: loyaltygeeks-scanner-app/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Compile (pull request check)
+        if: github.event_name == 'pull_request'
+        run: cd android && ./gradlew --no-daemon assembleDebug bundleRelease
+      - name: Signed build for Google Play
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SCANNER_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCANNER_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.SCANNER_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: scanner
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Add the SCANNER_ANDROID_* secrets first (see README)"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          cd android && ./gradlew --no-daemon bundleRelease
+          rm "$ANDROID_KEYSTORE_PATH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ github.event_name == 'pull_request' && 'test-apk' || 'google-play' }}
+          path: |
+            ${{ github.event_name == 'pull_request' && 'loyaltygeeks-scanner-app/android/app/build/outputs/apk/debug/*.apk' || 'loyaltygeeks-scanner-app/android/app/build/outputs/bundle/release/*.aab' }}
+
+  ios:
+    if: github.event_name == 'pull_request' || inputs.ios
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: loyaltygeeks-scanner-app/package-lock.json }
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Run in the iPhone simulator (pull request check)
+        if: github.event_name == 'pull_request'
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+          SIM=$(xcrun simctl list devices available | grep -E "iPhone .*Pro Max" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$SIM" && xcrun simctl bootstatus "$SIM"
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$SIM" com.attiregeeks.loyaltyscanner
+          sleep 25
+          xcrun simctl io "$SIM" screenshot "$RUNNER_TEMP/iphone.png"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with: { name: iphone-screenshot, path: "${{ runner.temp }}/iphone.png" }
+      - name: Archive
+        if: github.event_name == 'workflow_dispatch'
+        # Unsigned here; the export step signs it with Apple's cloud-managed certificate.
+        run: |
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Sign and send to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ASC_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          test -n "$ASC_KEY_P8" || { echo "::error::Add the APP_STORE_CONNECT_* secrets first (see README)"; exit 1; }
+          KEY="$RUNNER_TEMP/asc.p8"; printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist ios/ExportOptions.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          rm "$KEY"

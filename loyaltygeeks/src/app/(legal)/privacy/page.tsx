@@ -43,6 +43,13 @@ export default function PrivacyPage() {
         any time from Dashboard &gt; POS integrations or by uninstalling the app in Clover.
       </p>
 
+      <h2>LoyaltyGeeks Scanner phone app</h2>
+      <p>
+        The staff app uses the phone&apos;s camera to read rewards cards and gift cards and to take receipt photos. Scanning happens
+        on the phone and camera video is never saved or sent. Receipt photos are only sent when staff attach one to a purchase. Scans
+        made with no connection stay on the phone until they sync. The app has no ads and no tracking.
+      </p>
+
       <h2>How we use information</h2>
       <ul>
         <li>To run rewards programs: track points, tiers and rewards, and show customers their card.</li>

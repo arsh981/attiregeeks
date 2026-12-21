@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { Icon, type IconName } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
+import { buzz } from "./native";
 import { basePath, enqueue, listQueue, onQueueChange, removeQueued, syncQueue, type QueuedScan } from "./offline";
 
 // ---------- Connection ----------
@@ -71,7 +72,7 @@ export function SyncStatus({ currency }: { currency?: string }) {
       const r = await syncQueue().catch(() => ({ sent: 0, failed: 0 }));
       setBusy(false);
       if (r.sent) {
-        navigator.vibrate?.(40);
+        buzz();
         router.refresh();
       }
     };
@@ -147,6 +148,23 @@ export function SyncStatus({ currency }: { currency?: string }) {
         </Sheet>
       )}
     </>
+  );
+}
+
+/** Log out, unless scans are still waiting to sync: they'd be sent under the next person's name. */
+export function LogoutButton({ action, name }: { action: () => Promise<void>; name: string }) {
+  const waiting = useQueue().filter((q) => !q.error).length;
+  return (
+    <form action={action} className="space-y-2">
+      <SubmitButton variant="glass" icon="logout" disabled={waiting > 0}>
+        Log out {name.split(" ")[0]}
+      </SubmitButton>
+      {waiting > 0 && (
+        <p className="text-center text-xs text-amber-200">
+          {waiting} scan{waiting === 1 ? " is" : "s are"} waiting to sync. Reconnect first, then log out.
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -251,7 +269,7 @@ export function Toast({ msg, error }: { msg?: string; error?: string }) {
   const text = error ?? msg;
   useEffect(() => {
     if (!text) return;
-    navigator.vibrate?.(error ? [60, 40, 60] : 50);
+    buzz(error ? "error" : "success");
     const t = setTimeout(() => setShow(false), error ? 6000 : 3500);
     return () => clearTimeout(t);
   }, [text, error]);
@@ -397,7 +415,7 @@ async function queueIfOffline(e: FormEvent<HTMLFormElement>, scan: Omit<QueuedSc
   if (navigator.onLine) return false;
   e.preventDefault();
   await enqueue(scan);
-  navigator.vibrate?.(50);
+  buzz("success");
   return true;
 }
 
@@ -530,7 +548,7 @@ export function OfflineScan({ customerId, onDone, currency }: { customerId: stri
 
   const save = async (kind: "purchase" | "visit") => {
     await enqueue({ kind, customerId, label, amountCents: kind === "purchase" ? cents : undefined, receipt: kind === "purchase" ? receipt : null });
-    navigator.vibrate?.(50);
+    buzz("success");
     setDone(kind === "visit" ? "Check-in saved" : `${money(cents, currency)} purchase saved`);
   };
 

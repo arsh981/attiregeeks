@@ -6,6 +6,8 @@ import { formatMoney } from "@/lib/loyalty";
 import { ACTION_LABELS, activityByStaff, activityTotals, listActivity, type StaffAction } from "@/server/staff";
 import { scannerContext } from "../auth";
 import { Loading, ScannerFrame } from "../shell";
+import { LogoutButton } from "../ui";
+import { scannerLogout } from "../actions";
 
 const ICONS: Record<StaffAction, IconName> = {
   purchase: "receipt",
@@ -126,6 +128,8 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
           </ul>
         )}
       </section>
+
+      <LogoutButton action={scannerLogout} name={ctx.auth.user.name} />
     </ScannerFrame>
   );
 }

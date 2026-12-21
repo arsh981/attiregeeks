@@ -4,15 +4,19 @@ import { Icon } from "@/components/icons";
 import { flashFrom } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
 import { activityTotals } from "@/server/staff";
+import { isScannerApp } from "@/lib/scanner-app";
 import { Camera } from "./camera";
 import { lookupCustomer } from "./actions";
 import { scannerContext } from "./auth";
+import { NativeScan } from "./native-scan";
 import { Loading, ScannerFrame } from "./shell";
 import { SubmitButton, Toast } from "./ui";
 
 async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["searchParams"] }) {
   const ctx = await scannerContext("/scanner");
-  const flash = flashFrom(await searchParams);
+  const sp = await searchParams;
+  const flash = flashFrom(sp);
+  const app = await isScannerApp();
   const today = await activityTotals({ orgId: ctx.auth.org.id, userId: ctx.auth.user.id, days: 1 });
   return (
     <ScannerFrame ctx={ctx} here="/scanner">
@@ -27,7 +31,7 @@ async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["
           <Icon name="chevronRight" className="h-4 w-4" />
         </Link>
       )}
-      <Camera currency={ctx.auth.org.currency} />
+      {app ? <NativeScan currency={ctx.auth.org.currency} autoStart={sp.scan === "1"} /> : <Camera currency={ctx.auth.org.currency} />}
       <form action={lookupCustomer} className="flex gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-white/[0.06] px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-brand-400">
           <Icon name="users" className="h-4 w-4 shrink-0 text-white/40" />
@@ -47,7 +51,7 @@ async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["
         <Stat label="Points given" value={today.pointsGiven} />
         <Stat label="Sales logged" value={formatMoney(Math.round(today.salesCents / 100) * 100, ctx.auth.org.currency).replace(/\.00$/, "")} />
       </Link>
-      <p className="text-center text-xs text-white/35">Add this page to your home screen to open it like an app. It keeps scanning with no wifi.</p>
+      {!app && <p className="text-center text-xs text-white/35">Add this page to your home screen to open it like an app. It keeps scanning with no wifi.</p>}
     </ScannerFrame>
   );
 }

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/icons";
 import { getAuth } from "@/lib/auth";
+import { isScannerApp } from "@/lib/scanner-app";
 import { logout } from "../(auth)/actions";
 
 async function Message() {
@@ -10,6 +11,8 @@ async function Message() {
   if (!auth) redirect("/login");
   if (auth.access) redirect("/dashboard");
   const suspended = auth.org.suspendedAt !== null;
+  // The phone app can't sell or link to plans (app store rules).
+  const app = await isScannerApp();
   return (
     <>
       <h1 className="mt-8 text-2xl font-bold tracking-tight">{suspended ? "Account paused" : "Your free trial has ended"}</h1>
@@ -19,9 +22,11 @@ async function Message() {
           : `Thanks for trying LoyaltyGeeks with ${auth.org.name}. Your data is safe and your account is ready to pick up where you left off.`}{" "}
         {suspended || auth.role !== "owner"
           ? `Contact ${suspended ? "us" : "the owner"} to ${suspended ? "turn it back on" : "keep going"}.`
-          : "Choose a plan to keep going."}
+          : app
+            ? "The scanner is off until the account is active again."
+            : "Choose a plan to keep going."}
       </p>
-      {!suspended && auth.role === "owner" && (
+      {!suspended && !app && auth.role === "owner" && (
         <Link
           href="/dashboard/billing"
           className="bg-brand-600 mt-6 inline-flex rounded-xl px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"

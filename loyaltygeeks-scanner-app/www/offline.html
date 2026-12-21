@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>No connection</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #020617; color: #fff; font-family: system-ui, sans-serif; text-align: center; }
+      main { padding: 32px; max-width: 320px; }
+      h1 { font-size: 22px; margin: 0 0 8px; }
+      p { margin: 0 0 24px; line-height: 1.5; color: rgb(255 255 255 / 0.65); }
+      a { display: block; padding: 15px; border-radius: 16px; background: linear-gradient(135deg, #7c3aed, #c026d3); color: #fff; font-weight: 600; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>No connection</h1>
+      <p>The scanner needs the internet the first time it opens. Check the wifi or mobile data, then try again.</p>
+      <a href="https://hub.attiregeeks.com/loyalty/scanner">Try again</a>
+    </main>
+    <script>
+      addEventListener("online", () => location.replace("https://hub.attiregeeks.com/loyalty/scanner"));
+    </script>
+  </body>
+</html>

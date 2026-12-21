@@ -7,6 +7,7 @@ import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { flashFrom } from "@/lib/forms";
+import { isScannerApp } from "@/lib/scanner-app";
 import { formatMoney, tierFor } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
 import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
@@ -33,6 +34,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   const sp = await searchParams;
   const flash = flashFrom(sp);
   const org = auth.org;
+  const app = await isScannerApp();
   const [rewards, review, recent, lastVisit, gifts] = await Promise.all([
     getRewards(org.id),
     reviewAskStatus(org.id, c.id),
@@ -68,7 +70,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   return (
     <ScannerFrame ctx={ctx} here={here}>
       <Toast {...flash} />
-      <Link href="/scanner" className="-mb-2 flex items-center gap-1 text-sm text-white/60">
+      <Link href={app ? "/scanner?scan=1" : "/scanner"} className="-mb-2 flex items-center gap-1 text-sm text-white/60">
         <Icon name="arrowLeft" className="h-4 w-4" /> Scan another card
       </Link>
 
