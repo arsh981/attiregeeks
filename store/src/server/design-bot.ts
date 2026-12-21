@@ -1,6 +1,6 @@
 import "server-only";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { and, count, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { CATEGORIES, category as findCategory, type Category } from "@/lib/design/categories";
 import { designSvg, pickLayout, type Ink, type Phrase } from "@/lib/design/layouts";
@@ -9,7 +9,7 @@ import { slugify } from "@/lib/money";
 import { appUrl, ownerEmails } from "./config";
 import { sendEmail } from "./email";
 import { mediaBucket } from "./media";
-import { isDarkGarment, labelFileId, printful, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
+import { isDarkGarment, labelFileId, printful, PrintfulError, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
 import { pickProductType, variantOptions } from "./printful-sync";
 
 /**
@@ -29,6 +29,8 @@ const RUN_HOUR_UTC = () => {
 };
 /** If mockups take longer than this, the email goes out anyway (with the flat artwork). */
 const EMAIL_AFTER_MS = 3 * 60 * 60 * 1000;
+/** New mockup tasks started per 20-minute run (each design needs one, sometimes two). */
+const MOCKUP_STARTS = () => Math.max(1, Number(process.env.DESIGN_BOT_MOCKUPS_PER_RUN) || 8);
 
 export function designBotEnabled() {
   return process.env.DESIGN_BOT !== "0" && printfulEnabled();
@@ -149,8 +151,11 @@ async function pricesFor(blank: Blank) {
     .where(inArray(schema.variants.printfulVariantId, ids));
   const known = new Map<number, number>();
   for (const r of rows) if (r.v && r.price > 0) known.set(r.v, Math.max(known.get(r.v) ?? 0, r.price));
-  const base = blank.garment === "tee" ? 3499 : 6999;
   const extra = (size: string) => (/^(4|5|6)XL$/i.test(size) ? 700 : /^3XL$/i.test(size) ? 500 : /^(2XL|XXL)$/i.test(size) ? 300 : 0);
+  // A price set on the Designs page wins over the shop's existing prices.
+  const set = (await botSettings())[blank.garment === "tee" ? "teePrice" : "hoodiePrice"];
+  if (set) return new Map(blank.variants.map((v) => [v.id, set + extra(v.size)]));
+  const base = blank.garment === "tee" ? 3499 : 6999;
   return new Map(blank.variants.map((v) => [v.id, known.get(v.id) ?? base + extra(v.size)]));
 }
 
@@ -196,8 +201,8 @@ export function descriptionHtml(p: Phrase, cat: Category, blankDescription: stri
  * stays clear of the front pocket.
  */
 export const PLACEMENT: Record<Garment, { maxWidth: number; top: number; bottom: number }> = {
-  tee: { maxWidth: 0.88, top: 0.1, bottom: 0.92 },
-  hoodie: { maxWidth: 0.85, top: 0.12, bottom: 0.84 },
+  tee: { maxWidth: 0.8, top: 0.09, bottom: 0.62 },
+  hoodie: { maxWidth: 0.82, top: 0.12, bottom: 0.62 },
 };
 
 /** A variant's files: the design on the front, plus the logo neck label when the blank takes one. */
@@ -244,13 +249,10 @@ async function createDraft(cat: Category, phrase: Phrase, day: string, garment: 
     syncId = created.id;
     const { sync_variants } = await getStoreProduct(created.id);
     const productId = await addHiddenProduct({ phrase, cat, garment, blank, title, syncId: created.id, syncVariants: sync_variants });
-    const mockupTask = await startMockups(blank, files).catch((e) => {
-      console.error("mockup task failed", e);
-      return null;
-    });
+    // Mockups are started by the 20-minute runs, a few at a time, because Printful's mockup generator is rate limited.
     await db
       .update(schema.designDrafts)
-      .set({ files, productId, printfulProductId: String(created.id), mockupTask })
+      .set({ files, productId, printfulProductId: String(created.id), mockupTask: null })
       .where(eq(schema.designDrafts.id, draft.id));
   } catch (e) {
     // Don't leave a half-made product in Printful.
@@ -332,10 +334,12 @@ async function startMockups(blank: Blank, files: { dark?: string; light?: string
 }
 
 /** Checks a draft's mockup tasks; when done, copies the pictures to R2 and puts them on the product. */
-async function collectMockups(d: Draft, blanks: BlankCache) {
+async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: number }) {
   if (!d.productId) return false;
   if (!d.mockupTask) {
-    // The task couldn't be started (often Printful's rate limit): try again on this run.
+    // Not started yet (or Printful asked us to slow down): start it if this run still has room.
+    if (budget.starts <= 0) return false;
+    budget.starts--;
     const mockupTask = await startMockups(await blanks(d.garment), d.files);
     await db.update(schema.designDrafts).set({ mockupTask, error: null }).where(eq(schema.designDrafts.id, d.id));
     return false;
@@ -437,7 +441,7 @@ async function draftCount() {
 }
 
 // How many drafts a day (Arsh chose 50 on Dec 19: 10 per category). Saved in settings from /admin/designs.
-type BotSettings = { perDay?: number; libraryDoneEmailedAt?: string; failNoticeDay?: string };
+type BotSettings = { perDay?: number; libraryDoneEmailedAt?: string; failNoticeDay?: string; teePrice?: number; hoodiePrice?: number };
 export const PER_DAY_CHOICES = [5, 10, 25, 50];
 
 export async function botSettings(): Promise<BotSettings> {
@@ -527,32 +531,56 @@ export async function runDesignBot(now = new Date()) {
     summary.make = await makeNextBatch(now, Math.min(BATCH(), quota - today.length));
   }
 
-  // Mockups for recent drafts still waiting (a few dozen per run).
-  const since = dayOf(new Date(now.getTime() - 3 * 86_400_000));
-  // Approved before its mockups came back still needs them, or the live product has no pictures.
+  // Mockups for every recent design that still has no pictures, whatever its status: emailed or
+  // approved before the mockups came back still needs them. Oldest first, a few new tasks per run.
+  const since = dayOf(new Date(now.getTime() - 7 * 86_400_000));
   const waiting = (
     await db
       .select({ d: schema.designDrafts, images: schema.products.images })
       .from(schema.designDrafts)
       .leftJoin(schema.products, eq(schema.products.id, schema.designDrafts.productId))
-      .where(and(inArray(schema.designDrafts.status, ["draft", "approved"]), gte(schema.designDrafts.day, since)))
+      .where(and(inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved"]), gte(schema.designDrafts.day, since)))
+      .orderBy(schema.designDrafts.createdAt)
   )
-    .filter(({ d, images }) => d.status === "draft" || (d.productId && !images?.length))
+    .filter(({ d, images }) => d.productId && (d.status === "draft" || !images?.length || images.every((u) => u.endsWith(".png"))))
     .map(({ d }) => d)
-    .slice(0, 40);
+    .slice(0, 60);
   const blanks = blankCache();
+  const budget = { starts: MOCKUP_STARTS() };
   let collected = 0;
   for (const d of waiting) {
     try {
-      if (await collectMockups(d, blanks)) collected++;
+      if (await collectMockups(d, blanks, budget)) collected++;
     } catch (e) {
       console.error("mockups", d.id, e);
-      // Give up on mockups after a day and fall back to the flat artwork.
-      if (now.getTime() - d.createdAt.getTime() > 86_400_000) await fallBackToArtwork(d, e);
-      else await db.update(schema.designDrafts).set({ mockupTask: null, error: e instanceof Error ? e.message : String(e) }).where(eq(schema.designDrafts.id, d.id));
+      const slowDown = e instanceof PrintfulError && e.status === 429;
+      if (slowDown) budget.starts = 0; // Printful's rate limit: try again next run, it isn't a real failure
+      // Give up on mockups after a few days of real errors and fall back to the flat artwork.
+      if (!slowDown && now.getTime() - d.createdAt.getTime() > 3 * 86_400_000) await fallBackToArtwork(d, e);
+      else await db.update(schema.designDrafts).set({ mockupTask: null, error: slowDown ? null : e instanceof Error ? e.message : String(e) }).where(eq(schema.designDrafts.id, d.id));
     }
   }
   summary.mockups = collected;
+
+  // Printful's cost for designs that don't have one yet (a few per run).
+  const noCost = (
+    await db
+      .select()
+      .from(schema.designDrafts)
+      .where(and(inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved"]), gte(schema.designDrafts.day, since)))
+  )
+    .filter((d) => d.productId && !d.cost)
+    .slice(0, COSTS_PER_RUN);
+  let costed = 0;
+  for (const d of noCost) {
+    try {
+      if (await estimateCost(d)) costed++;
+    } catch (e) {
+      console.error("design cost", d.id, e);
+      if (e instanceof PrintfulError && e.status === 429) break;
+    }
+  }
+  summary.costs = costed;
 
   // Email once the day's batch is complete (quota reached or library empty) and mockups are in, or after a few hours regardless.
   const fresh = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.day, day));
@@ -592,6 +620,55 @@ export async function runDesignBot(now = new Date()) {
   return summary;
 }
 
+const COSTS_PER_RUN = 10;
+// Any Canadian address gives the item cost and a typical shipping price; nothing is ordered.
+const COST_RECIPIENT = { address1: "1 Main St", city: "Vancouver", state_code: "BC", country_code: "CA", zip: "V6B 1A1" };
+
+/** Asks Printful what one of this design costs (cheapest size), without placing an order. */
+export async function estimateCost(d: Draft) {
+  if (!d.productId) return false;
+  const variants = await db.select().from(schema.variants).where(eq(schema.variants.productId, d.productId));
+  const cheapest = variants.filter((v) => v.printfulSyncVariantId).sort((a, b) => a.priceCents - b.priceCents)[0];
+  if (!cheapest) return false;
+  const r = await printful<{ costs: { currency: string; subtotal: number | string; shipping: number | string } }>("/orders/estimate-costs", {
+    method: "POST",
+    body: { recipient: COST_RECIPIENT, items: [{ sync_variant_id: Number(cheapest.printfulSyncVariantId), quantity: 1 }] },
+  });
+  const cost = { currency: r.costs.currency, item: Number(r.costs.subtotal), shipping: Number(r.costs.shipping) };
+  if (!Number.isFinite(cost.item)) return false;
+  await db.update(schema.designDrafts).set({ cost }).where(eq(schema.designDrafts.id, d.id));
+  return true;
+}
+
+/** Sets a design's selling price (the cheapest size); bigger sizes keep their extra. Returns the new price. */
+export async function setDraftPrice(d: Draft, cents: number) {
+  if (!d.productId) throw new Error("This design has no product.");
+  const variants = await db.select().from(schema.variants).where(eq(schema.variants.productId, d.productId));
+  if (!variants.length) return 0;
+  const delta = cents - Math.min(...variants.map((v) => v.priceCents));
+  if (!delta) return cents;
+  await db.batch([
+    db.update(schema.variants).set({ priceCents: sql`${schema.variants.priceCents} + ${delta}` }).where(eq(schema.variants.productId, d.productId)),
+    db.update(schema.products).set({ updatedAt: new Date() }).where(eq(schema.products.id, d.productId)),
+  ] as never);
+  return cents;
+}
+
+/** Saves the default tee/hoodie price for new designs and applies it to the ones still waiting. */
+export async function setDesignPrices(prices: { teePrice?: number; hoodiePrice?: number }) {
+  await saveBotSettings(prices);
+  const waiting = await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, WAITING));
+  let n = 0;
+  for (const d of waiting) {
+    const cents = d.garment === "tee" ? prices.teePrice : prices.hoodiePrice;
+    if (cents && d.productId) {
+      await setDraftPrice(d, cents);
+      n++;
+    }
+  }
+  return n;
+}
+
 /** No mockups: show the print file itself on the product so it isn't picture-less. */
 async function fallBackToArtwork(d: Draft, e: unknown) {
   const images = [d.files.dark, d.files.light].filter((u): u is string => !!u).map((u) => u.replace(appUrl(""), ""));
@@ -617,11 +694,21 @@ export async function draftsForAdmin(filter: { status?: "waiting" | "decided"; c
     .leftJoin(schema.products, eq(schema.products.id, schema.designDrafts.productId))
     .orderBy(desc(schema.designDrafts.createdAt))
     .limit(limit);
+  const productIds = rows.map(({ d }) => d.productId).filter((x): x is string => !!x);
+  const prices = new Map<string, number>();
+  for (let i = 0; i < productIds.length; i += 90) {
+    const part = await db
+      .select({ p: schema.variants.productId, min: sql<number>`min(${schema.variants.priceCents})` })
+      .from(schema.variants)
+      .where(inArray(schema.variants.productId, productIds.slice(i, i + 90)))
+      .groupBy(schema.variants.productId);
+    for (const r of part) prices.set(r.p, Number(r.min));
+  }
   return rows
     .filter(({ d }) => (!filter.category || d.category === filter.category) && (!filter.status || (filter.status === "waiting") === WAITING.includes(d.status)))
     .map(({ d, images }) => {
       const first = images?.[0] ?? d.files.dark ?? d.files.light ?? null;
-      return { ...d, image: first };
+      return { ...d, image: first, priceCents: d.productId ? (prices.get(d.productId) ?? null) : null };
     });
 }
 

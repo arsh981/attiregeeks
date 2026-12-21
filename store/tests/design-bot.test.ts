@@ -118,6 +118,7 @@ describe("design bot", () => {
         });
       }
       if (u.pathname.startsWith("/store/products/") && method === "DELETE") return ok({});
+      if (u.pathname === "/orders/estimate-costs") return ok({ costs: { currency: "CAD", subtotal: 17.25, shipping: 6.49 } });
       if (u.pathname.startsWith("/mockup-generator/create-task/")) return ok({ task_key: `task-${++task}`, status: "pending" });
       if (u.pathname === "/mockup-generator/task")
         return ok({ status: "completed", mockups: [{ variant_ids: u.searchParams.get("task_key") === "task-1" ? [1] : [3], mockup_url: `https://printful.test/${u.searchParams.get("task_key")}.jpg` }] });
@@ -132,12 +133,15 @@ describe("design bot", () => {
 
   it("waits until 17:00 UTC, then makes the day's hidden drafts evenly per category and emails once mockups are in", async () => {
     await bot.saveBotSettings({ perDay: 5 });
-    expect(await bot.runDesignBot(new Date("2026-12-20T10:15:00Z"))).toEqual({ mockups: 0 });
+    expect(await bot.runDesignBot(new Date("2026-12-20T10:15:00Z"))).toEqual({ mockups: 0, costs: 0 });
     expect(await db.select().from(schema.designDrafts)).toHaveLength(0);
 
     const day = "2026-12-20";
     await bot.runDesignBot(new Date(`${day}T17:15:00Z`));
+    expect(sent).toHaveLength(0); // mockups are started by the run, collected by the next one
+    await bot.runDesignBot(new Date(`${day}T17:35:00Z`));
     const drafts = await db.select().from(schema.designDrafts);
+    expect(drafts.every((d) => d.cost?.item === 17.25 && d.cost.currency === "CAD")).toBe(true);
     expect(drafts.map((d) => d.category).sort()).toEqual(CATEGORIES.map((c) => c.id).sort());
     expect(drafts.every((d) => d.status === "emailed")).toBe(true); // fake mockups complete at once
     expect(drafts.every((d) => d.garment === "tee")).toBe(true); // first phrase of each list
@@ -210,11 +214,13 @@ describe("design bot", () => {
   });
 
   it("makes 50 a day by default in batches (10 per category), emails one digest, and says when the library runs out", async () => {
+    process.env.DESIGN_BOT_MOCKUPS_PER_RUN = "100";
     const day = "2026-12-20";
     for (const t of ["17:00", "17:20", "17:40"]) await bot.runDesignBot(new Date(`${day}T${t}:00Z`));
     expect(await db.select().from(schema.designDrafts)).toHaveLength(45);
     expect(sent).toHaveLength(0); // not complete yet
     await bot.runDesignBot(new Date(`${day}T18:00:00Z`));
+    await bot.runDesignBot(new Date(`${day}T18:10:00Z`)); // the last batch's mockups
     const drafts = await db.select().from(schema.designDrafts);
     expect(drafts).toHaveLength(50);
     for (const c of CATEGORIES) {
@@ -241,7 +247,28 @@ describe("design bot", () => {
     await bot.runDesignBot(new Date("2026-12-21T17:00:00Z"));
     await bot.runDesignBot(new Date("2026-12-21T17:20:00Z"));
     expect(sent.filter((e) => e.subject === "The design library is used up")).toHaveLength(1);
+    delete process.env.DESIGN_BOT_MOCKUPS_PER_RUN;
   }, 120_000);
+
+  it("shows Printful's cost and lets the owner set prices", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    const [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.garment, "tee"));
+    expect(d.cost).toEqual({ currency: "CAD", item: 17.25, shipping: 6.49 });
+    expect(calls.some((c) => c.url.endsWith("/orders/estimate-costs"))).toBe(true);
+
+    const prices = async () => (await db.select().from(schema.variants).where(eq(schema.variants.productId, d.productId!))).map((v) => v.priceCents).sort((a, b) => a - b);
+    const before = await prices();
+    await bot.setDraftPrice(d, 2999);
+    const after = await prices();
+    expect(after[0]).toBe(2999);
+    expect(after[after.length - 1] - after[0]).toBe(before[before.length - 1] - before[0]); // 2XL keeps its extra
+
+    expect(await bot.setDesignPrices({ teePrice: 3999 })).toBe(5);
+    expect((await prices())[0]).toBe(3999);
+    expect((await bot.botSettings()).teePrice).toBe(3999);
+    expect((await bot.draftsForAdmin()).find((x) => x.id === d.id)!.priceCents).toBe(3999);
+  });
 
   it("is off with DESIGN_BOT=0", async () => {
     process.env.DESIGN_BOT = "0";
