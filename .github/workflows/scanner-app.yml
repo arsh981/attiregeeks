@@ -68,9 +68,10 @@ jobs:
           path: |
             ${{ github.event_name == 'pull_request' && 'loyaltygeeks-scanner-app/android/app/build/outputs/apk/debug/*.apk' || 'loyaltygeeks-scanner-app/android/app/build/outputs/bundle/release/*.aab' }}
 
+  # Capacitor 9 needs Xcode 27, which GitHub does not offer dependably yet, so the app stays on 8.
   ios:
     if: github.event_name == 'pull_request' || inputs.ios
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

@@ -1,6 +1,6 @@
 # LoyaltyGeeks Scanner (iPhone and Android app)
 
-The staff scanner as a store app. It's a [Capacitor](https://capacitorjs.com) app that opens
+The staff scanner as a store app. It's a [Capacitor](https://capacitorjs.com) app (version 8) that opens
 `https://hub.attiregeeks.com/loyalty/scanner`, with the phone's own camera scanner (QR codes and
 barcodes), haptics, launch screen and no-connection page.
 
@@ -31,7 +31,7 @@ Bump the version people see in `android/app/build.gradle` (`versionName`) and th
 
 ## Working on it
 
-Needs Node 24, plus Xcode 27 or Android Studio.
+Needs Node 24, plus Xcode 26 or Android Studio.
 
 ```
 npm ci
