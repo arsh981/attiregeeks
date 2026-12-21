@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { priceOrder, pointsForSpend, tierFor, withTierBonus } from "@/lib/loyalty";
+import { moneyOffLabel, priceOrder, pointsForSpend, tierFor, withTierBonus } from "@/lib/loyalty";
 import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
 import { orgHasAccess } from "./platform";
 import { scheduleWalletSync } from "./wallet";
@@ -13,6 +13,8 @@ export type PlaceOrderInput = {
   items: { menuItemId: string; quantity: number }[];
   customer: ContactInput;
   redeemReward?: boolean;
+  /** A money-off reward from the rewards menu to use instead of the standard one. */
+  rewardId?: string | null;
   notes?: string | null;
   /** "card" = pay online with Stripe. Points are earned once payment succeeds. */
   paymentMethod?: "pay_at_pickup" | "card";
@@ -48,8 +50,15 @@ export async function placeOrder(input: PlaceOrderInput) {
 
     const customer = await upsertCustomer(tx, org.id, { ...input.customer, homeLocationId: loc.id });
     const payByCard = input.paymentMethod === "card";
+    let reward: { cost: number; valueCents: number } | undefined;
+    if (input.redeemReward && input.rewardId) {
+      const r = await findReward(tx, org.id, input.rewardId);
+      if (r.valueCents == null) throw new Error("That reward can only be used at the counter");
+      reward = { cost: r.pointsCost, valueCents: r.valueCents };
+    }
     const totals = priceOrder(lines, org, {
       redeemReward: input.redeemReward,
+      reward,
       pointsBalance: customer.pointsBalance,
     });
     // VIP tiers earn bonus points (tier at the time of the order).
@@ -189,6 +198,15 @@ export async function redeemRewardInStore(input: RedeemInput) {
   return db.transaction((tx) => redeemTx(tx, input));
 }
 
+async function findReward(tx: Tx, orgId: string, rewardId: string) {
+  const [r] = await tx
+    .select()
+    .from(schema.rewards)
+    .where(and(eq(schema.rewards.id, rewardId), eq(schema.rewards.orgId, orgId), eq(schema.rewards.active, true)));
+  if (!r) throw new Error("That reward isn't available");
+  return r;
+}
+
 /** redeemRewardInStore inside a transaction the caller already opened. Returns the points spent and what for. */
 export async function redeemTx(tx: Tx, input: RedeemInput) {
   const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
@@ -196,13 +214,9 @@ export async function redeemTx(tx: Tx, input: RedeemInput) {
   let cost = org.rewardThreshold;
   let note = "Reward redeemed in store";
   if (input.rewardId) {
-    const [r] = await tx
-      .select()
-      .from(schema.rewards)
-      .where(and(eq(schema.rewards.id, input.rewardId), eq(schema.rewards.orgId, org.id), eq(schema.rewards.active, true)));
-    if (!r) throw new Error("That reward isn't available");
+    const r = await findReward(tx, org.id, input.rewardId);
     cost = r.pointsCost;
-    note = `Redeemed: ${r.name}`;
+    note = `Redeemed: ${r.valueCents == null ? r.name : moneyOffLabel(r.valueCents, org.currency)}`;
   }
   await applyPoints(tx, {
     orgId: org.id,

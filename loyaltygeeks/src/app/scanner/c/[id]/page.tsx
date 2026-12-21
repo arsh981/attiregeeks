@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { flashFrom } from "@/lib/forms";
-import { formatMoney, tierFor } from "@/lib/loyalty";
+import { formatMoney, rewardOptions, tierFor } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
 import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
 import { isUuid } from "@/server/wallet";
@@ -43,10 +43,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   const t = tierFor(c.lifetimePoints, org.tiers);
   const name = c.name || c.phone || c.email || "Customer";
   const first = c.name?.split(" ")[0] ?? "them";
-  const options = [
-    { id: "", label: `${formatMoney(org.rewardValueCents, auth.org.currency)} off`, cost: org.rewardThreshold },
-    ...rewards.map((r) => ({ id: r.id, label: r.name, cost: r.pointsCost })),
-  ].sort((a, b) => a.cost - b.cost);
+  const options = rewardOptions(org, rewards);
   const nextReward = options.find((o) => o.cost > c.pointsBalance);
   const progress = t.next ? Math.min(100, Math.round(((c.lifetimePoints - (t.tier?.minPoints ?? 0)) / (t.next.minPoints - (t.tier?.minPoints ?? 0))) * 100)) : 100;
 
@@ -157,7 +154,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                 return (
                   <form key={o.id || "standard"} action={redeem}>
                     <input type="hidden" name="id" value={c.id} />
-                    <input type="hidden" name="rewardId" value={o.id} />
+                    <input type="hidden" name="rewardId" value={o.id ?? ""} />
                     <input type="hidden" name="label" value={o.label} />
                     <button
                       disabled={!can}

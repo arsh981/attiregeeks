@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { PKPass } from "passkit-generator";
 import { db, schema } from "@/db";
-import { currencySymbol, formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
+import { currencySymbol, nextRewardText, rewardOptions, tierFor, type RewardOption } from "@/lib/loyalty";
 import { appUrl } from "@/server/messaging";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { PASS_IMAGES } from "@/server/wallet-images";
@@ -24,7 +24,7 @@ import { getCardDesign, getCardImageFiles, hexToRgb, APPLE_IMAGE_NAMES, DEFAULT_
 
 type Customer = typeof schema.customers.$inferSelect;
 type Org = typeof schema.organizations.$inferSelect;
-export type CardData = { customer: Customer; org: Org; design?: CardDesign };
+export type CardData = { customer: Customer; org: Org; rewards: RewardOption[]; design?: CardDesign };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID.test(s);
@@ -149,20 +149,25 @@ export async function getCardData(customerId: string): Promise<CardData | null> 
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.customers.orgId))
     .where(eq(schema.customers.id, customerId));
   if (!row) return null;
-  return { ...row, design: await getCardDesign(row.org.id) };
+  const [design, menu] = await Promise.all([
+    getCardDesign(row.org.id),
+    db
+      .select()
+      .from(schema.rewards)
+      .where(and(eq(schema.rewards.orgId, row.org.id), eq(schema.rewards.active, true))),
+  ]);
+  return { ...row, rewards: rewardOptions(row.org, menu), design };
 }
 
-export function cardSummary({ customer, org }: CardData) {
+export function cardSummary({ customer, org, rewards }: CardData) {
   const balance = customer.pointsBalance;
-  const ready = rewardsAvailable(balance, org.rewardThreshold);
-  const reward = formatMoney(org.rewardValueCents, org.currency);
   const t = tierFor(customer.lifetimePoints, org.tiers);
   return {
     balance,
     name: customer.name?.trim() || "Member",
     member: memberNumber(customer.id),
-    nextReward: ready > 0 ? (ready > 1 ? `${ready} rewards ready` : "Reward ready!") : `${pointsToNextReward(balance, org.rewardThreshold).toLocaleString("en-US")} pts to ${reward} off`,
-    howItWorks: `Earn ${org.pointsPerDollar} points for every ${currencySymbol(org.currency)}1. Every ${org.rewardThreshold.toLocaleString("en-US")} points gets you ${reward} off.`,
+    nextReward: nextRewardText(balance, rewards),
+    howItWorks: `Earn ${org.pointsPerDollar} points for every ${currencySymbol(org.currency)}1. ${rewards.map((r) => `${r.cost.toLocaleString("en-US")} points = ${r.label}`).join(", ")}.`,
     tier: t.tier?.name ?? (t.next ? "Member" : null),
     tierLine: t.next
       ? `${t.toNext.toLocaleString("en-US")} pts to ${t.next.name}${t.next.bonusPct ? ` (+${t.next.bonusPct}% points)` : ""}`
@@ -333,7 +338,7 @@ async function pushApple(customerId: string) {
 }
 
 /**
- * After a business changes its card design: mark every Apple card it has issued as changed
+ * After a business changes its card design or rewards: mark every Apple card it has issued as changed
  * and ask those iPhones to download the pass again, so the new colors and pictures show.
  */
 export async function refreshAppleCardsForOrg(orgId: string) {

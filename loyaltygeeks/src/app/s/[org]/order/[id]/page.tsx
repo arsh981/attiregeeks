@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { formatMoney, pointsToNextReward, rewardsAvailable } from "@/lib/loyalty";
+import { formatMoney, nextRewardText, rewardOptions } from "@/lib/loyalty";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { retryPayment } from "../../../actions";
+import { getRewards } from "@/server/customers";
 import { cardPath } from "@/server/wallet";
 
 const STEPS = ["received", "preparing", "ready", "completed"] as const;
@@ -24,6 +25,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
   if (!row) notFound();
   const { order, org, loc, customer } = row;
   const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id));
+  const options = rewardOptions(org, await getRewards(org.id));
   const step = STEPS.indexOf(order.status as (typeof STEPS)[number]);
 
   return (
@@ -91,10 +93,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
           <div className="mt-6 rounded-xl bg-brand-50 p-4 text-sm text-brand-900">
             <div className="font-semibold">+{order.pointsEarned} points earned</div>
             <div>
-              Balance: {customer.pointsBalance.toLocaleString()} points.{" "}
-              {rewardsAvailable(customer.pointsBalance, org.rewardThreshold) > 0
-                ? "You have a reward ready for next time!"
-                : `${pointsToNextReward(customer.pointsBalance, org.rewardThreshold)} more to your next ${formatMoney(org.rewardValueCents, org.currency)} reward.`}
+              Balance: {customer.pointsBalance.toLocaleString()} points. {nextRewardText(customer.pointsBalance, options)}
             </div>
             <Link href={cardPath(customer.id)} className="mt-2 inline-block font-semibold text-brand-700 underline">
               View your rewards card
