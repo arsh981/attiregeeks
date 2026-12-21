@@ -15,6 +15,7 @@ import {
   getCardData,
   googleLoyaltyClass,
   googleSaveUrl,
+  refreshAppleCardsForOrg,
   registerAppleDevice,
   unregisterAppleDevice,
   updatedApplePasses,
@@ -176,6 +177,18 @@ describe("card design", () => {
     const pkpass = await buildApplePass(data);
     expect(pkpass.toString("latin1")).toContain("strip@2x.png");
     delete process.env.APPLE_PASS_CERT;
+  });
+
+  it("tells iPhones to reload the card after a design change", async () => {
+    const device = `dev${randomUUID().replace(/-/g, "")}`;
+    await registerAppleDevice(device, customerId, "ef".repeat(32));
+    const before = await updatedApplePasses(device, null);
+    expect(await updatedApplePasses(device, before!.lastUpdated)).toBeNull();
+
+    await new Promise((r) => setTimeout(r, 5));
+    await refreshAppleCardsForOrg(orgId);
+    expect((await updatedApplePasses(device, before!.lastUpdated))?.serialNumbers).toEqual([customerId]);
+    await unregisterAppleDevice(device, customerId);
   });
 
   it("goes back to the default logo when removed", async () => {
