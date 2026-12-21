@@ -5,7 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
 import { countSegment, listCustomers } from "@/server/segments";
-import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, Empty, Field, Flash, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { addCustomer } from "../actions";
 
 export default async function CustomersPage({ searchParams }: PageProps<"/dashboard/customers">) {
@@ -23,7 +23,17 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
 
   return (
     <>
-      <PageHeader title="Customers" subtitle="One contact list across ordering, in-store points and reviews, shared by every location." />
+      <PageHeader
+        title="Customers"
+        subtitle="One contact list across ordering, in-store points and reviews, shared by every location."
+        actions={
+          auth.role !== "staff" && (
+            <ButtonLink href="/dashboard/customers/import" variant="secondary">
+              Import customers
+            </ButtonLink>
+          )
+        }
+      />
       <Flash {...flash} />
       <div className="grid gap-6 lg:grid-cols-4">
         <div className="lg:col-span-3">
