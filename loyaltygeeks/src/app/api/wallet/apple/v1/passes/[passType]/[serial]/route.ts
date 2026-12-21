@@ -8,6 +8,11 @@ export async function GET(req: Request, ctx: RouteContext<"/api/wallet/apple/v1/
   if (!checkAppleAuth(serial, req.headers.get("authorization"))) return new Response(null, { status: 401 });
   const data = await getCardData(serial);
   if (!data) return new Response(null, { status: 404 });
+  // Nothing changed since the copy the iPhone has (HTTP dates are whole seconds).
+  const since = Date.parse(req.headers.get("if-modified-since") ?? "");
+  if (!Number.isNaN(since) && Math.floor(data.customer.walletUpdatedAt.getTime() / 1000) * 1000 <= since) {
+    return new Response(null, { status: 304, headers: { "last-modified": data.customer.walletUpdatedAt.toUTCString() } });
+  }
   return new Response(new Uint8Array(await buildApplePass(data)), {
     headers: {
       "content-type": "application/vnd.apple.pkpass",

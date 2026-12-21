@@ -6,6 +6,7 @@ import { PKPass } from "passkit-generator";
 import { db, schema } from "@/db";
 import { currencySymbol, formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
 import { appUrl } from "@/server/messaging";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { PASS_IMAGES } from "@/server/wallet-images";
 import { getCardDesign, getCardImageFiles, hexToRgb, APPLE_IMAGE_NAMES, DEFAULT_DESIGN, type CardDesign } from "@/server/card-design";
 
@@ -255,6 +256,31 @@ export async function updatedApplePasses(deviceLibraryId: string, since: string 
   return { serialNumbers: rows.map((r) => r.id), lastUpdated };
 }
 
+type Fetcher = { fetch: typeof fetch };
+
+/**
+ * On Cloudflare, Apple pushes go through an mTLS certificate binding (APNS_CERT) holding a
+ * Pass Type ID certificate, because Workers can't open Node's http2 client connections.
+ */
+function apnsBinding(): Fetcher | null {
+  try {
+    const { env } = getCloudflareContext();
+    const b = (env as unknown as Record<string, unknown>).APNS_CERT as Fetcher | undefined;
+    return b && typeof b.fetch === "function" ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 410 = the device removed the pass or the token is no longer valid. */
+async function handleApnsStatus(regId: string, status: number, detail = "") {
+  if (status === 410) {
+    await db.delete(schema.appleWalletRegistrations).where(eq(schema.appleWalletRegistrations.id, regId)).catch(() => {});
+  } else if (status !== 200) {
+    console.error(`[wallet] APNs push failed with ${status} ${detail}`.trim());
+  }
+}
+
 /** Ask every iPhone holding this customer's pass to download it again. */
 async function pushApple(customerId: string) {
   const cfg = appleConfig();
@@ -265,16 +291,34 @@ async function pushApple(customerId: string) {
     .where(eq(schema.appleWalletRegistrations.customerId, customerId));
   if (!regs.length) return;
 
-  // Loaded only when Apple Wallet is set up. TODO: node:http2 isn't available on Cloudflare
-  // Workers, so Apple pass updates need another APNs route there (pushes fail, logged).
-  let http2: typeof import("node:http2");
-  try {
-    http2 = await import("node:http2");
-  } catch (e) {
-    console.error("[wallet] APNs push unavailable on this runtime", (e as Error).message);
+  const binding = apnsBinding();
+  if (binding) {
+    await Promise.all(
+      regs.map(async (r) => {
+        try {
+          const res = await binding.fetch(`https://api.push.apple.com/3/device/${r.pushToken}`, {
+            method: "POST",
+            headers: { "apns-topic": cfg.passTypeId, "content-type": "application/json" },
+            body: "{}",
+          });
+          await handleApnsStatus(r.id, res.status, res.status === 200 ? "" : (await res.text()).slice(0, 200));
+        } catch (e) {
+          console.error("[wallet] APNs push error", (e as Error).message);
+        }
+      }),
+    );
     return;
   }
-  const session = http2.connect("https://api.push.apple.com", { cert: cfg.cert, key: cfg.key, passphrase: cfg.passphrase });
+
+  // Node (local dev, tests, other hosts): talk HTTP/2 to APNs with the pass certificate.
+  let session: import("node:http2").ClientHttp2Session;
+  try {
+    const http2 = await import("node:http2");
+    session = http2.connect("https://api.push.apple.com", { cert: cfg.cert, key: cfg.key, passphrase: cfg.passphrase });
+  } catch (e) {
+    console.error("[wallet] APNs push unavailable here (no APNS_CERT binding, no http2)", (e as Error).message);
+    return;
+  }
   session.on("error", (e) => console.error("[wallet] APNs connection error", e.message));
   try {
     await Promise.all(
@@ -292,9 +336,7 @@ async function pushApple(customerId: string) {
             req.setTimeout(10_000, () => req.close());
             req.on("error", () => resolve());
             req.on("close", async () => {
-              // 410 = the device removed the pass or the token is no longer valid.
-              if (status === 410) await db.delete(schema.appleWalletRegistrations).where(eq(schema.appleWalletRegistrations.id, r.id)).catch(() => {});
-              else if (status && status !== 200) console.error(`[wallet] APNs push failed with ${status}`);
+              if (status) await handleApnsStatus(r.id, status);
               resolve();
             });
             req.end("{}");
