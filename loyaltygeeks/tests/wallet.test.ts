@@ -164,6 +164,9 @@ describe("card design", () => {
     expect(pass.backgroundColor).toBe("rgb(17, 34, 51)");
     expect(pass.labelColor).toBe("rgb(170, 187, 204)");
     expect("logoText" in pass).toBe(false); // the logo carries the name
+    // With a banner, points sit below it instead of on top of the picture.
+    expect(pass.storeCard.primaryFields).toEqual([]);
+    expect(pass.storeCard.secondaryFields[0].key).toBe("balance");
 
     const cls = googleLoyaltyClass(data, "3388000000012345678");
     expect(cls.hexBackgroundColor).toBe("#112233");
@@ -196,5 +199,11 @@ describe("card design", () => {
     const d = (await getCardData(customerId))!.design!;
     expect(d.images.some((n) => n.startsWith("logo"))).toBe(false);
     expect(d.images).toContain("hero.png");
+  });
+
+  it("keeps the big points number when there is no banner", async () => {
+    await saveCardDesign(orgId, { colors, remove: ["banner"] });
+    const pass = applePassJson((await getCardData(customerId))!, { passTypeId: "pass.test.loyalty", teamId: "ABCDE12345" });
+    expect(pass.storeCard.primaryFields[0].key).toBe("balance");
   });
 });
