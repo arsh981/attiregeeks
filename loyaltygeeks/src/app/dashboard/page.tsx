@@ -4,6 +4,7 @@ import { flashFrom } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
 import { getOrders, getOverview } from "@/server/queries";
 import { Badge, Card, Empty, Flash, PageHeader, Stat, Table, Td } from "@/components/ui";
+import { Icon } from "@/components/icons";
 import { StatusBadge } from "./orders/status";
 
 export default async function Overview({ searchParams }: PageProps<"/dashboard">) {
@@ -16,6 +17,21 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
     <>
       <PageHeader title={`Hi ${auth.user.name.split(" ")[0]}`} subtitle={`Here's how ${auth.org.name} is doing.`} />
       <Flash {...flash} />
+      {auth.role === "staff" && (
+        <Link
+          href="/scanner"
+          className="bg-brand-gradient mb-6 flex items-center gap-4 rounded-2xl p-5 text-white shadow-sm transition hover:opacity-95"
+        >
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/15">
+            <Icon name="scan" className="h-6 w-6" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-semibold">Open scanner</span>
+            <span className="block text-sm text-white/80">Scan a customer&apos;s card to add points or redeem rewards.</span>
+          </span>
+          <Icon name="chevronRight" className="h-5 w-5 shrink-0" />
+        </Link>
+      )}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat icon="bag" label="Orders today" value={today.n} hint={`${formatMoney(today.revenue, auth.org.currency)} in sales`} />
         <Stat icon="users" tone="sky" label="Customers" value={cust.total} hint={`${cust.newThisWeek} new this week · ${cust.optedIn} opted in`} />
