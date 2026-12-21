@@ -13,6 +13,11 @@
     // Self-reference used by OpenNext; must match "name" above.
     { "binding": "WORKER_SELF_REFERENCE", "service": "loyaltygeeks" }
   ],
+  // Apple Wallet push certificate (pass.com.attiregeeks.loyalty, expires 2028-01-20),
+  // uploaded as an account mTLS certificate. Used for APNs pass update pushes.
+  "mtls_certificates": [
+    { "binding": "APNS_CERT", "certificate_id": "1b5ce60d-a804-4ab1-b984-b3b6306be066" }
+  ],
   // Same schedule as the old Vercel cron: 17:00 UTC daily.
   "triggers": { "crons": ["0 17 * * *"] },
   "observability": { "enabled": true },
