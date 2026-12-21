@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { schema, type Tx, db } from "@/db";
-import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
+import { moneyOffLabel, normalizeEmail, normalizePhone, type RewardLevel } from "@/lib/loyalty";
 import { scheduleWalletSync } from "@/server/wallet";
 
 export type ContactInput = {
@@ -119,6 +119,34 @@ export async function recordVisit(tx: Tx, customerId: string, spentCents: number
       lastVisitAt: new Date(),
     })
     .where(eq(schema.customers.id, customerId));
+}
+
+/**
+ * Save a business's money-off levels (already checked and sorted). The lowest one is the
+ * standard reward on the business; the rest live in the rewards menu. A changed level gets a
+ * new row, so an order page opened earlier can't spend a different number of points than it showed.
+ */
+export async function saveRewardLevels(org: { id: string; currency: string }, levels: RewardLevel[]) {
+  const [first, ...rest] = levels;
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.organizations)
+      .set({ rewardThreshold: first.points, rewardValueCents: first.valueCents })
+      .where(eq(schema.organizations.id, org.id));
+    const current = await tx
+      .select()
+      .from(schema.rewards)
+      .where(and(eq(schema.rewards.orgId, org.id), eq(schema.rewards.active, true), isNotNull(schema.rewards.valueCents)));
+    const same = (r: (typeof current)[number], l: RewardLevel) => r.pointsCost === l.points && r.valueCents === l.valueCents;
+    const gone = current.filter((r) => !rest.some((l) => same(r, l))).map((r) => r.id);
+    const added = rest.filter((l) => !current.some((r) => same(r, l)));
+    if (gone.length) await tx.update(schema.rewards).set({ active: false }).where(inArray(schema.rewards.id, gone));
+    if (added.length) {
+      await tx.insert(schema.rewards).values(
+        added.map((l) => ({ orgId: org.id, name: moneyOffLabel(l.valueCents, org.currency), pointsCost: l.points, valueCents: l.valueCents })),
+      );
+    }
+  });
 }
 
 /** Active rewards menu for a business, cheapest first. */

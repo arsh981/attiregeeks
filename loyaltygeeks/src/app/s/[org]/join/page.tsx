@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { currencySymbol, formatMoney } from "@/lib/loyalty";
+import { currencySymbol, rewardOptions } from "@/lib/loyalty";
 import { StoreHero } from "@/components/store-hero";
+import { getRewards } from "@/server/customers";
 import { walletStatus } from "@/server/wallet";
 import { JoinForm } from "./join-form";
 
@@ -11,13 +12,14 @@ export default async function JoinPage({ params }: PageProps<"/s/[org]/join">) {
   const { org: slug } = await params;
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.slug, slug));
   if (!org) notFound();
+  const levels = rewardOptions(org, await getRewards(org.id)).filter((r) => r.valueCents != null);
   const { apple, google } = walletStatus();
   const wallet = apple && google ? "Apple or Google Wallet" : apple ? "Apple Wallet" : google ? "Google Wallet" : null;
   return (
     <>
       <StoreHero
         name={org.name}
-        subtitle={<>Join our rewards: {org.pointsPerDollar} points for every {currencySymbol(org.currency)}1, {formatMoney(org.rewardValueCents, org.currency)} off every {org.rewardThreshold.toLocaleString("en-US")} points.</>}
+        subtitle={<>Join our rewards: {org.pointsPerDollar} points for every {currencySymbol(org.currency)}1. {levels.map((l) => `${l.label} at ${l.cost.toLocaleString("en-US")} points`).join(", ")}.</>}
         back={{ href: `/s/${org.slug}`, label: "Order ahead" }}
       />
       <div className="mx-auto -mt-6 max-w-md px-4">

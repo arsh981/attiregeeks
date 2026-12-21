@@ -1,7 +1,6 @@
 import Link from "next/link";
 import QRCode from "qrcode";
 import { WalletButtons } from "@/components/wallet-buttons";
-import { getRewards } from "@/server/customers";
 import { cardImageUrl, cardSummary, getCardData, scanUrl, verifyCardToken, walletStatus } from "@/server/wallet";
 
 /** A customer's loyalty card: points, progress to the next reward, QR code and wallet buttons. */
@@ -17,13 +16,12 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
       </div>
     );
   }
-  const { org, customer } = data;
+  const { org, customer, rewards } = data;
   const s = cardSummary(data);
-  const progress = Math.min(100, Math.round(((customer.pointsBalance % org.rewardThreshold) / org.rewardThreshold) * 100));
-  const ready = customer.pointsBalance >= org.rewardThreshold;
+  const next = rewards.find((r) => r.cost > customer.pointsBalance);
+  const progress = next ? Math.max(0, Math.round((customer.pointsBalance / next.cost) * 100)) : 100;
   const qr = await QRCode.toString(scanUrl(customer.id), { type: "svg", margin: 0, color: { dark: "#1e1b4b", light: "#ffffff" } });
   const wallets = walletStatus();
-  const rewards = await getRewards(org.id);
   // The business's own card design, if they set one.
   const d = data.design;
   const custom = d && d.version > 0 ? { backgroundColor: d.backgroundColor, color: d.textColor } : undefined;
@@ -55,7 +53,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
           <div className="relative mt-8 text-xs font-medium tracking-wider text-white/70 uppercase">Points</div>
           <div className="relative text-5xl font-bold tracking-tight">{s.balance.toLocaleString("en-US")}</div>
           <div className="relative mt-4 h-2 overflow-hidden rounded-full bg-white/20">
-            <div className="h-full rounded-full bg-white" style={{ width: `${ready ? 100 : progress}%` }} />
+            <div className="h-full rounded-full bg-white" style={{ width: `${progress}%` }} />
           </div>
           <div className="relative mt-2 flex justify-between text-sm">
             <span>{s.name}</span>
@@ -73,22 +71,24 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
           )}
         </div>
 
-        {(rewards.length > 0 || s.tierLine) && (
+        {(rewards.length > 1 || s.tierLine) && (
           <div className="mt-4 rounded-3xl bg-white p-6 shadow-card ring-1 ring-slate-900/5">
             {s.tierLine && (
               <p className="text-sm text-slate-600">
                 <span className="font-semibold text-slate-900">{s.tier}</span> · {s.tierLine}
               </p>
             )}
-            {rewards.length > 0 && (
+            {rewards.length > 1 && (
               <>
                 <div className={`text-sm font-semibold ${s.tierLine ? "mt-4" : ""}`}>Rewards</div>
                 <ul className="mt-2 divide-y divide-slate-100 text-sm">
                   {rewards.map((r) => {
-                    const left = r.pointsCost - customer.pointsBalance;
+                    const left = r.cost - customer.pointsBalance;
                     return (
-                      <li key={r.id} className="flex items-center justify-between py-2">
-                        <span>{r.name}</span>
+                      <li key={r.id ?? "standard"} className="flex items-center justify-between py-2">
+                        <span>
+                          {r.label} <span className="text-slate-400">· {r.cost.toLocaleString("en-US")} pts</span>
+                        </span>
                         <span className={left <= 0 ? "font-semibold text-emerald-600" : "text-slate-400"}>
                           {left <= 0 ? "Ready" : `${left.toLocaleString("en-US")} pts to go`}
                         </span>

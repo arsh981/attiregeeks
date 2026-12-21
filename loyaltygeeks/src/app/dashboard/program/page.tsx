@@ -1,9 +1,9 @@
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { cleanTiers, currencySymbol, formatMoney, SUGGESTED_TIERS } from "@/lib/loyalty";
+import { cleanTiers, currencySymbol, MAX_REWARD_LEVELS, rewardOptions, SUGGESTED_TIERS } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
 import { Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
-import { addReward, removeReward, saveProgram } from "../actions";
+import { addReward, removeReward, saveLevels, saveProgram } from "../actions";
 import { saveCounterSettings } from "../counter-actions";
 
 /** Loyalty program: VIP tiers, rewards menu and join bonus. */
@@ -16,13 +16,17 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
   // Show the saved tiers, or suggestions to start from, plus a blank row up to 4.
   const rows = [...(tiersOn ? saved : SUGGESTED_TIERS)];
   while (rows.length < 4) rows.push({ name: "", minPoints: 0, bonusPct: 0 });
-  const rewards = await getRewards(org.id);
+  const menu = await getRewards(org.id);
+  const rewards = menu.filter((r) => r.valueCents == null);
+  // Money-off levels, plus blank rows to add more.
+  const levels = rewardOptions(org, menu).filter((r) => r.valueCents != null);
+  const symbol = currencySymbol(org.currency);
 
   return (
     <>
       <PageHeader
         title="Loyalty program"
-        subtitle={`Customers earn ${org.pointsPerDollar} points per ${currencySymbol(org.currency)}1. Every ${org.rewardThreshold.toLocaleString()} points is worth ${formatMoney(org.rewardValueCents, auth.org.currency)} off (change that in Settings).`}
+        subtitle={`Customers earn ${org.pointsPerDollar} points per ${symbol}1 (change that in Settings). Rewards: ${levels.map((l) => `${l.cost.toLocaleString("en-US")} points = ${l.label}`).join(", ")}.`}
       />
       <Flash {...flash} />
       <div className="grid gap-6 lg:grid-cols-2">
@@ -56,10 +60,46 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
           <Button className="w-full">Save program</Button>
         </form>
 
-        <Card title="Rewards menu">
+        <div className="space-y-6">
+        <Card title="Reward levels">
+          <form action={saveLevels}>
+            <p className="text-sm text-slate-600">
+              Set how much customers get off as they save up more points, for example {symbol}5 off at 10,000 points and {symbol}10 off at
+              20,000. They pick which one to use at the counter or on an online order. Clear a row to remove it.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2 text-xs font-medium text-slate-500">
+              <span>Points needed</span>
+              <span>Amount off ({symbol})</span>
+            </div>
+            <div className="mt-1 space-y-2">
+              {Array.from({ length: MAX_REWARD_LEVELS }, (_, i) => {
+                const l = levels[i];
+                return (
+                  <div key={`${i}-${l?.cost}-${l?.valueCents}`} className="grid grid-cols-2 gap-2">
+                    <Input
+                      name={`levelPoints${i}`}
+                      inputMode="numeric"
+                      defaultValue={l ? l.cost.toLocaleString("en-US") : ""}
+                      placeholder={i === levels.length ? "Add a level" : ""}
+                      aria-label={`Level ${i + 1} points`}
+                    />
+                    <Input
+                      name={`levelOff${i}`}
+                      inputMode="decimal"
+                      defaultValue={l?.valueCents != null ? (l.valueCents / 100).toFixed(2) : ""}
+                      aria-label={`Level ${i + 1} amount off`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <Button className="mt-4 w-full">Save reward levels</Button>
+          </form>
+        </Card>
+        <Card title="Free items">
           <p className="text-sm text-slate-600">
-            Give customers more to aim for, like a free drink or a free dessert. They see these on their card, and staff redeem them
-            from the customer&apos;s page. The {formatMoney(org.rewardValueCents, auth.org.currency)} off reward always stays available too.
+            Give customers something else to aim for, like a free drink or a free dessert. They see these on their card, and staff redeem them
+            from the customer&apos;s page.
           </p>
           {rewards.length > 0 && (
             <ul className="mt-4 divide-y divide-slate-100 text-sm">
@@ -86,6 +126,7 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
             <Button variant="secondary">Add</Button>
           </form>
         </Card>
+        </div>
       </div>
 
       <form action={saveCounterSettings} className="mt-6">
