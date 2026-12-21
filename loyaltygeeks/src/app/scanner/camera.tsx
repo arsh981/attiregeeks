@@ -6,11 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { scanTarget } from "@/lib/scan";
+import { readBarcode } from "./barcode";
 import { OfflineScan } from "./ui";
 
 type Status = "starting" | "scanning" | "found" | "denied" | "notcard";
 
-/** Live camera that reads a loyalty card (or gift card) QR code and opens it. Works offline for cards. */
+/** Live camera that reads a loyalty card (QR code or barcode) or gift card and opens it. QR cards work offline too. */
 export function Camera({ currency }: { currency?: string }) {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
@@ -28,6 +29,9 @@ export function Camera({ currency }: { currency?: string }) {
     let stopped = false;
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const band = document.createElement("canvas");
+    const bandCtx = band.getContext("2d", { willReadFrequently: true });
+    let count = 0;
 
     const tick = () => {
       if (stopped) return;
@@ -39,9 +43,19 @@ export function Camera({ currency }: { currency?: string }) {
         canvas.width = canvas.height = size;
         ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
         const img = ctx.getImageData(0, 0, size, size);
-        const code = jsQR(img.data, size, size, { inversionAttempts: "dontInvert" });
-        if (code?.data) {
-          const target = scanTarget(code.data);
+        let text = jsQR(img.data, size, size, { inversionAttempts: "dontInvert" })?.data ?? null;
+        // Barcode cards: every few frames, look across a wide band through the middle.
+        if (!text && bandCtx && ++count % 3 === 0) {
+          const w = Math.min(v.videoWidth, 960);
+          const h = Math.round(w / 3);
+          const sh = Math.min(v.videoHeight, Math.round(v.videoWidth / 3));
+          band.width = w;
+          band.height = h;
+          bandCtx.drawImage(v, 0, (v.videoHeight - sh) / 2, v.videoWidth, sh, 0, 0, w, h);
+          text = readBarcode(bandCtx.getImageData(0, 0, w, h).data, w, h);
+        }
+        if (text) {
+          const target = scanTarget(text);
           const seen = target?.kind === "customer" && recent.current?.id === target.id && Date.now() < recent.current.until;
           if (target && !seen) {
             navigator.vibrate?.(80);
@@ -51,7 +65,7 @@ export function Camera({ currency }: { currency?: string }) {
               setOfflineCard(target.id);
             } else {
               stopped = true;
-              router.push(target.kind === "customer" ? `/scanner/c/${target.id}` : `/scanner/g/${target.code}`);
+              router.push(target.kind === "customer" ? `/scanner/c/${target.id}` : `/scanner/${target.kind === "member" ? "m" : "g"}/${target.code}`);
               return;
             }
           } else if (!target) setStatus("notcard");
@@ -130,7 +144,7 @@ export function Camera({ currency }: { currency?: string }) {
           {status === "starting" && "Starting camera…"}
           {status === "scanning" && "Point at a rewards card or gift card QR code"}
           {status === "found" && "Got it!"}
-          {status === "notcard" && "That QR code isn't one of your cards"}
+          {status === "notcard" && "That code isn't one of your cards"}
           {status === "denied" && "Camera blocked. Allow camera access, or look the customer up below."}
         </p>
       </div>

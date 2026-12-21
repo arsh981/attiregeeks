@@ -12,7 +12,9 @@ import {
   DEFAULT_DESIGN,
   imageNamesFor,
   isCardImageName,
+  isBarcodeFormat,
   isHexColor,
+  type BarcodeFormat,
   type CardColors,
   type CardDesign,
   type CardImageKind,
@@ -46,6 +48,7 @@ export async function getCardDesign(orgId: string): Promise<CardDesign> {
       backgroundColor: row.backgroundColor,
       textColor: row.textColor,
       labelColor: row.labelColor,
+      barcode: isBarcodeFormat(row.barcode) ? row.barcode : "qr",
       version: row.updatedAt.getTime(),
       images,
     };
@@ -70,6 +73,8 @@ export async function getCardImageFiles(orgId: string, names?: CardImageName[]):
 
 export type CardDesignInput = {
   colors: CardColors;
+  /** QR code or barcode; left out keeps what's saved. */
+  barcode?: BarcodeFormat;
   /** New images by file name (base64 PNG); a kind left out is kept as it is. */
   images?: Partial<Record<CardImageName, string>>;
   /** Image kinds to remove (back to the default). */
@@ -82,6 +87,8 @@ export async function saveCardDesign(orgId: string, input: CardDesignInput) {
   for (const c of [colors.backgroundColor, colors.textColor, colors.labelColor]) {
     if (!isHexColor(c)) throw new Error("Pick each color from the color picker");
   }
+  if (input.barcode !== undefined && !isBarcodeFormat(input.barcode)) throw new Error("Pick QR code or barcode");
+  const barcode = input.barcode ? { barcode: input.barcode } : {};
   const images = Object.entries(input.images ?? {}).filter(([, v]) => v) as [CardImageName, string][];
   for (const [name] of images) if (!isCardImageName(name)) throw new Error("Unknown card image");
   // A logo or banner upload must come with every size, so the card never mixes old and new.
@@ -94,8 +101,8 @@ export async function saveCardDesign(orgId: string, input: CardDesignInput) {
   await db.transaction(async (tx) => {
     await tx
       .insert(schema.cardDesigns)
-      .values({ orgId, ...colors })
-      .onConflictDoUpdate({ target: schema.cardDesigns.orgId, set: { ...colors, updatedAt: sql`now()` } });
+      .values({ orgId, ...colors, ...barcode })
+      .onConflictDoUpdate({ target: schema.cardDesigns.orgId, set: { ...colors, ...barcode, updatedAt: sql`now()` } });
     const replace = new Set<CardImageKind>(input.remove ?? []);
     for (const { name } of cleaned) replace.add(CARD_IMAGE_SPECS[name as CardImageName].from);
     for (const kind of replace) {

@@ -1,10 +1,13 @@
 /** Wallet card design: colors and image sizes. Shared by the server and the card designer in the browser. */
 
 export type CardColors = { backgroundColor: string; textColor: string; labelColor: string };
-export type CardDesign = CardColors & { version: number; images: string[] };
+/** What the card's scan code is: a square QR code, or a classic barcode (Code 128) for counter scanners. */
+export type BarcodeFormat = "qr" | "code128";
+export const isBarcodeFormat = (v: unknown): v is BarcodeFormat => v === "qr" || v === "code128";
+export type CardDesign = CardColors & { version: number; images: string[]; barcode: BarcodeFormat };
 
 export const DEFAULT_COLORS: CardColors = { backgroundColor: "#6d28d9", textColor: "#ffffff", labelColor: "#e9d5ff" };
-export const DEFAULT_DESIGN: CardDesign = { ...DEFAULT_COLORS, version: 0, images: [] };
+export const DEFAULT_DESIGN: CardDesign = { ...DEFAULT_COLORS, version: 0, images: [], barcode: "qr" };
 
 /**
  * Every image file a card can have, by the name Apple Wallet expects, with its pixel size

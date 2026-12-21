@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { CARD_IMAGE_SPECS, imageNamesFor, type CardColors, type CardImageKind, type CardImageName } from "@/lib/card-design";
+import { CARD_IMAGE_SPECS, imageNamesFor, type BarcodeFormat, type CardColors, type CardImageKind, type CardImageName } from "@/lib/card-design";
 import { saveCardDesignAction } from "../actions";
 
 type Props = {
   orgName: string;
   colors: CardColors;
+  barcode: BarcodeFormat;
   /** Current saved images to preview (URLs), if any. */
   logoUrl: string | null;
   bannerUrl: string | null;
@@ -71,8 +72,9 @@ function renderSizes(img: HTMLImageElement, kind: CardImageKind, crop: Crop = CE
   return out;
 }
 
-export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: Props) {
+export function CardDesigner({ orgName, colors: initial, barcode: initialBarcode, logoUrl, bannerUrl }: Props) {
   const [colors, setColors] = useState(initial);
+  const [barcode, setBarcode] = useState<BarcodeFormat>(initialBarcode);
   const [logo, setLogo] = useState<string | null>(logoUrl);
   const [logoFiles, setLogoFiles] = useState<Partial<Record<CardImageName, string>>>({});
   // The banner stays a full image while it's framed; its sizes are drawn when saving.
@@ -251,6 +253,28 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
           )}
         </div>
 
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Scan code</legend>
+          <p className="text-xs text-slate-500">What staff scan at the counter. The staff scanner app reads both.</p>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ["qr", "QR code", "Square code. Works with phone cameras."],
+                ["code128", "Barcode", "Classic lines. Works with counter barcode scanners."],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <label
+                key={value}
+                className={`cursor-pointer rounded-xl p-3 text-sm ring-1 ${barcode === value ? "bg-brand-50 ring-2 ring-brand-500" : "ring-slate-200 hover:bg-slate-50"}`}
+              >
+                <input type="radio" name="barcode" value={value} checked={barcode === value} onChange={() => setBarcode(value)} className="sr-only" />
+                <span className="block font-medium">{label}</span>
+                <span className="block text-xs text-slate-500">{hint}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
           disabled={saving}
@@ -329,7 +353,14 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
           )}
           <div className="pb-3" />
           <div className="flex justify-center pb-5 pt-2">
-            <div className="h-24 w-24 rounded-lg bg-white" />
+            {barcode === "qr" ? (
+              <div className="h-24 w-24 rounded-lg bg-white" />
+            ) : (
+              <div className="flex h-20 w-56 flex-col items-center justify-center rounded-lg bg-white px-3 text-[10px] text-slate-700">
+                <div className="h-10 w-full bg-[repeating-linear-gradient(90deg,#111_0_2px,transparent_2px_4px,#111_4px_5px,transparent_5px_8px,#111_8px_11px,transparent_11px_12px)]" />
+                <div className="mt-1">Member 1A2B3C4D</div>
+              </div>
+            )}
           </div>
         </div>
         <p className="mt-2 text-xs text-slate-500">Google Wallet uses the same color, logo and banner.</p>

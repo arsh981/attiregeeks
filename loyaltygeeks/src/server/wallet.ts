@@ -77,9 +77,29 @@ export function scanUrl(customerId: string) {
   return appUrl(`/scanner/c/${customerId}`);
 }
 
+/**
+ * What a barcode-style card (Code 128) holds: just the member number, short enough to scan
+ * easily. The staff scanner looks the customer up by it.
+ */
+export function cardScanValue(data: CardData) {
+  return (data.design?.barcode ?? "qr") === "code128" ? memberNumber(data.customer.id) : scanUrl(data.customer.id);
+}
+
 /** Short member number printed under the QR code. */
 export function memberNumber(customerId: string) {
   return customerId.replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
+/** The customer of this business with that member number (from a barcode card, or typed). */
+export async function findCustomerByMember(orgId: string, member: string): Promise<string | null> {
+  if (!/^[0-9A-F]{8}$/i.test(member)) return null;
+  // The member number is the first 8 hex digits of the id, i.e. the id's first block.
+  const rows = await db
+    .select({ id: schema.customers.id })
+    .from(schema.customers)
+    .where(and(eq(schema.customers.orgId, orgId), sql`left(${schema.customers.id}::text, 8) = ${member.toLowerCase()}`))
+    .limit(2);
+  return rows.length === 1 ? rows[0].id : null;
 }
 
 // ---------- Configuration ----------
@@ -182,7 +202,14 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
     backgroundColor: hexToRgb(d.backgroundColor),
     // Apple only talks to an https web service.
     ...(serviceUrl.startsWith("https://") && { webServiceURL: serviceUrl, authenticationToken: appleAuthToken(data.customer.id) }),
-    barcodes: [{ format: "PKBarcodeFormatQR", message: scanUrl(data.customer.id), messageEncoding: "iso-8859-1", altText: `Member ${s.member}` }],
+    barcodes: [
+      {
+        format: d.barcode === "code128" ? "PKBarcodeFormatCode128" : "PKBarcodeFormatQR",
+        message: cardScanValue(data),
+        messageEncoding: "iso-8859-1",
+        altText: `Member ${s.member}`,
+      },
+    ],
     storeCard: {
       headerFields: s.tier
         ? [{ key: "tier", label: "TIER", value: s.tier, changeMessage: "You're now %@!" }]
@@ -452,7 +479,7 @@ export function googleLoyaltyObject(data: CardData, issuerId: string) {
     classId: ids.classId,
     state: "ACTIVE",
     ...googleObjectFields(data),
-    barcode: { type: "QR_CODE", value: scanUrl(data.customer.id), alternateText: `Member ${memberNumber(data.customer.id)}` },
+    barcode: { type: data.design?.barcode === "code128" ? "CODE_128" : "QR_CODE", value: cardScanValue(data), alternateText: `Member ${memberNumber(data.customer.id)}` },
     linksModuleData: { uris: [{ id: "card", uri: cardUrl(data.customer.id), description: "View your card" }] },
   };
 }
