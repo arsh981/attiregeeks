@@ -251,7 +251,7 @@ export const pointsTransactions = pgTable("points_transactions", {
   createdAt: createdAt(),
 });
 
-/** Rewards menu: things a customer can spend points on at the counter. */
+/** Rewards menu: things a customer can spend points on, free items or bigger money-off levels. */
 export const rewards = pgTable(
   "rewards",
   {
@@ -259,6 +259,8 @@ export const rewards = pgTable(
     orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     pointsCost: integer("points_cost").notNull(),
+    // Set on money-off rewards ("$10 off"), which also work on online orders. Null = a free item, counter only.
+    valueCents: integer("value_cents"),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },
@@ -476,6 +478,8 @@ export const cardDesigns = pgTable("card_designs", {
   backgroundColor: text("background_color").notNull(),
   textColor: text("text_color").notNull(),
   labelColor: text("label_color").notNull(),
+  /** "qr" or "code128" (a barcode). */
+  barcode: text("barcode").notNull().default("qr"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

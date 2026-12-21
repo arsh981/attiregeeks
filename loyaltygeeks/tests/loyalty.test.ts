@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTiers, currencySymbol, formatMoney, isCurrency, normalizePhone, tierFor, withTierBonus, pointsForSpend, pointsToNextReward, priceOrder, renderTemplate, rewardsAvailable, slugify } from "@/lib/loyalty";
+import { cleanRewardLevels, cleanTiers, moneyOffLabel, nextRewardText, rewardOptions, currencySymbol, formatMoney, isCurrency, normalizePhone, tierFor, withTierBonus, pointsForSpend, pointsToNextReward, priceOrder, renderTemplate, rewardsAvailable, slugify } from "@/lib/loyalty";
 import { customerIdFromQr } from "@/lib/scan";
 
 const rules = { pointsPerDollar: 10, rewardThreshold: 1000, rewardValueCents: 1000, taxRateBps: 500 };
@@ -109,5 +109,34 @@ describe("currency", () => {
     expect(formatMoney(500, "xyz")).toBe("$5.00");
     expect(isCurrency("inr")).toBe(true);
     expect(isCurrency("eur")).toBe(false);
+  });
+});
+
+describe("reward levels", () => {
+  const org = { rewardThreshold: 10000, rewardValueCents: 500, currency: "usd" };
+  const options = rewardOptions(org, [
+    { id: "c", name: "$15 off", pointsCost: 30000, valueCents: 1500 },
+    { id: "b", name: "$10 off", pointsCost: 20000, valueCents: 1000 },
+  ]);
+
+  it("shows the best reward ready, or how far the first one is", () => {
+    expect(nextRewardText(2500, options)).toBe("7,500 pts to $5 off");
+    expect(nextRewardText(10000, options)).toBe("$5 off ready!");
+    expect(nextRewardText(29999, options)).toBe("$10 off ready!");
+    expect(nextRewardText(90000, options)).toBe("$15 off ready!");
+    expect(moneyOffLabel(750, "usd")).toBe("$7.50 off");
+  });
+
+  it("checks the levels an owner types in", () => {
+    const blank = { points: null, valueCents: null };
+    expect(cleanRewardLevels([{ points: 20000, valueCents: 1000 }, blank, { points: 10000, valueCents: 500 }])).toEqual([
+      { points: 10000, valueCents: 500 },
+      { points: 20000, valueCents: 1000 },
+    ]);
+    expect(() => cleanRewardLevels([blank])).toThrow(/at least one/);
+    expect(() => cleanRewardLevels([{ points: 10000, valueCents: null }])).toThrow(/above 0/);
+    expect(() => cleanRewardLevels([{ points: NaN, valueCents: 500 }])).toThrow(/above 0/);
+    expect(() => cleanRewardLevels([{ points: 1, valueCents: 500 }, { points: 1, valueCents: 600 }])).toThrow(/different number/);
+    expect(() => cleanRewardLevels([{ points: 1, valueCents: 500 }, { points: 2, valueCents: 400 }])).toThrow(/more money off/);
   });
 });

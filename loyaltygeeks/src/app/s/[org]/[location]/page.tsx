@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { getRewards } from "@/server/customers";
 import { getMenu } from "@/server/queries";
 import { Storefront } from "./storefront";
 import { StoreHero } from "@/components/store-hero";
-import { currencySymbol, formatMoney } from "@/lib/loyalty";
+import { currencySymbol, rewardOptions } from "@/lib/loyalty";
 import { canTakeCardPayments } from "@/server/payments";
 import { orgHasAccess } from "@/server/platform";
 
@@ -16,7 +17,8 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.locations.orgId))
     .where(and(eq(schema.organizations.slug, orgSlug), eq(schema.locations.slug, locSlug)));
   if (!row) notFound();
-  const { items, categories } = await getMenu(row.org.id, true);
+  const [{ items, categories }, menuRewards] = await Promise.all([getMenu(row.org.id, true), getRewards(row.org.id)]);
+  const rewards = rewardOptions(row.org, menuRewards).filter((r) => r.valueCents != null);
 
   const groups = [
     ...categories.map((c) => ({ name: c.name, items: items.filter((i) => i.categoryId === c.id) })),
@@ -40,9 +42,11 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
           <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
             Earn {row.org.pointsPerDollar} pts per {currencySymbol(row.org.currency)}1
           </span>
-          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
-            {row.org.rewardThreshold} pts = {formatMoney(row.org.rewardValueCents, row.org.currency)} off
-          </span>
+          {rewards.map((r) => (
+            <span key={r.id ?? "standard"} className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
+              {r.cost.toLocaleString("en-US")} pts = {r.label}
+            </span>
+          ))}
         </div>
       </StoreHero>
       <div className="mx-auto max-w-5xl px-4 md:px-6">
@@ -59,6 +63,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
             name: g.name,
             items: g.items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: i.priceCents })),
           }))}
+          rewards={rewards}
           loyalty={{
             pointsPerDollar: row.org.pointsPerDollar,
             rewardThreshold: row.org.rewardThreshold,

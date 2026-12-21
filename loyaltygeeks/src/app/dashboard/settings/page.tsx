@@ -117,15 +117,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
             <Field label={`Points per ${currencySymbol(o.currency)}1 spent`}>
               <Input name="pointsPerDollar" type="number" min={1} defaultValue={o.pointsPerDollar} />
             </Field>
-            <Field label="Points needed for a reward">
-              <Input name="rewardThreshold" type="number" min={1} defaultValue={o.rewardThreshold} />
-            </Field>
-            <Field label={`Reward value (${currencySymbol(o.currency)})`}>
-              <Input name="rewardValue" inputMode="decimal" defaultValue={(o.rewardValueCents / 100).toFixed(2)} />
-            </Field>
             <p className="text-sm text-slate-500">
               Right now customers spend about {formatMoney(spendForReward * 100, o.currency)} to earn {formatMoney(o.rewardValueCents, o.currency)} off (
-              {((o.rewardValueCents / (spendForReward * 100)) * 100).toFixed(1)}% back).
+              {((o.rewardValueCents / (spendForReward * 100)) * 100).toFixed(1)}% back).{" "}
+              <Link href="/dashboard/program" className="font-medium text-brand-600 hover:underline">
+                Change reward levels
+              </Link>
             </p>
           </div>
         </Card>

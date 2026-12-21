@@ -30,6 +30,7 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
         <CardDesigner
           orgName={org.name}
           colors={{ backgroundColor: design.backgroundColor, textColor: design.textColor, labelColor: design.labelColor }}
+          barcode={design.barcode}
           logoUrl={design.images.includes("logo@2x.png") ? cardImageUrl(org.id, "logo@2x.png", design.version) : null}
           bannerUrl={design.images.includes("strip@2x.png") ? cardImageUrl(org.id, "strip@2x.png", design.version) : null}
         />

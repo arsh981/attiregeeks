@@ -13,7 +13,10 @@ import {
   cardToken,
   checkAppleAuth,
   getCardData,
+  findCustomerByMember,
   googleLoyaltyClass,
+  googleLoyaltyObject,
+  memberNumber,
   googleSaveUrl,
   refreshAppleCardsForOrg,
   registerAppleDevice,
@@ -192,6 +195,26 @@ describe("card design", () => {
     await refreshAppleCardsForOrg(orgId);
     expect((await updatedApplePasses(device, before!.lastUpdated))?.serialNumbers).toEqual([customerId]);
     await unregisterAppleDevice(device, customerId);
+  });
+
+  it("can show a barcode instead of a QR code", async () => {
+    const cfg = { passTypeId: "pass.test.loyalty", teamId: "ABCDE12345" };
+    expect(applePassJson((await getCardData(customerId))!, cfg).barcodes[0].format).toBe("PKBarcodeFormatQR");
+
+    await saveCardDesign(orgId, { colors, barcode: "code128" });
+    const data = (await getCardData(customerId))!;
+    const [bc] = applePassJson(data, cfg).barcodes;
+    expect(bc).toMatchObject({ format: "PKBarcodeFormatCode128", message: memberNumber(customerId) });
+    expect(googleLoyaltyObject(data, "3388000000012345678").barcode).toMatchObject({ type: "CODE_128", value: memberNumber(customerId) });
+    // Staff scanner finds the customer from the barcode.
+    expect(await findCustomerByMember(orgId, memberNumber(customerId))).toBe(customerId);
+    expect(await findCustomerByMember(orgId, "00000000")).toBeNull();
+
+    // Saving without a choice keeps it; then back to QR.
+    await saveCardDesign(orgId, { colors });
+    expect((await getCardData(customerId))!.design?.barcode).toBe("code128");
+    await saveCardDesign(orgId, { colors, barcode: "qr" });
+    expect((await getCardData(customerId))!.design?.barcode).toBe("qr");
   });
 
   it("goes back to the default logo when removed", async () => {

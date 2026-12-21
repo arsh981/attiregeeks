@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { scanTarget } from "@/lib/scan";
+import { scanPath, scanTarget } from "@/lib/scan";
 import { Camera } from "./camera";
 import { buzz, nativeScan } from "./native";
 import { OfflineScan, Spinner } from "./ui";
@@ -29,7 +29,8 @@ export function NativeScan({ currency, autoStart }: { currency?: string; autoSta
     if (target) {
       buzz("success");
       if (target.kind === "customer" && !navigator.onLine) setOfflineCard(target.id);
-      else return router.push(target.kind === "customer" ? `/scanner/c/${target.id}` : `/scanner/g/${target.code}`);
+      else if (!navigator.onLine) setProblem("No connection. Barcodes and gift cards need one; QR code cards work offline.");
+      else return router.push(scanPath(target));
     } else if ("text" in r) {
       buzz("error");
       setProblem("That code isn't one of your cards. Try again, or look the customer up below.");

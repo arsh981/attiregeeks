@@ -37,7 +37,7 @@ async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["
           <Icon name="users" className="h-4 w-4 shrink-0 text-white/40" />
           <input
             name="q"
-            placeholder="No card? Phone, email or gift code"
+            placeholder="No card? Phone, email, member # or gift code"
             autoComplete="off"
             className="min-w-0 flex-1 bg-transparent py-3.5 text-sm placeholder:text-white/40 focus:outline-none"
           />

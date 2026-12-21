@@ -6,6 +6,7 @@ import { placeOrder, recordInStoreSale, setOrderStatus } from "@/server/orders";
 import { upsertCustomer } from "@/server/customers";
 import { countSegment } from "@/server/segments";
 import { runAutomation, ensureAutomations, runAllAutomations } from "@/server/automations";
+import { createBusiness } from "@/server/onboarding";
 import { sendReviewRequest, draftReplyForReview } from "@/server/reviews";
 
 let org: typeof schema.organizations.$inferSelect;
@@ -108,6 +109,43 @@ describe("online ordering + loyalty", () => {
 });
 
 describe("Loyalty program", () => {
+  it("lets an owner set reward levels that work online and at the counter", async () => {
+    const { getRewards, saveRewardLevels, applyPoints, upsertCustomer } = await import("@/server/customers");
+    const { redeemRewardInStore, placeOrder } = await import("@/server/orders");
+    const biz = await createBusiness({ businessName: "Levels Cafe", locationName: "Main", ownerName: "Lee", email: `l-${randomUUID()}@test.dev`, password: "password123" });
+    const [loc] = await db.select().from(schema.locations).where(eq(schema.locations.orgId, biz.org.id));
+    const levels = [
+      { points: 10000, valueCents: 500 },
+      { points: 20000, valueCents: 1000 },
+      { points: 30000, valueCents: 1500 },
+    ];
+    await saveRewardLevels(biz.org, levels);
+    const [saved] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, biz.org.id));
+    expect(saved).toMatchObject({ rewardThreshold: 10000, rewardValueCents: 500 });
+    const menu = await getRewards(biz.org.id);
+    expect(menu.map((r) => [r.name, r.pointsCost])).toEqual([["$10 off", 20000], ["$15 off", 30000]]);
+
+    // Saving again keeps unchanged levels and swaps out the changed one.
+    await saveRewardLevels(biz.org, [levels[0], levels[1], { points: 30000, valueCents: 1600 }]);
+    const again = await getRewards(biz.org.id);
+    expect(again[0].id).toBe(menu[0].id);
+    expect(again[1]).toMatchObject({ valueCents: 1600 });
+    expect(again[1].id).not.toBe(menu[1].id);
+
+    const contact = { name: "Lou", phone: "+16045550177" };
+    const c = await upsertCustomer(db, biz.org.id, contact);
+    await db.transaction((tx) => applyPoints(tx, { orgId: biz.org.id, customerId: c.id, points: 45000, type: "adjust" }));
+    const [item] = await db.insert(schema.menuItems).values({ orgId: biz.org.id, name: "Platter", priceCents: 4000 }).returning();
+    const [coffee] = await db.insert(schema.rewards).values({ orgId: biz.org.id, name: "Free coffee", pointsCost: 100 }).returning();
+    const order = (rewardId: string) =>
+      placeOrder({ orgId: biz.org.id, locationId: loc.id, channel: "online", items: [{ menuItemId: item.id, quantity: 1 }], customer: contact, redeemReward: true, rewardId });
+    expect(await order(again[0].id)).toMatchObject({ discountCents: 1000, pointsRedeemed: 20000 });
+    await expect(order(menu[1].id)).rejects.toThrow(/isn't available/);
+    await expect(order(coffee.id)).rejects.toThrow(/only be used at the counter/);
+    await redeemRewardInStore({ orgId: biz.org.id, locationId: loc.id, customerId: c.id });
+    await expect(redeemRewardInStore({ orgId: biz.org.id, locationId: loc.id, customerId: c.id, rewardId: again[1].id })).rejects.toThrow(/Not enough points/);
+  });
+
   it("gives VIP tiers bonus points and redeems rewards from the menu", async () => {
     await db
       .update(schema.organizations)

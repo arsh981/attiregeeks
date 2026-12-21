@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { PKPass } from "passkit-generator";
 import { db, schema } from "@/db";
-import { currencySymbol, formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
+import { currencySymbol, nextRewardText, rewardOptions, tierFor, type RewardOption } from "@/lib/loyalty";
 import { appUrl } from "@/server/messaging";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { PASS_IMAGES } from "@/server/wallet-images";
@@ -24,7 +24,7 @@ import { getCardDesign, getCardImageFiles, hexToRgb, APPLE_IMAGE_NAMES, DEFAULT_
 
 type Customer = typeof schema.customers.$inferSelect;
 type Org = typeof schema.organizations.$inferSelect;
-export type CardData = { customer: Customer; org: Org; design?: CardDesign };
+export type CardData = { customer: Customer; org: Org; rewards: RewardOption[]; design?: CardDesign };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID.test(s);
@@ -77,9 +77,29 @@ export function scanUrl(customerId: string) {
   return appUrl(`/scanner/c/${customerId}`);
 }
 
+/**
+ * What a barcode-style card (Code 128) holds: just the member number, short enough to scan
+ * easily. The staff scanner looks the customer up by it.
+ */
+export function cardScanValue(data: CardData) {
+  return (data.design?.barcode ?? "qr") === "code128" ? memberNumber(data.customer.id) : scanUrl(data.customer.id);
+}
+
 /** Short member number printed under the QR code. */
 export function memberNumber(customerId: string) {
   return customerId.replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
+/** The customer of this business with that member number (from a barcode card, or typed). */
+export async function findCustomerByMember(orgId: string, member: string): Promise<string | null> {
+  if (!/^[0-9A-F]{8}$/i.test(member)) return null;
+  // The member number is the first 8 hex digits of the id, i.e. the id's first block.
+  const rows = await db
+    .select({ id: schema.customers.id })
+    .from(schema.customers)
+    .where(and(eq(schema.customers.orgId, orgId), sql`left(${schema.customers.id}::text, 8) = ${member.toLowerCase()}`))
+    .limit(2);
+  return rows.length === 1 ? rows[0].id : null;
 }
 
 // ---------- Configuration ----------
@@ -129,20 +149,25 @@ export async function getCardData(customerId: string): Promise<CardData | null> 
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.customers.orgId))
     .where(eq(schema.customers.id, customerId));
   if (!row) return null;
-  return { ...row, design: await getCardDesign(row.org.id) };
+  const [design, menu] = await Promise.all([
+    getCardDesign(row.org.id),
+    db
+      .select()
+      .from(schema.rewards)
+      .where(and(eq(schema.rewards.orgId, row.org.id), eq(schema.rewards.active, true))),
+  ]);
+  return { ...row, rewards: rewardOptions(row.org, menu), design };
 }
 
-export function cardSummary({ customer, org }: CardData) {
+export function cardSummary({ customer, org, rewards }: CardData) {
   const balance = customer.pointsBalance;
-  const ready = rewardsAvailable(balance, org.rewardThreshold);
-  const reward = formatMoney(org.rewardValueCents, org.currency);
   const t = tierFor(customer.lifetimePoints, org.tiers);
   return {
     balance,
     name: customer.name?.trim() || "Member",
     member: memberNumber(customer.id),
-    nextReward: ready > 0 ? (ready > 1 ? `${ready} rewards ready` : "Reward ready!") : `${pointsToNextReward(balance, org.rewardThreshold).toLocaleString("en-US")} pts to ${reward} off`,
-    howItWorks: `Earn ${org.pointsPerDollar} points for every ${currencySymbol(org.currency)}1. Every ${org.rewardThreshold.toLocaleString("en-US")} points gets you ${reward} off.`,
+    nextReward: nextRewardText(balance, rewards),
+    howItWorks: `Earn ${org.pointsPerDollar} points for every ${currencySymbol(org.currency)}1. ${rewards.map((r) => `${r.cost.toLocaleString("en-US")} points = ${r.label}`).join(", ")}.`,
     tier: t.tier?.name ?? (t.next ? "Member" : null),
     tierLine: t.next
       ? `${t.toNext.toLocaleString("en-US")} pts to ${t.next.name}${t.next.bonusPct ? ` (+${t.next.bonusPct}% points)` : ""}`
@@ -182,7 +207,14 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
     backgroundColor: hexToRgb(d.backgroundColor),
     // Apple only talks to an https web service.
     ...(serviceUrl.startsWith("https://") && { webServiceURL: serviceUrl, authenticationToken: appleAuthToken(data.customer.id) }),
-    barcodes: [{ format: "PKBarcodeFormatQR", message: scanUrl(data.customer.id), messageEncoding: "iso-8859-1", altText: `Member ${s.member}` }],
+    barcodes: [
+      {
+        format: d.barcode === "code128" ? "PKBarcodeFormatCode128" : "PKBarcodeFormatQR",
+        message: cardScanValue(data),
+        messageEncoding: "iso-8859-1",
+        altText: `Member ${s.member}`,
+      },
+    ],
     storeCard: {
       headerFields: s.tier
         ? [{ key: "tier", label: "TIER", value: s.tier, changeMessage: "You're now %@!" }]
@@ -306,7 +338,7 @@ async function pushApple(customerId: string) {
 }
 
 /**
- * After a business changes its card design: mark every Apple card it has issued as changed
+ * After a business changes its card design or rewards: mark every Apple card it has issued as changed
  * and ask those iPhones to download the pass again, so the new colors and pictures show.
  */
 export async function refreshAppleCardsForOrg(orgId: string) {
@@ -452,7 +484,7 @@ export function googleLoyaltyObject(data: CardData, issuerId: string) {
     classId: ids.classId,
     state: "ACTIVE",
     ...googleObjectFields(data),
-    barcode: { type: "QR_CODE", value: scanUrl(data.customer.id), alternateText: `Member ${memberNumber(data.customer.id)}` },
+    barcode: { type: data.design?.barcode === "code128" ? "CODE_128" : "QR_CODE", value: cardScanValue(data), alternateText: `Member ${memberNumber(data.customer.id)}` },
     linksModuleData: { uris: [{ id: "card", uri: cardUrl(data.customer.id), description: "View your card" }] },
   };
 }

@@ -18,10 +18,26 @@ export function giftCodeFromQr(text: string): string | null {
   return normalizeGiftCode(GIFT.exec(text)?.[1]);
 }
 
-/** What a scanned QR code points at, for the staff scanner. */
-export function scanTarget(text: string): { kind: "customer"; id: string } | { kind: "gift"; code: string } | null {
+/** A member number from a barcode card or typed by staff: 8 letters/digits (0-9, A-F). */
+export function memberNumberFrom(text: string): string | null {
+  const s = text.trim().replace(/[\s-]/g, "").toUpperCase();
+  return /^[0-9A-F]{8}$/.test(s) ? s : null;
+}
+
+export type ScanTarget = { kind: "customer"; id: string } | { kind: "member"; code: string } | { kind: "gift"; code: string };
+
+/** Where the staff scanner opens a scanned card. Member numbers are looked up by /scanner/m. */
+export function scanPath(target: ScanTarget): string {
+  if (target.kind === "customer") return `/scanner/c/${target.id}`;
+  return `/scanner/${target.kind === "member" ? "m" : "g"}/${target.code}`;
+}
+
+/** What a scanned QR code or barcode points at, for the staff scanner. */
+export function scanTarget(text: string): ScanTarget | null {
   const id = customerIdFromQr(text);
   if (id) return { kind: "customer", id };
+  const member = memberNumberFrom(text);
+  if (member) return { kind: "member", code: member };
   const code = giftCodeFromQr(text);
   if (code) return { kind: "gift", code };
   return null;

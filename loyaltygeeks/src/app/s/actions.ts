@@ -17,7 +17,8 @@ const OrderInput = z.object({
   email: z.union([z.email("Check your email address"), z.literal("")]).optional(),
   birthday: z.string().optional(),
   optIn: z.boolean(),
-  redeemReward: z.boolean(),
+  // "" = no reward, "standard" = the one from Settings, otherwise a rewards menu id.
+  reward: z.union([z.literal(""), z.literal("standard"), z.uuid()]),
   notes: z.string().max(300).optional(),
   paymentMethod: z.enum(["pay_at_pickup", "card"]),
 });
@@ -36,7 +37,7 @@ export async function checkout(_prev: CheckoutState, fd: FormData): Promise<Chec
       email: fd.get("email") || "",
       birthday: fd.get("birthday") || undefined,
       optIn: fd.get("optIn") === "on",
-      redeemReward: fd.get("redeemReward") === "on",
+      reward: fd.get("reward") ?? "",
       notes: fd.get("notes") || undefined,
       paymentMethod: fd.get("paymentMethod") || "pay_at_pickup",
     });
@@ -61,7 +62,8 @@ export async function checkout(_prev: CheckoutState, fd: FormData): Promise<Chec
       channel: "online",
       items: d.items,
       customer: { name: d.name, phone: d.phone, email: d.email || null, birthday: d.birthday || null, marketingOptIn: d.optIn, selfOptIn: d.optIn },
-      redeemReward: d.redeemReward,
+      redeemReward: d.reward !== "",
+      rewardId: d.reward && d.reward !== "standard" ? d.reward : null,
       notes: d.notes,
       paymentMethod: d.paymentMethod,
     });

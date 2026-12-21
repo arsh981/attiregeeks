@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
-import { cleanTiers, isCurrency, slugify } from "@/lib/loyalty";
+import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
-import { applyPoints, upsertCustomer } from "@/server/customers";
+import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
@@ -417,10 +417,8 @@ export async function removeTeamMember(fd: FormData) {
 export async function saveSettings(fd: FormData) {
   const auth = await requireAuth("owner");
   const ppd = int(fd, "pointsPerDollar");
-  const threshold = int(fd, "rewardThreshold");
-  const reward = cents(fd, "rewardValue");
   const tax = Number(str(fd, "taxRate") || "0");
-  if (!ppd || ppd < 0 || !threshold || threshold < 1 || reward == null || reward < 0 || !Number.isFinite(tax) || tax < 0 || tax > 30) {
+  if (!ppd || ppd < 0 || !Number.isFinite(tax) || tax < 0 || tax > 30) {
     back("/dashboard/settings", "Check the loyalty and tax numbers", "error");
   }
   await db
@@ -428,8 +426,6 @@ export async function saveSettings(fd: FormData) {
     .set({
       name: str(fd, "name") || auth.org.name,
       pointsPerDollar: ppd!,
-      rewardThreshold: threshold!,
-      rewardValueCents: reward!,
       taxRateBps: Math.round(tax * 100),
       currency: isCurrency(str(fd, "currency")) ? str(fd, "currency").toLowerCase() : auth.org.currency,
       googleReviewUrl: optStr(fd, "googleReviewUrl"),
@@ -506,6 +502,24 @@ export async function saveProgram(fd: FormData) {
   back("/dashboard/program", "Program saved");
 }
 
+/** Money-off levels, e.g. 10,000 points = $5 off, 20,000 = $10 off. */
+export async function saveLevels(fd: FormData) {
+  const auth = await requireAuth("owner");
+  try {
+    const rows = Array.from({ length: MAX_REWARD_LEVELS }, (_, i) => {
+      const points = str(fd, `levelPoints${i}`).replace(/[,\s]/g, "");
+      const off = str(fd, `levelOff${i}`).trim();
+      // NaN (not a number) fails the check, so a typo gives an error rather than dropping the row.
+      return { points: points ? Math.round(Number(points)) : null, valueCents: off ? (cents(fd, `levelOff${i}`) ?? NaN) : null };
+    });
+    await saveRewardLevels(auth.org, cleanRewardLevels(rows));
+    await refreshCards(auth.org.id);
+  } catch (e) {
+    back("/dashboard/program", errMsg(e), "error");
+  }
+  back("/dashboard/program", "Reward levels saved");
+}
+
 export async function addReward(fd: FormData) {
   const auth = await requireAuth("owner");
   try {
@@ -514,6 +528,7 @@ export async function addReward(fd: FormData) {
     if (!name) throw new Error("Give the reward a name, e.g. Free coffee");
     if (!cost || cost <= 0) throw new Error("Enter how many points it costs");
     await db.insert(schema.rewards).values({ orgId: auth.org.id, name, pointsCost: cost });
+    await refreshCards(auth.org.id);
   } catch (e) {
     back("/dashboard/program", errMsg(e), "error");
   }
@@ -526,7 +541,13 @@ export async function removeReward(fd: FormData) {
     .update(schema.rewards)
     .set({ active: false })
     .where(and(eq(schema.rewards.id, str(fd, "id")), eq(schema.rewards.orgId, auth.org.id)));
+  await refreshCards(auth.org.id);
   back("/dashboard/program", "Reward removed");
+}
+
+/** Apple Wallet cards list the rewards, so ask them to update when the rewards change. */
+async function refreshCards(orgId: string) {
+  await refreshAppleCardsForOrg(orgId).catch((e) => console.error("[wallet] Apple rewards refresh failed", e));
 }
 
 // ---------- Wallet card design ----------
@@ -543,6 +564,7 @@ export async function saveCardDesignAction(fd: FormData) {
     const remove = (["logo", "banner"] as const).filter((k) => fd.get(`remove:${k}`) === "1");
     await saveCardDesign(auth.org.id, {
       colors: { backgroundColor: str(fd, "backgroundColor"), textColor: str(fd, "textColor"), labelColor: str(fd, "labelColor") },
+      barcode: str(fd, "barcode") === "code128" ? "code128" : "qr",
       images,
       remove,
     });
