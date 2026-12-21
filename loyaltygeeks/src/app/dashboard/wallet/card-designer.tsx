@@ -205,7 +205,7 @@ export function CardDesigner({ orgName, colors: initial, logoUrl, bannerUrl }: P
 
         <div className="space-y-1 text-sm">
           <div className="font-medium">Banner image</div>
-          <p className="text-xs text-slate-500">A wide photo, like your food or shop. It&apos;s shown across the card behind the points.</p>
+          <p className="text-xs text-slate-500">A wide photo, like your food or shop. It&apos;s shown across the card, with the points just below it.</p>
           <p className="text-xs text-slate-500">
             <span className="font-medium text-slate-700">Best size: 1125 × 369 pixels</span> (about 3 wide to 1 tall) or bigger, PNG or JPG.
           </p>
