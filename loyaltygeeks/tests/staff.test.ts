@@ -23,7 +23,7 @@ import {
   staffVisit,
   type Actor,
 } from "@/server/staff";
-import { customerIdFromQr, giftCodeFromQr, normalizeGiftCode, scanTarget } from "@/lib/scan";
+import { customerIdFromQr, giftCodeFromQr, normalizeGiftCode, scanPath, scanTarget } from "@/lib/scan";
 
 let org: typeof schema.organizations.$inferSelect;
 let loc: typeof schema.locations.$inferSelect;
@@ -58,6 +58,7 @@ describe("QR codes", () => {
     expect(scanTarget("hello")).toBeNull();
     // Barcode cards carry only the member number.
     expect(scanTarget("1a2b3c4d")).toEqual({ kind: "member", code: "1A2B3C4D" });
+    expect(scanPath({ kind: "member", code: "1A2B3C4D" })).toBe("/scanner/m/1A2B3C4D");
     expect(normalizeGiftCode("abcd efgh jkm")).toBeNull();
   });
 });

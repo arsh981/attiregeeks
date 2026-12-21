@@ -26,6 +26,12 @@ export function memberNumberFrom(text: string): string | null {
 
 export type ScanTarget = { kind: "customer"; id: string } | { kind: "member"; code: string } | { kind: "gift"; code: string };
 
+/** Where the staff scanner opens a scanned card. Member numbers are looked up by /scanner/m. */
+export function scanPath(target: ScanTarget): string {
+  if (target.kind === "customer") return `/scanner/c/${target.id}`;
+  return `/scanner/${target.kind === "member" ? "m" : "g"}/${target.code}`;
+}
+
 /** What a scanned QR code or barcode points at, for the staff scanner. */
 export function scanTarget(text: string): ScanTarget | null {
   const id = customerIdFromQr(text);

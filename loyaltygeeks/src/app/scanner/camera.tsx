@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
-import { scanTarget } from "@/lib/scan";
+import { scanPath, scanTarget } from "@/lib/scan";
 import { readBarcode } from "./barcode";
 import { OfflineScan } from "./ui";
 
@@ -65,7 +65,7 @@ export function Camera({ currency }: { currency?: string }) {
               setOfflineCard(target.id);
             } else {
               stopped = true;
-              router.push(target.kind === "customer" ? `/scanner/c/${target.id}` : `/scanner/${target.kind === "member" ? "m" : "g"}/${target.code}`);
+              router.push(scanPath(target));
               return;
             }
           } else if (!target) setStatus("notcard");
