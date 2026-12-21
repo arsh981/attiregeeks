@@ -2,11 +2,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Button, Field, Flash, Input } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { isScannerApp } from "@/lib/scanner-app";
 import { login } from "../actions";
 
 async function Next({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const sp = await searchParams;
-  return typeof sp.next === "string" ? <input type="hidden" name="next" value={sp.next} /> : null;
+  const next = typeof sp.next === "string" ? sp.next : (await isScannerApp()) ? "/scanner" : null;
+  return next ? <input type="hidden" name="next" value={next} /> : null;
 }
 
 async function Error({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
@@ -16,10 +18,23 @@ async function Error({ searchParams }: { searchParams: PageProps<"/login">["sear
 
 type Search = { searchParams: PageProps<"/login">["searchParams"] };
 
-/** Sent here by the staff scanner, which needs a login first. */
+/** In the phone app, or sent here by the staff scanner, which needs a login first. */
 async function forScanner(searchParams: Search["searchParams"]) {
   const { next } = await searchParams;
-  return typeof next === "string" && /^\/scanner(\/|$)/.test(next);
+  return (await isScannerApp()) || (typeof next === "string" && /^\/scanner(\/|$)/.test(next));
+}
+
+/** The phone app is for staff who already have a login, so it doesn't offer sign-up. */
+async function SignupLink() {
+  if (await isScannerApp()) return <p className="mt-6 text-center text-sm text-slate-500">No login yet? Ask your manager to add you to the team.</p>;
+  return (
+    <p className="mt-6 text-center text-sm text-slate-500">
+      New here?{" "}
+      <Link href="/signup" className="font-semibold text-brand-600 hover:underline">
+        Create your business
+      </Link>
+    </p>
+  );
 }
 
 function Heading({ scanner = false }: { scanner?: boolean }) {
@@ -79,12 +94,9 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <Suspense>
         <ScannerLink searchParams={searchParams} />
       </Suspense>
-      <p className="mt-6 text-center text-sm text-slate-500">
-        New here?{" "}
-        <Link href="/signup" className="font-semibold text-brand-600 hover:underline">
-          Create your business
-        </Link>
-      </p>
+      <Suspense>
+        <SignupLink />
+      </Suspense>
     </>
   );
 }

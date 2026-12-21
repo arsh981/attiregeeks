@@ -1,14 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icons";
+import { isScannerApp } from "@/lib/scanner-app";
 import { SyncStatus } from "./ui";
 import type { scannerContext } from "./auth";
 
 type Ctx = Awaited<ReturnType<typeof scannerContext>>;
 
 /** Scanner page frame: business, branch picker, connection status and the tab bar space. */
-export function ScannerFrame({ ctx, children, here }: { ctx: Ctx; children: ReactNode; here: string }) {
+export async function ScannerFrame({ ctx, children, here }: { ctx: Ctx; children: ReactNode; here: string }) {
   const { auth, location, locations, isManager } = ctx;
+  const app = await isScannerApp();
   const canSwitch = locations.length > 1 && !auth.locationScope;
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-28">
@@ -31,7 +33,7 @@ export function ScannerFrame({ ctx, children, here }: { ctx: Ctx; children: Reac
           )}
         </div>
         <SyncStatus currency={auth.org.currency} />
-        {isManager && (
+        {isManager && !app && (
           <Link href="/dashboard" className="rounded-full bg-white/10 p-2 ring-1 ring-white/10" aria-label="Dashboard">
             <Icon name="home" className="h-4 w-4" />
           </Link>

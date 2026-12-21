@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon, Logo, type IconName } from "@/components/icons";
 import { HubBar } from "@/components/hub-bar";
+import { isScannerApp } from "@/lib/scanner-app";
 
 const POINTS: { icon: IconName; title: string; body: string }[] = [
   {
@@ -25,14 +26,15 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
   },
 ];
 
-export default function AuthLayout({
+export default async function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const app = await isScannerApp();
   return (
-    <div className="flex min-h-screen flex-col">
-      <HubBar />
+    <div className="flex min-h-screen flex-col pt-[env(safe-area-inset-top)]">
+      {!app && <HubBar />}
       <div className="grid flex-1 lg:grid-cols-[1fr_1.1fr]">
         <div className="bg-brand-gradient relative hidden overflow-hidden p-12 text-white lg:flex lg:flex-col">
           <div className="absolute -top-24 -right-24 h-80 w-80 rounded-full bg-white/10 blur-2xl" />
@@ -63,9 +65,13 @@ export default function AuthLayout({
           </p>
         </div>
         <div className="bg-dots flex flex-col items-center justify-center p-6">
-          <Link href="/" className="mb-8 lg:hidden">
-            <Logo size="lg" />
-          </Link>
+          {app ? (
+            <Logo size="lg" className="mb-8 lg:hidden" />
+          ) : (
+            <Link href="/" className="mb-8 lg:hidden">
+              <Logo size="lg" />
+            </Link>
+          )}
           <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-card ring-1 ring-slate-900/5 md:p-9">
             {children}
           </div>

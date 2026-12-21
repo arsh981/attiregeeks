@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
 import { Icon, Logo } from "@/components/icons";
 import { HUB_URL } from "@/components/hub-bar";
+import { isScannerApp } from "@/lib/scanner-app";
 import { logout } from "../(auth)/actions";
 import { MobileNav, SideNav, StaticNav } from "./nav";
 
@@ -80,7 +82,9 @@ async function TrialBanner() {
   );
 }
 
-export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+  // The phone app only covers the staff scanner; plans and settings stay on the website.
+  if (await isScannerApp()) redirect("/scanner");
   return (
     <div className="flex min-h-screen bg-slate-50">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
