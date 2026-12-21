@@ -2,7 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { checkout, type CheckoutState } from "../../actions";
-import { formatMoney, priceOrder, type LoyaltyRules } from "@/lib/loyalty";
+import { formatMoney, priceOrder, type LoyaltyRules, type RewardOption } from "@/lib/loyalty";
 import { Icon } from "@/components/icons";
 import { inputCls } from "@/components/ui";
 
@@ -13,6 +13,7 @@ export function Storefront({
   locationSlug,
   groups,
   loyalty,
+  rewards,
   payOnline,
   payAtPickup,
   currency,
@@ -23,6 +24,8 @@ export function Storefront({
   locationSlug: string;
   groups: { name: string; items: Item[] }[];
   loyalty: LoyaltyRules;
+  /** Money-off rewards that can be used on an online order, cheapest first. */
+  rewards: RewardOption[];
   currency: string;
 }) {
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -167,11 +170,16 @@ export function Storefront({
               <input name="birthday" type="date" className={`${inputCls} mt-1`} />
             </label>
             <textarea name="notes" placeholder="Notes for the kitchen" rows={2} className={inputCls} />
-            <label className="flex items-start gap-2.5 text-sm text-slate-700">
-              <input type="checkbox" name="redeemReward" className="mt-0.5 h-4 w-4 accent-brand-600" />
-              <span>
-                Use a reward if I have one ({loyalty.rewardThreshold} points = {formatMoney(loyalty.rewardValueCents, currency)} off)
-              </span>
+            <label className="block text-sm text-slate-700">
+              Use a reward (if you have enough points)
+              <select name="reward" defaultValue="" className={`${inputCls} mt-1`}>
+                <option value="">Save my points</option>
+                {rewards.map((r) => (
+                  <option key={r.id ?? "standard"} value={r.id ?? "standard"}>
+                    {r.label} ({r.cost.toLocaleString("en-US")} points)
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="flex items-start gap-2.5 text-sm text-slate-700">
               <input type="checkbox" name="optIn" className="mt-0.5 h-4 w-4 accent-brand-600" />

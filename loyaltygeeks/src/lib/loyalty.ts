@@ -24,6 +24,62 @@ export function pointsToNextReward(balance: number, threshold: number): number {
   return threshold - rem;
 }
 
+/** One thing a customer can spend points on. id null = the standard reward from Settings. */
+export type RewardOption = { id: string | null; label: string; cost: number; valueCents: number | null };
+
+/** "$5 off", or "$7.50 off" when it isn't a whole amount. */
+export function moneyOffLabel(cents: number, currency?: string | null): string {
+  const money = formatMoney(cents, currency);
+  return `${cents % 100 === 0 ? money.replace(/\.00$/, "") : money} off`;
+}
+
+/** The standard reward plus the rewards menu, cheapest first. */
+export function rewardOptions(
+  org: { rewardThreshold: number; rewardValueCents: number; currency: string },
+  menu: { id: string; name: string; pointsCost: number; valueCents: number | null }[],
+): RewardOption[] {
+  return [
+    { id: null, label: moneyOffLabel(org.rewardValueCents, org.currency), cost: org.rewardThreshold, valueCents: org.rewardValueCents },
+    ...menu.map((r) => ({ id: r.id, label: r.valueCents == null ? r.name : moneyOffLabel(r.valueCents, org.currency), cost: r.pointsCost, valueCents: r.valueCents })),
+  ].sort((a, b) => a.cost - b.cost);
+}
+
+/** Most money-off levels a business can set up. */
+export const MAX_REWARD_LEVELS = 6;
+
+export type RewardLevel = { points: number; valueCents: number };
+
+/** Check the money-off levels an owner typed in and sort them, lowest first. Blank rows are skipped. */
+export function cleanRewardLevels(rows: { points: number | null; valueCents: number | null }[]): RewardLevel[] {
+  const levels: RewardLevel[] = [];
+  for (const { points, valueCents } of rows) {
+    if (points == null && valueCents == null) continue;
+    if (!points || points < 1 || points > 100_000_000 || !valueCents || valueCents < 1 || valueCents > 100_000_000) {
+      throw new Error("Each reward level needs points and an amount off, both above 0");
+    }
+    levels.push({ points, valueCents });
+  }
+  if (!levels.length) throw new Error("Keep at least one reward level");
+  levels.sort((a, b) => a.points - b.points);
+  for (let i = 1; i < levels.length; i++) {
+    if (levels[i].points === levels[i - 1].points) throw new Error("Each reward level needs a different number of points");
+    if (levels[i].valueCents <= levels[i - 1].valueCents) throw new Error("Higher reward levels should give more money off");
+  }
+  return levels;
+}
+
+/** Short "next reward" line for cards: the best reward ready now, or how far the first one is. */
+export function nextRewardText(balance: number, options: RewardOption[]): string {
+  if (options.length === 1) {
+    const ready = rewardsAvailable(balance, options[0].cost);
+    if (ready > 0) return ready > 1 ? `${ready} rewards ready` : "Reward ready!";
+  }
+  const best = options.findLast((o) => o.cost <= balance);
+  if (best) return `${best.label} ready!`;
+  const first = options[0];
+  return `${(first.cost - Math.max(0, balance)).toLocaleString("en-US")} pts to ${first.label}`;
+}
+
 export type CartLine = { unitPriceCents: number; quantity: number };
 
 export type OrderTotals = {
@@ -37,13 +93,13 @@ export type OrderTotals = {
 
 /**
  * Price an order. If redeemReward is true and the customer has enough points,
- * one reward is applied (capped at the subtotal). Points are earned on what the
+ * one reward is applied (capped at the subtotal): opts.reward, or the standard one. Points are earned on what the
  * customer actually pays before tax.
  */
 export function priceOrder(
   lines: CartLine[],
   rules: LoyaltyRules,
-  opts: { redeemReward?: boolean; pointsBalance?: number } = {},
+  opts: { redeemReward?: boolean; reward?: { cost: number; valueCents: number }; pointsBalance?: number } = {},
 ): OrderTotals {
   for (const l of lines) {
     if (!Number.isInteger(l.quantity) || l.quantity <= 0) throw new Error("Quantity must be a positive whole number");
@@ -54,9 +110,10 @@ export function priceOrder(
   let discountCents = 0;
   let pointsRedeemed = 0;
   const balance = opts.pointsBalance ?? 0;
-  if (opts.redeemReward && rewardsAvailable(balance, rules.rewardThreshold) >= 1) {
-    discountCents = Math.min(rules.rewardValueCents, subtotalCents);
-    pointsRedeemed = rules.rewardThreshold;
+  const reward = opts.reward ?? { cost: rules.rewardThreshold, valueCents: rules.rewardValueCents };
+  if (opts.redeemReward && rewardsAvailable(balance, reward.cost) >= 1) {
+    discountCents = Math.min(reward.valueCents, subtotalCents);
+    pointsRedeemed = reward.cost;
   }
 
   const taxable = subtotalCents - discountCents;

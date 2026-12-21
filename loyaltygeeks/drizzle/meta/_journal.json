@@ -71,6 +71,13 @@
       "when": 1797747324318,
       "tag": "0009_card_design",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797889913287,
+      "tag": "0010_reward_money_off",
+      "breakpoints": true
     }
   ]
 }
