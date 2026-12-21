@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, createSign, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { PKPass } from "passkit-generator";
 import { db, schema } from "@/db";
 import { currencySymbol, formatMoney, pointsToNextReward, rewardsAvailable, tierFor } from "@/lib/loyalty";
@@ -283,13 +283,36 @@ async function handleApnsStatus(regId: string, status: number, detail = "") {
 
 /** Ask every iPhone holding this customer's pass to download it again. */
 async function pushApple(customerId: string) {
-  const cfg = appleConfig();
-  if (!cfg) return;
   const regs = await db
     .select()
     .from(schema.appleWalletRegistrations)
     .where(eq(schema.appleWalletRegistrations.customerId, customerId));
+  await pushAppleRegistrations(regs);
+}
+
+/**
+ * After a business changes its card design: mark every Apple card it has issued as changed
+ * and ask those iPhones to download the pass again, so the new colors and pictures show.
+ */
+export async function refreshAppleCardsForOrg(orgId: string) {
+  const regs = await db
+    .select({
+      id: schema.appleWalletRegistrations.id,
+      pushToken: schema.appleWalletRegistrations.pushToken,
+      customerId: schema.appleWalletRegistrations.customerId,
+    })
+    .from(schema.appleWalletRegistrations)
+    .innerJoin(schema.customers, eq(schema.customers.id, schema.appleWalletRegistrations.customerId))
+    .where(eq(schema.customers.orgId, orgId));
   if (!regs.length) return;
+  const ids = [...new Set(regs.map((r) => r.customerId))];
+  await db.update(schema.customers).set({ walletUpdatedAt: sql`now()` }).where(inArray(schema.customers.id, ids));
+  await pushAppleRegistrations(regs);
+}
+
+async function pushAppleRegistrations(regs: { id: string; pushToken: string }[]) {
+  const cfg = appleConfig();
+  if (!cfg || !regs.length) return;
 
   const binding = apnsBinding();
   if (binding) {

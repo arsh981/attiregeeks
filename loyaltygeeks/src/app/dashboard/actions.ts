@@ -11,7 +11,7 @@ import { applyPoints, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
-import { cardUrl, updateGoogleClass } from "@/server/wallet";
+import { cardUrl, refreshAppleCardsForOrg, updateGoogleClass } from "@/server/wallet";
 import { CARD_IMAGE_SPECS, saveCardDesign, type CardImageName } from "@/server/card-design";
 import { syncSubscriptionQuantity } from "@/server/billing";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
@@ -546,9 +546,12 @@ export async function saveCardDesignAction(fd: FormData) {
       images,
       remove,
     });
-    await updateGoogleClass(auth.org.id).catch((e) => console.error("[wallet] Google design update failed", e));
+    await Promise.all([
+      updateGoogleClass(auth.org.id).catch((e) => console.error("[wallet] Google design update failed", e)),
+      refreshAppleCardsForOrg(auth.org.id).catch((e) => console.error("[wallet] Apple design refresh failed", e)),
+    ]);
   } catch (e) {
     back("/dashboard/wallet", errMsg(e), "error");
   }
-  back("/dashboard/wallet", "Card design saved. Cards in customers' wallets update next time they open them.");
+  back("/dashboard/wallet", "Card design saved. Cards already in customers' wallets update in a few minutes.");
 }
