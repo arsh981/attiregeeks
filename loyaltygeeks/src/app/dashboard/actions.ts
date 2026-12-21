@@ -564,6 +564,7 @@ export async function saveCardDesignAction(fd: FormData) {
     const remove = (["logo", "banner"] as const).filter((k) => fd.get(`remove:${k}`) === "1");
     await saveCardDesign(auth.org.id, {
       colors: { backgroundColor: str(fd, "backgroundColor"), textColor: str(fd, "textColor"), labelColor: str(fd, "labelColor") },
+      barcode: str(fd, "barcode") === "code128" ? "code128" : "qr",
       images,
       remove,
     });

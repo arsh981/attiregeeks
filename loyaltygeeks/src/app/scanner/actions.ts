@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { back, cents, errMsg, optStr, str } from "@/lib/forms";
 import { formatMoney, normalizeEmail, normalizePhone } from "@/lib/loyalty";
-import { normalizeGiftCode } from "@/lib/scan";
+import { memberNumberFrom, normalizeGiftCode } from "@/lib/scan";
 import {
   addStoreCredit,
   sellGiftCard,
@@ -17,6 +17,7 @@ import {
   staffReviewRequest,
   staffVisit,
 } from "@/server/staff";
+import { findCustomerByMember } from "@/server/wallet";
 import { LOCATION_COOKIE, scannerAuth, scannerContext } from "./auth";
 
 const pts = (n: number) => `${n.toLocaleString("en-US")} point${n === 1 ? "" : "s"}`;
@@ -25,6 +26,11 @@ const pts = (n: number) => `${n.toLocaleString("en-US")} point${n === 1 ? "" : "
 export async function lookupCustomer(fd: FormData) {
   const auth = await scannerAuth("/scanner");
   const q = str(fd, "q");
+  const member = memberNumberFrom(q);
+  if (member) {
+    const id = await findCustomerByMember(auth.org.id, member);
+    if (id) redirect(`/scanner/c/${id}`);
+  }
   if (!q.includes("@") && /[a-z]/i.test(q)) {
     const code = normalizeGiftCode(q);
     if (code) redirect(`/scanner/g/${code}`);
@@ -34,7 +40,7 @@ export async function lookupCustomer(fd: FormData) {
   const matchers = [];
   if (phone) matchers.push(eq(schema.customers.phone, phone));
   if (email) matchers.push(eq(schema.customers.email, email));
-  if (!matchers.length) back("/scanner", "Enter a phone number, email or gift card code", "error");
+  if (!matchers.length) back("/scanner", "Enter a phone number, email, member number or gift card code", "error");
   const [c] = await db
     .select({ id: schema.customers.id })
     .from(schema.customers)

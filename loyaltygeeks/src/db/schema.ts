@@ -478,6 +478,8 @@ export const cardDesigns = pgTable("card_designs", {
   backgroundColor: text("background_color").notNull(),
   textColor: text("text_color").notNull(),
   labelColor: text("label_color").notNull(),
+  /** "qr" or "code128" (a barcode). */
+  barcode: text("barcode").notNull().default("qr"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
