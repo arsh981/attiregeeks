@@ -1,9 +1,29 @@
-This is a tool for staff of businesses that already use LoyaltyGeeks. Accounts are made by the business, so there is no sign-up, plan or purchase in the app.
+LoyaltyGeeks Scanner is the staff app for businesses that use the LoyaltyGeeks loyalty program.
 
-How to test:
-1. Log in with the demo account (business: Demo Cafe).
-2. Tap "Scan a card" and scan the QR code in the attached image from another screen. It is the rewards card of a made-up customer, Alex Demo.
-3. Enter a purchase amount and tap "Add points". The Shift tab then shows the sale.
-No second screen? Type alex@example.com in the search box under the scan button and tap Find.
+1. SCREEN RECORDING
+Recorded on a physical iPhone and attached to our reply in App Store Connect. It starts with launching the app and shows login, scanning a card, adding points and the shift summary. Accounts are created by the business outside the app, so the app has no registration or account deletion flow. It has no public user-generated content and no paid content.
 
-The app uses the native camera scanner and haptics, and cards scanned with no connection are saved on the phone and synced later.
+2. PURPOSE AND AUDIENCE
+For counter staff and owners of shops, cafes and restaurants that use LoyaltyGeeks. Staff scan a customer's rewards card with the phone camera, add points for a purchase and redeem rewards. It replaces paper stamp cards and extra counter hardware, and gives each staff member a record of their shift. It is not limited to one company: staff of any business using LoyaltyGeeks can use it.
+
+3. HOW TO TEST
+- Log in with the demo account in the Sign-In Information section (business: Demo Cafe).
+- Tap "Scan a card" and scan the QR code in the attached image from another screen. It is the card of a made-up customer, Alex Demo.
+- No second screen? Type alex@example.com in the search box under the scan button and tap Find.
+- Enter a purchase amount and tap "Add points". The Shift tab then shows the sale.
+- The Gift cards tab creates or checks a store gift card. The app takes no payment: the business is paid at its own till.
+
+4. EXTERNAL SERVICES
+- Cloudflare: hosts our web service, which the app connects to
+- Neon: our PostgreSQL database
+- Apple Wallet and Google Wallet: hold the customer's rewards card, which updates when points change
+Login is our own email and password system. The app uses no payment processor, AI service, advertising or tracking.
+
+5. REGIONS
+The app works the same in every region where it is available. Only the business's own currency and reward settings differ.
+
+6. REGULATED INDUSTRY
+Not applicable. The app is not in a regulated industry and includes no protected third-party material.
+
+7. IN-APP PURCHASE
+None. The app is free and nothing can be bought in it.
