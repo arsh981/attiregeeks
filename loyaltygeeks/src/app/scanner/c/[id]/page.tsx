@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -14,7 +13,7 @@ import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, review
 import { isUuid } from "@/server/wallet";
 import { addCredit, addPurchase, askReview, checkIn, redeem, sellGift, spendCredit } from "../../actions";
 import { scannerContext } from "../../auth";
-import { Loading, ScannerFrame } from "../../shell";
+import { CardNotFound, Loading, ScannerFrame } from "../../shell";
 import { CheckInForm, Panels, PurchaseForm, SubmitButton, Toast } from "../../ui";
 
 const field =
@@ -25,12 +24,12 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   const here = `/scanner/c/${id}`;
   const ctx = await scannerContext(here);
   const { auth, isManager } = ctx;
-  if (!isUuid(id)) notFound();
+  if (!isUuid(id)) return <CardNotFound ctx={ctx} here={here} />;
   const [c] = await db
     .select()
     .from(schema.customers)
     .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
-  if (!c) notFound();
+  if (!c) return <CardNotFound ctx={ctx} here={here} />;
   const sp = await searchParams;
   const flash = flashFrom(sp);
   const org = auth.org;

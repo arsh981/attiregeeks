@@ -44,6 +44,25 @@ export async function ScannerFrame({ ctx, children, here }: { ctx: Ctx; children
   );
 }
 
+/** Shown for a scanned card this business doesn't have: another business's card, or a deleted customer. */
+export async function CardNotFound({ ctx, here }: { ctx: Ctx; here: string }) {
+  const app = await isScannerApp();
+  return (
+    <ScannerFrame ctx={ctx} here={here}>
+      <div role="alert" className="rounded-[28px] bg-white/5 p-6 text-center ring-1 ring-white/10">
+        <Icon name="card" className="mx-auto h-8 w-8 text-white/30" />
+        <p className="mt-2 font-semibold">Card not found at {ctx.auth.org.name}</p>
+        <p className="mt-1 text-sm text-white/60">
+          You&apos;re logged in to {ctx.auth.org.name}. This card is from another business, or the customer was deleted. To use another business&apos;s cards, log out on the Shift tab and log in with its account.
+        </p>
+        <Link href={app ? "/scanner?scan=1" : "/scanner"} className="mt-4 inline-block rounded-2xl bg-white/10 px-5 py-3 text-sm font-semibold ring-1 ring-white/10">
+          Scan another card
+        </Link>
+      </div>
+    </ScannerFrame>
+  );
+}
+
 export function Loading() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5 px-4 pt-6">
