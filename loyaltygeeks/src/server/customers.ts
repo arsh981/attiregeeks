@@ -70,6 +70,11 @@ export async function upsertCustomer(tx: Tx | typeof db, orgId: string, input: C
   return created;
 }
 
+/** Points in cents at the business's current rate: its lowest money-off level. */
+function pointsValueSql(orgId: string, points: number) {
+  return sql<number>`(select ${points}::float8 * ${schema.organizations.rewardValueCents} / nullif(${schema.organizations.rewardThreshold}, 0) from ${schema.organizations} where ${schema.organizations.id} = ${orgId})`;
+}
+
 /** Change a balance and write the ledger row in the same transaction. */
 export async function applyPoints(
   tx: Tx,
@@ -81,6 +86,8 @@ export async function applyPoints(
     locationId?: string | null;
     orderId?: string | null;
     note?: string | null;
+    /** Money value, same sign as points. Left out = points at today's rate (see pointsValueSql). */
+    valueCents?: number | null;
   },
 ) {
   if (args.points === 0) return;
@@ -105,6 +112,7 @@ export async function applyPoints(
     orderId: args.orderId ?? null,
     type: args.type,
     points: args.points,
+    valueCents: args.valueCents ?? pointsValueSql(args.orgId, args.points),
     note: args.note ?? null,
   });
   scheduleWalletSync(args.customerId);

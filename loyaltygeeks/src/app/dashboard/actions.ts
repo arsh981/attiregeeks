@@ -139,9 +139,10 @@ export async function adjustPoints(fd: FormData) {
   const id = str(fd, "id");
   const pts = int(fd, "points");
   try {
+    // Someone limited to one location gives points on that location's account, not the brand's.
     if (!pts) throw new Error("Enter a points amount (use a minus sign to remove)");
     await db.transaction((tx) =>
-      applyPoints(tx, { orgId: auth.org.id, customerId: id, points: pts, type: "adjust", note: optStr(fd, "note") ?? `By ${auth.user.name}` }),
+      applyPoints(tx, { orgId: auth.org.id, customerId: id, points: pts, type: "adjust", locationId: auth.locationScope, note: optStr(fd, "note") ?? `By ${auth.user.name}` }),
     );
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");

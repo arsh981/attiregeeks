@@ -37,10 +37,11 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
     section: "Business",
     items: [
       { href: "/dashboard/activity", label: "Staff activity", icon: "history" },
+      { href: "/dashboard/rewards-fund", label: "Rewards fund", icon: "coins" },
       { href: "/dashboard/locations", label: "Locations", icon: "pin" },
       { href: "/dashboard/team", label: "Team", icon: "team" },
       { href: "/dashboard/settings", label: "Settings", icon: "settings" },
-      { href: "/dashboard/billing", label: "Plan & billing", icon: "coins" },
+      { href: "/dashboard/billing", label: "Plan & billing", icon: "card" },
     ],
   },
 ];
