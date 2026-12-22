@@ -1,0 +1,1 @@
+loyalty,rewards,points,scanner,gift card,staff,till,cafe,restaurant,salon,stamp

@@ -1,0 +1,9 @@
+This is a tool for staff of businesses that already use LoyaltyGeeks. Accounts are made by the business, so there is no sign-up, plan or purchase in the app.
+
+How to test:
+1. Log in with the demo account (business: Demo Cafe).
+2. Tap "Scan a card" and scan the QR code in the attached image from another screen. It is the rewards card of a made-up customer, Alex Demo.
+3. Enter a purchase amount and tap "Add points". The Shift tab then shows the sale.
+No second screen? Type alex@example.com in the search box under the scan button and tap Find.
+
+The app uses the native camera scanner and haptics, and cards scanned with no connection are saved on the phone and synced later.
