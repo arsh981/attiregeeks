@@ -321,7 +321,25 @@ async function takeBack(tx: Tx, orgId: string, customerId: string, locationId: s
     .where(eq(schema.customers.id, customerId))
     .for("update");
   const n = Math.min(points, Math.max(0, c?.balance ?? 0));
-  if (n > 0) await applyPoints(tx, { orgId, customerId, points: -n, type: "adjust", locationId, orderId, note });
+  if (n <= 0) return;
+  // Take back what the points were worth when given, even if the reward levels changed since.
+  const P = schema.pointsTransactions;
+  const [given] = orderId
+    ? await tx
+        .select({ rate: sql<number | null>`sum(${P.valueCents}) / nullif(sum(${P.points}), 0)` })
+        .from(P)
+        .where(and(eq(P.orderId, orderId), eq(P.type, "earn"), sql`${P.valueCents} is not null`))
+    : [];
+  await applyPoints(tx, {
+    orgId,
+    customerId,
+    points: -n,
+    type: "adjust",
+    locationId,
+    orderId,
+    note,
+    valueCents: given?.rate == null ? null : -n * given.rate,
+  });
 }
 
 type List<T> = { elements?: T[] };

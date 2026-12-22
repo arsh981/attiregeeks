@@ -99,6 +99,7 @@ export async function placeOrder(input: PlaceOrderInput) {
         locationId: loc.id,
         orderId: order.id,
         note: "Reward applied to order",
+        valueCents: -totals.discountCents,
       });
     }
     // Rewards are used up right away so they can't be spent twice. Earned
@@ -213,9 +214,11 @@ export async function redeemTx(tx: Tx, input: RedeemInput) {
   if (!org) throw new Error("Business not found");
   let cost = org.rewardThreshold;
   let note = "Reward redeemed in store";
+  let valueCents: number | null = org.rewardValueCents;
   if (input.rewardId) {
     const r = await findReward(tx, org.id, input.rewardId);
     cost = r.pointsCost;
+    valueCents = r.valueCents; // null for a free item: counted at the points rate
     note = `Redeemed: ${r.valueCents == null ? r.name : moneyOffLabel(r.valueCents, org.currency)}`;
   }
   await applyPoints(tx, {
@@ -225,6 +228,7 @@ export async function redeemTx(tx: Tx, input: RedeemInput) {
     type: "redeem",
     locationId: input.locationId,
     note,
+    valueCents: valueCents == null ? null : -valueCents,
   });
   return { cost, note };
 }
@@ -261,13 +265,20 @@ export async function setOrderStatus(orgId: string, orderId: string, status: Ord
           .set({ pointsBalance: sql`greatest(0, ${schema.customers.pointsBalance} + ${net})`, walletUpdatedAt: sql`now()` })
           .where(eq(schema.customers.id, before.customerId));
         scheduleWalletSync(before.customerId);
-        await tx.insert(schema.pointsTransactions).values({
+        // Undo exactly what the order's points were worth. Null (worked out later) if any row predates values.
+        const P = schema.pointsTransactions;
+        const [v] = await tx
+          .select({ cents: sql<number | null>`case when bool_and(${P.valueCents} is not null) then -sum(${P.valueCents}) end` })
+          .from(P)
+          .where(eq(P.orderId, orderId));
+        await tx.insert(P).values({
           orgId,
           customerId: before.customerId,
           locationId: before.locationId,
           orderId,
           type: "adjust",
           points: net,
+          valueCents: v?.cents ?? null,
           note: `Order #${before.number} cancelled`,
         });
       }

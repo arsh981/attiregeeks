@@ -7,6 +7,7 @@ import {
   timestamp,
   date,
   jsonb,
+  doublePrecision,
   uuid,
   uniqueIndex,
   index,
@@ -247,6 +248,9 @@ export const pointsTransactions = pgTable("points_transactions", {
   orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
   type: pointsTypeEnum("type").notNull(),
   points: integer("points").notNull(), // negative for redeem
+  // What these points were worth in cents when given or used, same sign as points (fractions kept).
+  // Fixed at the time, so later rule changes don't alter past rewards fund reports. Null on older rows.
+  valueCents: doublePrecision("value_cents"),
   note: text("note"),
   createdAt: createdAt(),
 });
