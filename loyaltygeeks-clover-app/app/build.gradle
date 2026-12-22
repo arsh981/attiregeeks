@@ -1,0 +1,53 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.attiregeeks.loyaltygeeks.clover"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.attiregeeks.loyaltygeeks.clover"
+        // Clover devices run Android 7.1 (Mini/Flex 2) to 10 (Flex 3/4, Station Duo).
+        minSdk 21
+        //noinspection ExpiredTargetSdkVersion: Clover App Market apps target the device's Android version.
+        targetSdk 29
+        versionCode Integer.parseInt(System.getenv("BUILD_NUMBER") ?: "1")
+        versionName "1.0.${System.getenv("BUILD_NUMBER") ?: "0"}"
+        // Where card scans are looked up (the same server for sandbox and production).
+        buildConfigField "String", "API_URL", "\"${System.getenv("LOYALTY_API_URL") ?: "https://hub.attiregeeks.com/loyalty"}\""
+    }
+
+    buildFeatures { buildConfig true }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv("CLOVER_KEYSTORE_PATH")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("CLOVER_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("CLOVER_KEY_ALIAS") ?: "clover"
+                keyPassword System.getenv("CLOVER_KEYSTORE_PASSWORD")
+                // Clover asks for both v1 and v2 signatures.
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("CLOVER_KEYSTORE_PATH")) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.clover.sdk:clover-android-sdk:343"
+}
