@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin-auth";
-import { approveAllWaiting, decideDraft, designBotEnabled, draftsByIds, makeNextBatch, PER_DAY_CHOICES, retryFailedDrafts, runDesignBot, saveBotSettings } from "@/server/design-bot";
+import { approveAllWaiting, decideDraft, designBotEnabled, draftsByIds, makeNextBatch, PER_DAY_CHOICES, retryFailedDrafts, runDesignBot, saveBotSettings, setDesignPrices, setDraftPrice } from "@/server/design-bot";
 import type { ActionState } from "../actions";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -68,6 +68,35 @@ export async function remakeWaitingAction(_: ActionState): Promise<ActionState> 
     if (!r.cleared) return { ok: "Nothing was waiting." };
     if (r.failed.length) return { error: `Removed ${r.cleared}. Made ${r.made} again. Problems: ${r.failed.slice(0, 3).join(" | ")}` };
     return { ok: `Removed ${r.cleared} waiting designs and made ${r.made} again. The rest follow with the next daily run.` };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+const toCents = (v: FormDataEntryValue | null) => {
+  const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return n > 0 && n < 1000 ? Math.round(n * 100) : undefined;
+};
+
+/** One design's selling price (cheapest size; bigger sizes keep their extra). */
+export async function setDesignPriceAction(form: FormData) {
+  await requireAdmin();
+  const cents = toCents(form.get("price"));
+  const [d] = await draftsByIds([String(form.get("id"))]);
+  if (d && cents) await setDraftPrice(d, cents);
+  revalidatePath("/", "layout");
+}
+
+/** Default tee and hoodie prices for new designs, applied to the ones waiting too. */
+export async function setDesignPricesAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const teePrice = toCents(form.get("teePrice"));
+  const hoodiePrice = toCents(form.get("hoodiePrice"));
+  if (!teePrice && !hoodiePrice) return { error: "Enter a tee or hoodie price." };
+  try {
+    const n = await setDesignPrices({ ...(teePrice ? { teePrice } : {}), ...(hoodiePrice ? { hoodiePrice } : {}) });
+    revalidatePath("/", "layout");
+    return { ok: `Saved. ${n} waiting designs updated; new designs use these prices.` };
   } catch (e) {
     return { error: msg(e) };
   }

@@ -44,12 +44,13 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
   let products = await listProducts(site.brands, type);
   let heading = type ?? "Products";
   if (collection) {
-    // Same products and order as the live site's collection, plus newer products of the same category.
+    // The live site's collection in its order, with newer products of the same category in front.
     const byHandle = new Map(products.map((p) => [p.handle, p]));
     const listed = collection.handles.map((h) => byHandle.get(h)).filter((p) => !!p);
     // Newer products join by category, or by a tag naming the collection (the design bot tags its designs this way).
     const extra = products.filter((p) => !collection.handles.includes(p.handle) && ((collection.type && p.productType === collection.type) || p.tags.includes(collection.slug)));
-    products = [...listed, ...extra];
+    // New designs first, so they're seen straight away.
+    products = [...extra, ...listed];
     heading = collection.title;
   } else if (slug !== "all" && !type) {
     // Old Shopify collections were often tag based (e.g. /collections/love-tees).

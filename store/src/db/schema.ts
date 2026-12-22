@@ -324,6 +324,8 @@ export const designDrafts = sqliteTable(
     printfulProductId: text("printful_product_id"),
     mockupTask: text("mockup_task"),
     files: text("files", { mode: "json" }).$type<{ dark?: string; light?: string }>().notNull().default({}),
+    /** Printful's cost for the cheapest size, from an order estimate (to Canada). */
+    cost: text("cost", { mode: "json" }).$type<{ currency: string; item: number; shipping: number } | null>(),
     error: text("error"),
     decidedAt: ts("decided_at"),
     createdAt: createdAt(),

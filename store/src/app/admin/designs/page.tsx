@@ -3,9 +3,11 @@ import { findPhrase, PHRASES } from "@/lib/design/phrases";
 import { CATEGORIES, category } from "@/lib/design/categories";
 import { requireAdmin } from "@/lib/admin-auth";
 import { db, schema } from "@/db";
-import { designBotEnabled, draftsForAdmin, PER_DAY_CHOICES, perDay, productTitle, WAITING } from "@/server/design-bot";
+import { botSettings, designBotEnabled, draftsForAdmin, PER_DAY_CHOICES, perDay, productTitle, WAITING } from "@/server/design-bot";
+import { storeCurrency } from "@/server/config";
+import { formatMoney } from "@/lib/money";
 import { ActionForm } from "../ui";
-import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, remakeWaitingAction, retryFailedAction, setPerDayAction } from "./actions";
+import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, remakeWaitingAction, retryFailedAction, setDesignPriceAction, setDesignPricesAction, setPerDayAction } from "./actions";
 
 export const metadata = { title: "Designs", robots: { index: false } };
 
@@ -24,7 +26,9 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
   const q = await searchParams;
   const cat = typeof q.category === "string" && category(q.category) ? q.category : undefined;
   const show = q.show === "decided" ? "decided" : q.show === "all" ? undefined : "waiting";
-  const [quota, all, usedRows] = await Promise.all([perDay(), draftsForAdmin(), db.select({ id: schema.designDrafts.phraseId }).from(schema.designDrafts)]);
+  const [quota, all, usedRows, settings] = await Promise.all([perDay(), draftsForAdmin(), db.select({ id: schema.designDrafts.phraseId }).from(schema.designDrafts), botSettings()]);
+  const currency = storeCurrency();
+  const dollars = (cents?: number | null) => (cents ? (cents / 100).toFixed(2) : "");
   const used = new Set(usedRows.map((r) => r.id));
   const total = Object.values(PHRASES).flat().length;
   const items = all.filter((d) => (!cat || d.category === cat) && (!show || (show === "waiting") === WAITING.includes(d.status)));
@@ -74,6 +78,18 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
         </div>
       )}
 
+      <ActionForm action={setDesignPricesAction} submit="Save prices" className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 text-sm ring-1 ring-black/5">
+        <p className="w-full font-semibold">{`Selling price for new designs (${currency.toUpperCase()}, smallest sizes; 2XL and up add a little). Also applies to the designs waiting now.`}</p>
+        <label className="flex items-center gap-2">
+          T-shirts
+          <input name="teePrice" inputMode="decimal" defaultValue={dollars(settings.teePrice)} placeholder="34.99" className="w-24 rounded-lg border border-black/10 px-2 py-1.5" />
+        </label>
+        <label className="flex items-center gap-2">
+          Hoodies
+          <input name="hoodiePrice" inputMode="decimal" defaultValue={dollars(settings.hoodiePrice)} placeholder="69.99" className="w-24 rounded-lg border border-black/10 px-2 py-1.5" />
+        </label>
+      </ActionForm>
+
       <p className="mt-4 text-sm text-neutral-600">Phrases left: {CATEGORIES.map((c) => `${c.label} ${PHRASES[c.id].filter((p) => !used.has(p.id)).length}`).join(" · ")}</p>
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -107,6 +123,25 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
                 <p className="font-semibold leading-snug">{title}</p>
                 {p && <p className="text-xs text-neutral-600">{p.m}</p>}
                 {d.error && <p className="text-xs text-red-700">{d.error}</p>}
+                <div className="rounded-lg bg-neutral-50 p-2 text-xs">
+                  <p className="text-neutral-600">
+                    {d.cost
+                      ? `Printful cost ${formatMoney(Math.round(d.cost.item * 100), d.cost.currency)} + ${formatMoney(Math.round(d.cost.shipping * 100), d.cost.currency)} shipping`
+                      : "Printful cost: checking (within 20 minutes)"}
+                  </p>
+                  {d.productId && d.priceCents != null && (
+                    <form action={setDesignPriceAction} className="mt-1 flex items-center gap-2">
+                      <input type="hidden" name="id" value={d.id} />
+                      <label className="font-semibold text-neutral-800" htmlFor={`price-${d.id}`}>Price</label>
+                      <input id={`price-${d.id}`} name="price" inputMode="decimal" defaultValue={dollars(d.priceCents)} className="w-20 rounded-md border border-black/10 bg-white px-2 py-1" />
+                      <span className="text-neutral-500">{currency.toUpperCase()}</span>
+                      <button className="ml-auto rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-black/10 hover:bg-neutral-100">Save</button>
+                    </form>
+                  )}
+                  {d.cost && d.priceCents != null && d.cost.currency.toLowerCase() === currency && (
+                    <p className="mt-1 text-neutral-500">{`Profit about ${formatMoney(d.priceCents - Math.round(d.cost.item * 100), currency)} before shipping and Stripe fees`}</p>
+                  )}
+                </div>
                 {open && (
                   <div className="flex gap-2 pt-1">
                     {(["approve", "skip"] as const).map((op) => (
