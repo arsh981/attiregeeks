@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { listBusinesses, listPlatformAdmins } from "@/server/platform";
+import { PendingButton } from "@/components/pending-button";
 import { Logo } from "@/components/icons";
 import {
   Badge,
@@ -55,9 +56,9 @@ function AccessForm({ b }: { b: Biz }) {
             </option>
           ))}
         </select>
-        <button className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+        <PendingButton className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">
           Add trial
-        </button>
+        </PendingButton>
       </form>
       {b.plan !== "active" && <OpButton b={b} op="full" label="Full access" />}
       {b.plan === "trial" && b.ok && (
@@ -88,11 +89,11 @@ function OpButton({
     <form action={updateAccessAction}>
       <input type="hidden" name="orgId" value={b.id} />
       <input type="hidden" name="op" value={op} />
-      <button
+      <PendingButton
         className={`rounded-lg px-2 py-1 text-xs font-semibold ring-1 ${danger ? "text-red-600 ring-red-200 hover:bg-red-50" : "text-slate-700 ring-slate-300 hover:bg-slate-50"}`}
       >
         {label}
-      </button>
+      </PendingButton>
     </form>
   );
 }
@@ -304,9 +305,9 @@ async function AdminContent({
                         ) : (
                           <form action={removeAdminAction}>
                             <input type="hidden" name="email" value={a.email} />
-                            <button className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-200 hover:bg-red-50">
+                            <PendingButton className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-200 hover:bg-red-50">
                               Remove admin
-                            </button>
+                            </PendingButton>
                           </form>
                         )}
                       </Td>

@@ -3,6 +3,7 @@
 import jsQR from "jsqr";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { showProgress } from "@/components/progress-bar";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { scanPath, scanTarget } from "@/lib/scan";
@@ -65,6 +66,7 @@ export function Camera({ currency }: { currency?: string }) {
               setOfflineCard(target.id);
             } else {
               stopped = true;
+              showProgress();
               router.push(scanPath(target));
               return;
             }

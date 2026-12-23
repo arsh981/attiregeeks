@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Icon } from "@/components/icons";
+import { PendingButton } from "@/components/pending-button";
 import { cx } from "@/components/ui";
 import { flashFrom } from "@/lib/forms";
 import { getLocations } from "@/server/queries";
@@ -32,7 +33,7 @@ async function Picker({ searchParams }: PageProps<"/scanner/location">) {
           <form key={l.id} action={chooseLocation}>
             <input type="hidden" name="locationId" value={l.id} />
             <input type="hidden" name="next" value={next} />
-            <button
+            <PendingButton look="row"
               className={cx(
                 "flex w-full items-center gap-3 rounded-2xl p-4 text-left ring-1 transition active:scale-[0.99]",
                 l.id === current ? "bg-white text-slate-900 ring-white" : "bg-white/5 ring-white/10 hover:bg-white/10",
@@ -46,7 +47,7 @@ async function Picker({ searchParams }: PageProps<"/scanner/location">) {
                 {l.address && <span className={cx("block truncate text-xs", l.id === current ? "text-slate-500" : "text-white/50")}>{l.address}</span>}
               </span>
               {l.id === current ? <Icon name="check" className="h-5 w-5 text-brand-600" /> : <Icon name="chevronRight" className="h-4 w-4 text-white/40" />}
-            </button>
+            </PendingButton>
           </form>
         ))}
       </div>

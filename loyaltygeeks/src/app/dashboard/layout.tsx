@@ -5,6 +5,7 @@ import { getAuth } from "@/lib/auth";
 import { Icon, Logo } from "@/components/icons";
 import { HUB_URL } from "@/components/hub-bar";
 import { isScannerApp } from "@/lib/scanner-app";
+import { PendingButton } from "@/components/pending-button";
 import { logout } from "../(auth)/actions";
 import { MobileNav, SideNav, StaticNav } from "./nav";
 
@@ -56,9 +57,9 @@ async function Account() {
           Store <Icon name="external" className="h-3.5 w-3.5" />
         </Link>
         <form action={logout}>
-          <button className="flex w-full items-center justify-center gap-1 rounded-lg bg-white px-2 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:text-red-600">
+          <PendingButton className="flex w-full items-center justify-center gap-1 rounded-lg bg-white px-2 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:text-red-600">
             <Icon name="logout" className="h-3.5 w-3.5" /> Log out
-          </button>
+          </PendingButton>
         </form>
       </div>
     </div>
@@ -117,9 +118,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
                 <Icon name="scan" />
               </Link>
               <form action={logout}>
-                <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">
+                <PendingButton className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">
                   <Icon name="logout" />
-                </button>
+                </PendingButton>
               </form>
             </div>
           </div>

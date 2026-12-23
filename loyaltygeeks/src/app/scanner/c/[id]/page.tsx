@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
+import { PendingButton } from "@/components/pending-button";
 import { cx } from "@/components/ui";
 import { flashFrom } from "@/lib/forms";
 import { isScannerApp } from "@/lib/scanner-app";
@@ -129,7 +130,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
         {{
           purchase: (
             <PurchaseForm
-              key={flash.msg ?? flash.error ?? "p"}
+              key={flash.id ?? "p"}
               action={addPurchase}
               customerId={c.id}
               label={name}
@@ -157,7 +158,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                     <input type="hidden" name="id" value={c.id} />
                     <input type="hidden" name="rewardId" value={o.id ?? ""} />
                     <input type="hidden" name="label" value={o.label} />
-                    <button
+                    <PendingButton look="row"
                       disabled={!can}
                       className={cx(
                         "relative flex w-full items-center gap-3 overflow-hidden rounded-2xl p-4 text-left ring-1 transition active:scale-[0.99]",
@@ -175,7 +176,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                         </span>
                       </span>
                       <span className="relative text-sm font-semibold tabular-nums">{o.cost.toLocaleString("en-US")} pts</span>
-                    </button>
+                    </PendingButton>
                   </form>
                 );
               })}
