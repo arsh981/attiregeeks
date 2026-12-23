@@ -15,6 +15,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
         <Link href="/">LoyaltyGeeks</Link>
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
+        <Link href="/support">Support</Link>
       </footer>
     </div>
   );

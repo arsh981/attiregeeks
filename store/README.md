@@ -12,7 +12,7 @@ to Printful, and shilajit orders come to the team to ship by hand.
 | Checkout | Stripe Checkout. Prices are always re-read from the database. No tax is collected yet (sales are under the registration thresholds); Stripe Tax can be added later. |
 | Printful | When a payment succeeds, the Printful items are sent to Printful's API and submitted for production. Printful's webhook (plus a daily check) brings back tracking, and the customer gets a "shipped" email. If Printful refuses an order, the team gets an email and can fix it and press **Send to Printful again**. |
 | Shilajit (hand-shipped) | The team gets an email with the address, and the order appears under **Admin → Orders → To ship by hand**. Enter the carrier and tracking number, press **Mark shipped**, and the customer is emailed. |
-| Admin (`/admin`) | Orders, product import and show/hide, Judge.me review import, content pages, and a setup checklist. Protected by `ADMIN_PASSWORD`. |
+| Admin (`/admin`) | Orders, product import, show/hide and delete (also removes it from Printful), Judge.me review import, content pages, and a setup checklist. Protected by `ADMIN_PASSWORD`. |
 | WellnessGeeks | Every product has a brand. Requests to `wellness.<domain>` show only wellness products. Until that site launches (`WELLNESS_SITE_LIVE=1`), the main store keeps selling shilajit too. |
 
 ## Stack

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { listBusinesses, listDeletedBusinesses, listPlatformAdmins } from "@/server/platform";
+import { PendingButton } from "@/components/pending-button";
 import {
   Badge,
   Card,
@@ -31,7 +32,7 @@ function AccessForm({ b }: { b: Biz }) {
     <div className="flex flex-wrap items-center gap-2">
       <form action={openBusinessAction}>
         <input type="hidden" name="orgId" value={b.id} />
-        <button className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800">Open dashboard</button>
+        <PendingButton className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800">Open dashboard</PendingButton>
       </form>
       <form action={updateAccessAction} className="flex items-center gap-1">
         <input type="hidden" name="orgId" value={b.id} />
@@ -48,9 +49,9 @@ function AccessForm({ b }: { b: Biz }) {
             </option>
           ))}
         </select>
-        <button className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+        <PendingButton className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">
           Add trial
-        </button>
+        </PendingButton>
       </form>
       {b.plan !== "active" && <OpButton b={b} op="full" label="Full access" />}
       {b.plan === "trial" && b.ok && (
@@ -81,11 +82,11 @@ function OpButton({
     <form action={updateAccessAction}>
       <input type="hidden" name="orgId" value={b.id} />
       <input type="hidden" name="op" value={op} />
-      <button
+      <PendingButton
         className={`rounded-lg px-2 py-1 text-xs font-semibold ring-1 ${danger ? "text-red-600 ring-red-200 hover:bg-red-50" : "text-slate-700 ring-slate-300 hover:bg-slate-50"}`}
       >
         {label}
-      </button>
+      </PendingButton>
     </form>
   );
 }
@@ -267,7 +268,7 @@ async function AdminContent({
                     <Td>
                       <form action={restoreBusinessAction}>
                         <input type="hidden" name="orgId" value={d.id} />
-                        <button className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">Restore</button>
+                        <PendingButton className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">Restore</PendingButton>
                       </form>
                     </Td>
                   </tr>
@@ -317,9 +318,9 @@ async function AdminContent({
                         ) : (
                           <form action={removeAdminAction}>
                             <input type="hidden" name="email" value={a.email} />
-                            <button className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-200 hover:bg-red-50">
+                            <PendingButton className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-200 hover:bg-red-50">
                               Remove admin
-                            </button>
+                            </PendingButton>
                           </form>
                         )}
                       </Td>

@@ -1,4 +1,5 @@
 import { getAuth } from "@/lib/auth";
+import { PendingButton } from "@/components/pending-button";
 import { leaveBusinessAction } from "@/app/admin/actions";
 
 /** Shown while a platform admin works in someone else's business, so it's never a surprise whose it is. */
@@ -11,7 +12,7 @@ export async function AdminBanner() {
         You&apos;re managing <b>{auth.org.name}</b> as a LoyaltyGeeks admin. Changes are real.
       </span>
       <form action={leaveBusinessAction}>
-        <button className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800">Back to admin</button>
+        <PendingButton className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800">Back to admin</PendingButton>
       </form>
     </div>
   );

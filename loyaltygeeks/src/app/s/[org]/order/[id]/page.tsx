@@ -4,6 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { formatMoney, nextRewardText, rewardOptions } from "@/lib/loyalty";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { PendingButton } from "@/components/pending-button";
 import { retryPayment } from "../../../actions";
 import { getRewards } from "@/server/customers";
 import { cardPath } from "@/server/wallet";
@@ -50,7 +51,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
             </p>
             <input type="hidden" name="orderId" value={order.id} />
             <input type="hidden" name="orgSlug" value={org.slug} />
-            {sp.paid !== "1" && <button className="mt-2 rounded-lg bg-brand-600 px-4 py-2 font-medium text-white">Pay now</button>}
+            {sp.paid !== "1" && <PendingButton className="mt-2 rounded-lg bg-brand-600 px-4 py-2 font-medium text-white">Pay now</PendingButton>}
           </form>
         )}
         {order.status !== "cancelled" && (

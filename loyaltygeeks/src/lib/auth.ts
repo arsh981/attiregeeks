@@ -142,6 +142,11 @@ export async function requireAuth(minRole: "owner" | "manager" | "staff" = "staf
   return auth;
 }
 
+/** The download holds every store's customers, so staff and single-store managers can't take it. */
+export function canExportCustomers(auth: Pick<AuthContext, "role" | "locationScope">) {
+  return auth.role === "owner" || (auth.role === "manager" && !auth.locationScope);
+}
+
 /** Throws if the signed-in user cannot act on this location. */
 export function assertLocationAccess(auth: AuthContext, locationId: string) {
   if (auth.locationScope && auth.locationScope !== locationId) {

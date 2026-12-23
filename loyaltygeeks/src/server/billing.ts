@@ -139,6 +139,9 @@ export async function applySubscription(sub: SubscriptionLike) {
   const plan = isPlanId(sub.metadata?.plan) ? sub.metadata.plan : isPlanId(fromLookup) ? fromLookup : null;
   const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000) : null;
   const access = statusGivesAccess(sub.status);
+  // Businesses on Clover are free: a cancelled Stripe plan mustn't take their access away.
+  const [current] = await db.select({ free: org.freeViaClover }).from(org).where(where);
+  const keepAccess = current?.free === true;
 
   await db
     .update(org)
@@ -149,7 +152,7 @@ export async function applySubscription(sub: SubscriptionLike) {
       currentPeriodEnd: periodEnd,
       ...(plan ? { billingPlan: plan } : {}),
       // Paid = full access. Ended = access stops now (admin can still extend a trial).
-      ...(access ? { plan: "active" as const } : { plan: "trial" as const, trialEndsAt: sql`now()` }),
+      ...(access || keepAccess ? { plan: "active" as const } : { plan: "trial" as const, trialEndsAt: sql`now()` }),
     })
     .where(where);
 }
