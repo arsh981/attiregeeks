@@ -86,6 +86,11 @@ export function ButtonLink({ variant = "primary", className, ...p }: ComponentPr
   return <Link className={cx(btnBase, btn[variant], className)} {...p} />;
 }
 
+/** For files and other addresses that aren't pages. Unlike ButtonLink, `href` needs the base path. */
+export function ButtonAnchor({ variant = "primary", className, ...p }: ComponentProps<"a"> & { variant?: keyof typeof btn }) {
+  return <a className={cx(btnBase, btn[variant], className)} {...p} />;
+}
+
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="block">

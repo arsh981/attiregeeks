@@ -2,11 +2,11 @@ import Form from "next/form";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireAuth } from "@/lib/auth";
+import { canExportCustomers, requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
 import { countSegment, listCustomers } from "@/server/segments";
-import { Badge, Button, ButtonLink, Card, Empty, Field, Flash, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, Button, ButtonAnchor, ButtonLink, Card, Empty, Field, Flash, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { addCustomer } from "../actions";
 
 export default async function CustomersPage({ searchParams }: PageProps<"/dashboard/customers">) {
@@ -21,6 +21,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
     : undefined;
   const rules = seg?.rules ?? {};
   const [rows, total] = await Promise.all([listCustomers(auth.org.id, { rules, q, limit: 200 }), countSegment(auth.org.id, rules)]);
+  const filter = new URLSearchParams({ ...(q && { q }), ...(seg && { segment: seg.id }) }).toString();
+  const exportHref = `${process.env.BASE_PATH ?? ""}/api/customers/export${filter && `?${filter}`}`;
 
   return (
     <>
@@ -29,9 +31,16 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
         subtitle="One contact list across ordering, in-store points and reviews, shared by every location."
         actions={
           auth.role !== "staff" && (
-            <ButtonLink href="/dashboard/customers/import" variant="secondary">
-              Import customers
-            </ButtonLink>
+            <div className="flex flex-wrap gap-2">
+              {canExportCustomers(auth) && rows.length > 0 && (
+                <ButtonAnchor href={exportHref} download variant="secondary">
+                  {filter ? "Download this list" : "Download spreadsheet"}
+                </ButtonAnchor>
+              )}
+              <ButtonLink href="/dashboard/customers/import" variant="secondary">
+                Import customers
+              </ButtonLink>
+            </div>
           )
         }
       />
