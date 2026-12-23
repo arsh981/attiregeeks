@@ -124,6 +124,7 @@ export default function Home() {
         <span>© LoyaltyGeeks</span>
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
+        <Link href="/support">Support</Link>
       </footer>
     </div>
   );

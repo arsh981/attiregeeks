@@ -180,6 +180,11 @@ export async function extendTrial(orgId: string, days: number) {
     .where(eq(org.id, orgId));
 }
 
+/** Businesses that signed up by installing the app from Clover use LoyaltyGeeks free, with no plan billing. */
+export async function setFreeViaClover(orgId: string) {
+  await db.update(org).set({ plan: "active", trialEndsAt: null, freeViaClover: true }).where(eq(org.id, orgId));
+}
+
 export async function setFullAccess(orgId: string) {
   await db.update(org).set({ plan: "active", trialEndsAt: null }).where(eq(org.id, orgId));
 }

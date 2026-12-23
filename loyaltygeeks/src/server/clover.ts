@@ -93,45 +93,82 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Swap the one-time code from the Clover redirect for tokens and link the merchant to a location. */
-export async function connectClover(input: { orgId: string; locationId: string; merchantId: string; code: string }) {
+/** What Clover tells us about a merchant, used to pre-fill sign-up for merchants new to LoyaltyGeeks. */
+export type CloverMerchantInfo = {
+  name: string | null;
+  ownerName: string | null;
+  email: string | null;
+  phone: string | null;
+  city: string | null;
+};
+
+/** Tokens for a merchant who approved the app, not yet linked to a location. */
+export type CloverGrant = {
+  merchantId: string;
+  accessToken: string;
+  accessTokenExpiresAt: number | null;
+  refreshToken: string | null;
+  refreshTokenExpiresAt: number | null;
+  merchant: CloverMerchantInfo;
+};
+
+const validMerchantId = (id: string) => /^[A-Z0-9]{6,20}$/i.test(id);
+
+/** Swap the one-time code from the Clover redirect for tokens, and read the merchant's details. */
+export async function exchangeCloverCode(merchantId: string, code: string): Promise<CloverGrant> {
   const c = cloverConfig();
   if (!c) throw new Error("Clover isn't set up on this platform yet");
-  if (!/^[A-Z0-9]{6,20}$/i.test(input.merchantId)) throw new Error("Clover sent an unexpected merchant ID");
+  if (!validMerchantId(merchantId)) throw new Error("Clover sent an unexpected merchant ID");
+  const t = await postJson<TokenResponse>(`${c.api}/oauth/v2/token`, { client_id: c.appId, client_secret: c.appSecret, code });
+  if (!t.access_token) throw new Error("Clover didn't return an access token");
+
+  const merchant: CloverMerchantInfo = { name: null, ownerName: null, email: null, phone: null, city: null };
+  try {
+    const m = (await cloverGetWith(c.api, t.access_token, `/v3/merchants/${merchantId}?expand=owner,address`)) as {
+      name?: string;
+      phoneNumber?: string;
+      owner?: { name?: string; email?: string };
+      address?: { city?: string };
+    };
+    merchant.name = m.name?.trim() || null;
+    merchant.phone = m.phoneNumber?.trim() || null;
+    merchant.ownerName = m.owner?.name?.trim() || null;
+    merchant.email = m.owner?.email?.trim() || null;
+    merchant.city = m.address?.city?.trim() || null;
+  } catch {
+    // Details are only for display and pre-filling forms.
+  }
+  return {
+    merchantId,
+    accessToken: t.access_token,
+    accessTokenExpiresAt: t.access_token_expiration ?? null,
+    refreshToken: t.refresh_token ?? null,
+    refreshTokenExpiresAt: t.refresh_token_expiration ?? null,
+    merchant,
+  };
+}
+
+/** Link an approved Clover merchant to one of the business's locations (one Clover account per location). */
+export async function saveCloverConnection(input: { orgId: string; locationId: string; grant: CloverGrant }) {
+  const { grant } = input;
   const [loc] = await db
     .select()
     .from(schema.locations)
     .where(and(eq(schema.locations.id, input.locationId), eq(schema.locations.orgId, input.orgId)));
   if (!loc) throw new Error("Location not found");
-  const [taken] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.merchantId, input.merchantId));
+  const [taken] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.merchantId, grant.merchantId));
   if (taken && taken.locationId !== loc.id) {
     throw new Error("That Clover account is already linked to another location. Disconnect it there first.");
   }
-
-  const t = await postJson<TokenResponse>(`${c.api}/oauth/v2/token`, {
-    client_id: c.appId,
-    client_secret: c.appSecret,
-    code: input.code,
-  });
-  if (!t.access_token) throw new Error("Clover didn't return an access token");
-
-  let merchantName: string | null = null;
-  try {
-    const m = (await cloverGetWith(c.api, t.access_token, `/v3/merchants/${input.merchantId}`)) as { name?: string };
-    merchantName = m.name ?? null;
-  } catch {
-    // Name is only for display.
-  }
-
   const values = {
     orgId: input.orgId,
     locationId: loc.id,
-    merchantId: input.merchantId,
-    merchantName,
-    accessToken: await sealToken(t.access_token),
-    accessTokenExpiresAt: fromUnix(t.access_token_expiration),
-    refreshToken: t.refresh_token ? await sealToken(t.refresh_token) : null,
-    refreshTokenExpiresAt: fromUnix(t.refresh_token_expiration),
+    merchantId: grant.merchantId,
+    merchantName: grant.merchant.name,
+    accessToken: await sealToken(grant.accessToken),
+    accessTokenExpiresAt: fromUnix(grant.accessTokenExpiresAt ?? undefined),
+    refreshToken: grant.refreshToken ? await sealToken(grant.refreshToken) : null,
+    refreshTokenExpiresAt: fromUnix(grant.refreshTokenExpiresAt ?? undefined),
     lastError: null,
   };
   return db.transaction(async (tx) => {
@@ -145,6 +182,55 @@ export async function connectClover(input: { orgId: string; locationId: string; 
     return row;
   });
 }
+
+/** Swap the one-time code from the Clover redirect for tokens and link the merchant to a location. */
+export async function connectClover(input: { orgId: string; locationId: string; merchantId: string; code: string }) {
+  if (!validMerchantId(input.merchantId)) throw new Error("Clover sent an unexpected merchant ID");
+  const [loc] = await db
+    .select()
+    .from(schema.locations)
+    .where(and(eq(schema.locations.id, input.locationId), eq(schema.locations.orgId, input.orgId)));
+  if (!loc) throw new Error("Location not found");
+  const [taken] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.merchantId, input.merchantId));
+  if (taken && taken.locationId !== loc.id) {
+    throw new Error("That Clover account is already linked to another location. Disconnect it there first.");
+  }
+  const grant = await exchangeCloverCode(input.merchantId, input.code);
+  return saveCloverConnection({ orgId: input.orgId, locationId: loc.id, grant });
+}
+
+// ---------- Installs from Clover by merchants new to LoyaltyGeeks ----------
+
+/**
+ * A merchant who installed the app from Clover but has no LoyaltyGeeks login yet: their
+ * approved grant waits in an encrypted cookie while they sign up (pre-filled from Clover)
+ * or log in, then it's linked to their location.
+ */
+export const CLOVER_PENDING_COOKIE = "lg_clover_pending";
+const PENDING_MINUTES = 30;
+
+export async function sealPendingGrant(grant: CloverGrant) {
+  return sealToken(JSON.stringify({ ...grant, exp: Date.now() + PENDING_MINUTES * 60_000 }));
+}
+
+export async function openPendingGrant(sealed: string | undefined | null): Promise<CloverGrant | null> {
+  if (!sealed) return null;
+  try {
+    const g = JSON.parse(await openToken(sealed)) as CloverGrant & { exp?: number };
+    if (!g.exp || g.exp < Date.now() || !validMerchantId(g.merchantId) || !g.accessToken) return null;
+    return g;
+  } catch {
+    return null;
+  }
+}
+
+export const pendingCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: PENDING_MINUTES * 60,
+};
 
 export async function disconnectClover(orgId: string, locationId: string) {
   await db

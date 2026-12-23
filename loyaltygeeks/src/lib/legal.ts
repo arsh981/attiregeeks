@@ -1,7 +1,10 @@
-/** Shared bits for the Privacy Policy and Terms pages. */
+/** Shared bits for the Privacy Policy, Terms and Support pages. */
 export const LEGAL_UPDATED = "December 21, 2026";
 
-/** Where people can reach us about privacy or the terms. Set LEGAL_CONTACT_EMAIL to show an address. */
+export const SUPPORT_EMAIL = "support@attiregeeks.com";
+export const SUPPORT_PHONE = "778-909-9555";
+
+/** Where people can reach us about privacy or the terms (LEGAL_CONTACT_EMAIL overrides the support address). */
 export function legalContact() {
-  return process.env.LEGAL_CONTACT_EMAIL?.trim() || null;
+  return process.env.LEGAL_CONTACT_EMAIL?.trim() || SUPPORT_EMAIL;
 }

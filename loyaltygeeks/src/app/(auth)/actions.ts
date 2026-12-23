@@ -1,14 +1,16 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { createSession, destroySession, getAuth, setCurrentBusiness, verifyPassword } from "@/lib/auth";
 import { back, errMsg, str } from "@/lib/forms";
 import { createBusiness } from "@/server/onboarding";
-import { SELF_SIGNUP_TRIAL_DAYS, setTrialEnd, redeemSetupToken, createPasswordResetLink, recoverAdminLogin } from "@/server/platform";
+import { SELF_SIGNUP_TRIAL_DAYS, setTrialEnd, setFreeViaClover, redeemSetupToken, createPasswordResetLink, recoverAdminLogin } from "@/server/platform";
 import { appUrl, sendAccountEmail } from "@/server/messaging";
 import { isUuid } from "@/server/wallet";
+import { CLOVER_PENDING_COOKIE, openPendingGrant, saveCloverConnection } from "@/server/clover";
 
 export async function login(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
@@ -40,6 +42,7 @@ export async function switchBusiness(fd: FormData) {
 export async function signup(fd: FormData) {
   const password = str(fd, "password");
   let userId = "";
+  let cloverConnected = false;
   try {
     if (password.length < 8) throw new Error("Use a password with at least 8 characters");
     const businessName = str(fd, "businessName");
@@ -54,11 +57,29 @@ export async function signup(fd: FormData) {
     });
     await setTrialEnd(r.org.id, SELF_SIGNUP_TRIAL_DAYS);
     userId = r.user.id;
+    // Came from installing the app in Clover: link that Clover account to the new location.
+    const store = await cookies();
+    const grant = await openPendingGrant(store.get(CLOVER_PENDING_COOKIE)?.value);
+    if (grant) {
+      try {
+        await saveCloverConnection({ orgId: r.org.id, locationId: r.loc.id, grant });
+        // Free when they come from Clover: no trial end, no plan billing.
+        await setFreeViaClover(r.org.id);
+        cloverConnected = true;
+      } catch (e) {
+        console.error("[clover] link after sign-up failed", e);
+      }
+      store.delete(CLOVER_PENDING_COOKIE);
+    }
   } catch (e) {
-    back("/signup", errMsg(e), "error");
+    back(fd.get("clover") ? "/signup?clover=1" : "/signup", errMsg(e), "error");
   }
   await createSession(userId);
-  redirect("/dashboard?msg=Welcome! Add your menu to start taking orders.");
+  redirect(
+    cloverConnected
+      ? "/dashboard/integrations?msg=Welcome! Clover is connected: add the customer to a Clover sale and they earn points when it's paid."
+      : "/dashboard?msg=Welcome! Add your menu to start taking orders.",
+  );
 }
 
 export async function logout() {

@@ -92,6 +92,13 @@
       "when": 1797900000000,
       "tag": "0012_points_value",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797910000000,
+      "tag": "0013_free_via_clover",
+      "breakpoints": true
     }
   ]
 }

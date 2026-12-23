@@ -23,6 +23,20 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
   if (auth.role !== "owner") redirect(`/dashboard?error=${encodeURIComponent("Only the owner can manage billing")}`);
   const flash = flashFrom(await searchParams);
   const o = auth.org;
+  if (o.freeViaClover) {
+    return (
+      <>
+        <PageHeader title="Plan & billing" subtitle="Your plan and what it costs." />
+        <Flash {...flash} />
+        <Card title="Your plan" actions={<Badge tone="green">Free with Clover</Badge>}>
+          <p className="text-sm text-slate-600">
+            You joined LoyaltyGeeks through the Clover App Market, so everything is free for your business, at every location. There&apos;s
+            nothing to pay and no card to add.
+          </p>
+        </Card>
+      </>
+    );
+  }
   const locations = await locationCount(o.id);
   const subscribed = !!o.stripeSubscriptionId && statusGivesAccess(o.subscriptionStatus);
   const current = subscribed ? o.billingPlan : null;
