@@ -3,12 +3,13 @@ import { db, schema } from "@/db";
 
 /**
  * Database check: GET /api/health/db answers { ok: true } when a query works and the
- * points ledger has every column this version writes (its migrations have run).
+ * businesses and points ledger have every column this version uses (its migrations have run).
  * On failure it answers { ok: false } and writes the reason to the server logs
  * (Cloudflare: Worker > Observability), never to the response.
  */
 export async function GET() {
   try {
+    await db.select().from(schema.organizations).where(sql`false`);
     await db.select().from(schema.pointsTransactions).where(sql`false`);
     return Response.json({ ok: true });
   } catch (e) {

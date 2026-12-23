@@ -10,6 +10,13 @@ const worker = {
   fetch: handler.fetch,
 
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    // Needs no secret: it only erases businesses that were deleted over a month ago.
+    const purge = new Request(`${(env.APP_URL ?? "http://localhost").replace(/\/$/, "")}/api/cron/purge-deleted`, { method: "POST" });
+    ctx.waitUntil(
+      handler.fetch(purge, env, ctx).then(async (res: Response) => {
+        if (!res.ok) console.error(`[cron] purge failed: ${res.status} ${await res.text()}`);
+      }),
+    );
     if (!env.CRON_SECRET) return console.warn("[cron] CRON_SECRET is not set; skipping automations");
     const url = `${(env.APP_URL ?? "http://localhost").replace(/\/$/, "")}/api/cron/automations`;
     const req = new Request(url, { method: "POST", headers: { authorization: `Bearer ${env.CRON_SECRET}` } });

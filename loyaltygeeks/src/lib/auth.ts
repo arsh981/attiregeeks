@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword, verifyPassword } from "./auth-hash";
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { BUSINESS_COOKIE } from "@/lib/business-cookie";
 import { accessSql, isPlatformAdmin } from "@/server/platform";
@@ -49,6 +49,8 @@ export type AuthContext = {
   trialDaysLeft: number | null;
   /** can open /admin */
   isAdmin: boolean;
+  /** a platform admin working in a business they aren't on the team of (opened from /admin) */
+  viaAdmin: boolean;
 };
 
 /** Remembers which business this device is working in. getAuth() still checks the membership every time. */
@@ -69,7 +71,9 @@ export async function clearCurrentBusiness() {
 
 /**
  * The signed-in person and the business they're working in: the one picked in the business
- * menu, or the first one they joined. With onlyOrgId, that business or nothing.
+ * menu, or the first one they joined. With onlyOrgId, that business or nothing. Deleted
+ * businesses don't count. Platform admins can also pick a business they don't belong to,
+ * and get the same control as its owner.
  */
 export async function getAuth(onlyOrgId?: string): Promise<AuthContext | null> {
   const store = await cookies();
@@ -93,6 +97,7 @@ export async function getAuth(onlyOrgId?: string): Promise<AuthContext | null> {
       and(
         eq(schema.sessions.id, hashToken(token)),
         gt(schema.sessions.expiresAt, sql`now()`),
+        isNull(schema.organizations.deletedAt),
         onlyOrgId ? eq(schema.memberships.orgId, onlyOrgId) : undefined,
       ),
     )
@@ -103,8 +108,29 @@ export async function getAuth(onlyOrgId?: string): Promise<AuthContext | null> {
     )
     .limit(1);
   const row = rows[0];
+  const wanted = onlyOrgId ?? picked;
+  if (UUID.test(wanted) && row?.org.id !== wanted.toLowerCase()) {
+    const asAdmin = await adminAuth(token, wanted);
+    if (asAdmin) return asAdmin;
+  }
   if (!row) return null;
-  return { ...row, isAdmin: await isPlatformAdmin(row.user.email) };
+  return { ...row, isAdmin: await isPlatformAdmin(row.user.email), viaAdmin: false };
+}
+
+/** Owner-level access to any business, only for someone who is a platform admin right now. */
+async function adminAuth(token: string, orgId: string): Promise<AuthContext | null> {
+  const [user] = await db
+    .select({ id: schema.users.id, name: schema.users.name, email: schema.users.email })
+    .from(schema.sessions)
+    .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+    .where(and(eq(schema.sessions.id, hashToken(token)), gt(schema.sessions.expiresAt, sql`now()`)));
+  if (!user || !(await isPlatformAdmin(user.email))) return null;
+  const [o] = await db
+    .select({ org: schema.organizations, access: accessSql.ok, trialDaysLeft: accessSql.daysLeft })
+    .from(schema.organizations)
+    .where(and(eq(schema.organizations.id, orgId), isNull(schema.organizations.deletedAt)));
+  if (!o) return null;
+  return { ...o, user, role: "owner", locationScope: null, isAdmin: true, viaAdmin: true };
 }
 
 export async function requireAuth(minRole: "owner" | "manager" | "staff" = "staff"): Promise<AuthContext> {

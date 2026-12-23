@@ -161,7 +161,7 @@ export async function runReviewRequests(org: typeof schema.organizations.$inferS
 export async function runAutomation(orgId: string, type: AutomationType, opts: { force?: boolean } = {}) {
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, orgId));
   const a = await getAutomation(orgId, type);
-  if (!org || !a) return 0;
+  if (!org || org.deletedAt || !a) return 0;
   if (!a.enabled && !opts.force) return 0;
   const config = { ...AUTOMATION_DEFAULTS[type].config, ...a.config };
   const n =

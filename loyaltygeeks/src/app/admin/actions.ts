@@ -1,13 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requirePlatformAdmin } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { clearCurrentBusiness, requirePlatformAdmin, setCurrentBusiness } from "@/lib/auth";
 import { back, errMsg, int, str } from "@/lib/forms";
 import {
   addPlatformAdmin,
   adminCreateBusiness,
   adminSetupLink,
   deleteBusiness,
+  listBusinesses,
+  restoreBusiness,
   removePlatformAdmin,
   createSetupLink,
   extendTrial,
@@ -16,6 +19,8 @@ import {
   setSuspended,
   setTrialEnd,
 } from "@/server/platform";
+import { listMyBusinesses } from "@/server/team";
+import { isUuid } from "@/server/wallet";
 
 export type LinkState = {
   link?: string;
@@ -144,5 +149,37 @@ export async function deleteBusinessAction(fd: FormData) {
     back("/admin?view=all", errMsg(e), "error");
   }
   revalidatePath("/admin");
-  back("/admin?view=all", `${name} was deleted`);
+  back("/admin?view=all", `${name} was deleted. You can restore it for 1 month.`);
+}
+
+export async function restoreBusinessAction(fd: FormData) {
+  await requirePlatformAdmin();
+  let name = "";
+  try {
+    name = (await restoreBusiness(str(fd, "orgId"))).name;
+  } catch (e) {
+    back("/admin", errMsg(e), "error");
+  }
+  revalidatePath("/admin");
+  back("/admin?view=all", `${name} is back`);
+}
+
+/** Open a business's own dashboard with the same control as its owner. */
+export async function openBusinessAction(fd: FormData) {
+  await requirePlatformAdmin();
+  const orgId = str(fd, "orgId");
+  if (!isUuid(orgId) || !(await listBusinesses(orgId)).length) back("/admin", "That business no longer exists", "error");
+  await setCurrentBusiness(orgId);
+  redirect("/dashboard");
+}
+
+/** Back from a business's dashboard to the admin's own. */
+export async function leaveBusinessAction() {
+  const auth = await requirePlatformAdmin();
+  // Pick their own business rather than clearing the choice, so a tab still open on the other
+  // business notices the switch (see BusinessGuard) instead of saving into the wrong one.
+  const [own] = await listMyBusinesses(auth.user.id);
+  if (own) await setCurrentBusiness(own.id);
+  else await clearCurrentBusiness();
+  redirect(auth.viaAdmin ? `/admin/reports/${auth.org.id}` : "/admin");
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { formatMoney, nextRewardText, rewardOptions } from "@/lib/loyalty";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -21,7 +21,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.orders.orgId))
     .innerJoin(schema.locations, eq(schema.locations.id, schema.orders.locationId))
     .leftJoin(schema.customers, eq(schema.customers.id, schema.orders.customerId))
-    .where(and(eq(schema.orders.id, id), eq(schema.organizations.slug, slug)));
+    .where(and(eq(schema.orders.id, id), eq(schema.organizations.slug, slug), isNull(schema.organizations.deletedAt)));
   if (!row) notFound();
   const { order, org, loc, customer } = row;
   const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id));

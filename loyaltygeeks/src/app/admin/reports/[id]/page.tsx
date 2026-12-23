@@ -7,7 +7,8 @@ import { formatMoney } from "@/lib/loyalty";
 import { businessReport, type Bucket } from "@/server/business-reports";
 import { listBusinesses } from "@/server/platform";
 import { isUuid } from "@/server/wallet";
-import { Badge, Card, Empty, PageHeader, Stars, Stat, Table, Td } from "@/components/ui";
+import { Badge, Button, Card, Empty, PageHeader, Stars, Stat, Table, Td } from "@/components/ui";
+import { openBusinessAction } from "../../actions";
 import { DeleteBusinessButton } from "../../forms";
 import { AdminHeader } from "../../header";
 import { AccessBadge } from "../../status";
@@ -53,7 +54,15 @@ export default async function BusinessReportPage({ params, searchParams }: PageP
               </span>
             </span>
           }
-          actions={<PeriodPicker value={period} href={(p) => `/admin/reports/${id}?period=${p}`} />}
+          actions={
+            <div className="flex flex-wrap items-center gap-3">
+              <PeriodPicker value={period} href={(p) => `/admin/reports/${id}?period=${p}`} />
+              <form action={openBusinessAction}>
+                <input type="hidden" name="orgId" value={b.id} />
+                <Button>Open dashboard</Button>
+              </form>
+            </div>
+          }
         />
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
@@ -161,7 +170,7 @@ export default async function BusinessReportPage({ params, searchParams }: PageP
 
         <Card title="Delete this business" className="mt-6">
           <p className="-mt-2 mb-3 text-sm text-slate-500">
-            Removes the business and everything in it for good. To stop access without losing anything, pause it on the{" "}
+            Turns the business off for everyone. You can restore it for 1 month, then its data is erased for good. To stop access without a time limit, pause it on the{" "}
             <Link href="/admin?view=all#accounts" className="font-semibold text-brand-600 hover:underline">
               Businesses page
             </Link>{" "}

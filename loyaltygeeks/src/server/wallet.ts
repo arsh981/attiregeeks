@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, createSign, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { PKPass } from "passkit-generator";
 import { db, schema } from "@/db";
 import { currencySymbol, nextRewardText, rewardOptions, tierFor, type RewardOption } from "@/lib/loyalty";
@@ -147,7 +147,7 @@ export async function getCardData(customerId: string): Promise<CardData | null> 
     .select({ customer: schema.customers, org: schema.organizations })
     .from(schema.customers)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.customers.orgId))
-    .where(eq(schema.customers.id, customerId));
+    .where(and(eq(schema.customers.id, customerId), isNull(schema.organizations.deletedAt)));
   if (!row) return null;
   const [design, menu] = await Promise.all([
     getCardDesign(row.org.id),

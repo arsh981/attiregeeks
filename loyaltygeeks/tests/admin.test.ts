@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { verifyPassword } from "@/lib/auth-hash";
+import { runAutomation } from "@/server/automations";
 import { placeOrder } from "@/server/orders";
 import {
   addPlatformAdmin,
@@ -11,6 +12,10 @@ import {
   deleteBusiness,
   listPlatformAdmins,
   removePlatformAdmin,
+  listDeletedBusinesses,
+  onlyDeletedBusinesses,
+  purgeDeletedBusinesses,
+  restoreBusiness,
   createSetupLink,
   extendTrial,
   findSetupToken,
@@ -83,7 +88,31 @@ describe("platform admin", () => {
     await db.insert(schema.memberships).values({ userId: other.user.id, orgId: b.org.id, role: "manager" });
 
     await expect(deleteBusiness(b.org.id, "Gone", "boss@example.com")).rejects.toThrow(/Type DELETE/);
-    expect(await deleteBusiness(b.org.id, "  gone cafe ", "boss@example.com")).toMatchObject({ name: "Gone Cafe", deletedUsers: 1 });
+    expect(await deleteBusiness(b.org.id, "  gone cafe ", "boss@example.com")).toEqual({ name: "Gone Cafe" });
+    // Off right away, but nothing is lost yet.
+    expect(await listBusinesses(b.org.id)).toEqual([]);
+    expect(await orgHasAccess(b.org.id)).toBe(false);
+    expect(await onlyDeletedBusinesses(b.user.id)).toBe(true);
+    expect(await onlyDeletedBusinesses(other.user.id)).toBe(false);
+    expect((await listDeletedBusinesses()).find((d) => d.id === b.org.id)).toMatchObject({ name: "Gone Cafe", customers: 1, deletedBy: "boss@example.com" });
+    expect(await runAutomation(b.org.id, "win_back", { force: true })).toBe(0);
+    await expect(deleteBusiness(b.org.id, "delete", "boss@example.com")).rejects.toThrow(/no longer exists/);
+
+    expect(await restoreBusiness(b.org.id)).toEqual({ name: "Gone Cafe" });
+    expect(await orgHasAccess(b.org.id)).toBe(true);
+    expect(await onlyDeletedBusinesses(b.user.id)).toBe(false);
+    expect((await listBusinesses(b.org.id))[0]).toMatchObject({ customers: 1, ownerEmail: b.user.email });
+    await expect(restoreBusiness(b.org.id)).rejects.toThrow(/can't be restored/);
+
+    // Kept for the whole month, then erased.
+    await deleteBusiness(b.org.id, "delete", "boss@example.com");
+    const age = (ago: string) => db.update(schema.organizations).set({ deletedAt: sql`now() - ${ago}::interval` }).where(eq(schema.organizations.id, b.org.id));
+    await age("1 month -1 hour");
+    await purgeDeletedBusinesses();
+    expect(await db.select().from(schema.customers).where(eq(schema.customers.orgId, b.org.id))).toHaveLength(1);
+    await age("1 month 1 hour");
+    await expect(restoreBusiness(b.org.id)).rejects.toThrow(/can't be restored/);
+    await purgeDeletedBusinesses();
     expect(await db.select().from(schema.organizations).where(eq(schema.organizations.id, b.org.id))).toHaveLength(0);
     expect(await db.select().from(schema.customers).where(eq(schema.customers.orgId, b.org.id))).toHaveLength(0);
     expect(await db.select().from(schema.users).where(eq(schema.users.id, b.user.id))).toHaveLength(0);

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
@@ -49,7 +49,7 @@ export async function checkout(_prev: CheckoutState, fd: FormData): Promise<Chec
       .select({ org: schema.organizations, loc: schema.locations })
       .from(schema.locations)
       .innerJoin(schema.organizations, eq(schema.organizations.id, schema.locations.orgId))
-      .where(and(eq(schema.organizations.slug, d.orgSlug), eq(schema.locations.slug, d.locationSlug)));
+      .where(and(eq(schema.organizations.slug, d.orgSlug), eq(schema.locations.slug, d.locationSlug), isNull(schema.organizations.deletedAt)));
     if (!row) return { error: "Store not found" };
     if (d.paymentMethod === "card" && !canTakeCardPayments(row.org)) return { error: "Online payment isn't available right now" };
     if (d.paymentMethod === "pay_at_pickup" && !row.org.allowPayAtPickup && canTakeCardPayments(row.org)) {

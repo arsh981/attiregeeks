@@ -92,6 +92,13 @@
       "when": 1797900000000,
       "tag": "0012_points_value",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798006000000,
+      "tag": "0013_deleted_businesses",
+      "breakpoints": true
     }
   ]
 }

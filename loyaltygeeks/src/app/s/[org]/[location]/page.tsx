@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getRewards } from "@/server/customers";
 import { getMenu } from "@/server/queries";
@@ -15,7 +15,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
     .select({ org: schema.organizations, loc: schema.locations })
     .from(schema.locations)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.locations.orgId))
-    .where(and(eq(schema.organizations.slug, orgSlug), eq(schema.locations.slug, locSlug)));
+    .where(and(eq(schema.organizations.slug, orgSlug), eq(schema.locations.slug, locSlug), isNull(schema.organizations.deletedAt)));
   if (!row) notFound();
   const [{ items, categories }, menuRewards] = await Promise.all([getMenu(row.org.id, true), getRewards(row.org.id)]);
   const rewards = rewardOptions(row.org, menuRewards).filter((r) => r.valueCents != null);

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { listBusinesses, listPlatformAdmins } from "@/server/platform";
+import { listBusinesses, listDeletedBusinesses, listPlatformAdmins } from "@/server/platform";
 import {
   Badge,
   Card,
@@ -14,7 +14,7 @@ import {
   Table,
   Td,
 } from "@/components/ui";
-import { removeAdminAction, updateAccessAction } from "./actions";
+import { openBusinessAction, removeAdminAction, restoreBusinessAction, updateAccessAction } from "./actions";
 import { AddAdminForm, AdminSetupLinkButton, CreateBusinessForm, DeleteBusinessButton, SetupLinkButton } from "./forms";
 import { AdminHeader } from "./header";
 import { AccessBadge } from "./status";
@@ -29,6 +29,10 @@ type Biz = Awaited<ReturnType<typeof listBusinesses>>[number];
 function AccessForm({ b }: { b: Biz }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <form action={openBusinessAction}>
+        <input type="hidden" name="orgId" value={b.id} />
+        <button className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800">Open dashboard</button>
+      </form>
       <form action={updateAccessAction} className="flex items-center gap-1">
         <input type="hidden" name="orgId" value={b.id} />
         <input type="hidden" name="op" value="extend" />
@@ -107,7 +111,7 @@ async function AdminContent({
     typeof sp.view === "string" && sp.view in VIEWS
       ? (sp.view as View)
       : "active";
-  const [all, admins] = await Promise.all([listBusinesses(), listPlatformAdmins()]);
+  const [all, admins, deleted] = await Promise.all([listBusinesses(), listPlatformAdmins(), listDeletedBusinesses()]);
   const count = (v: View) => all.filter(VIEWS[v].test).length;
   const list = all.filter(VIEWS[view].test);
 
@@ -240,6 +244,38 @@ async function AdminContent({
             )}
           </Card>
         </div>
+        {deleted.length > 0 && (
+          <div id="deleted" className="mt-6 scroll-mt-4">
+            <Card title={`Deleted businesses (${deleted.length})`}>
+              <p className="-mt-2 mb-4 text-sm text-slate-500">
+                Deleted businesses are off for everyone. Restore one within 1 month to bring back all its data. A paid plan has to be started again.
+              </p>
+              <Table head={["Business", "Deleted", "Erased for good", ""]}>
+                {deleted.map((d) => (
+                  <tr key={d.id}>
+                    <Td>
+                      <div className="font-semibold text-slate-900">{d.name}</div>
+                      <div className="text-xs text-slate-500">
+                        {d.customers} customer{d.customers === 1 ? "" : "s"}
+                      </div>
+                    </Td>
+                    <Td className="text-xs text-slate-500">
+                      {d.deletedOn}
+                      {d.deletedBy && <div>by {d.deletedBy}</div>}
+                    </Td>
+                    <Td className="text-xs text-slate-500">{d.erasedOn}</Td>
+                    <Td>
+                      <form action={restoreBusinessAction}>
+                        <input type="hidden" name="orgId" value={d.id} />
+                        <button className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">Restore</button>
+                      </form>
+                    </Td>
+                  </tr>
+                ))}
+              </Table>
+            </Card>
+          </div>
+        )}
         <div id="admins" className="mt-6 scroll-mt-4">
           <Card title={`Platform admins (${admins.length})`}>
             <p className="-mt-2 mb-4 text-sm text-slate-500">
