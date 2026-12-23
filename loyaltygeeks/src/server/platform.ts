@@ -269,7 +269,10 @@ export async function recoverAdminLogin(email: string, code: string) {
   return createSetupLink(r.user.id);
 }
 
-/** Admin creates a business for someone else. The owner picks a password with the returned link. */
+/**
+ * Admin creates a business for someone else. A new owner picks a password with the returned
+ * link; an owner who already has a login gets the business added to it, with no link (null).
+ */
 export async function adminCreateBusiness(input: {
   businessName: string;
   locationName: string;
@@ -287,10 +290,11 @@ export async function adminCreateBusiness(input: {
     email: input.email,
     // Unusable until the owner opens their setup link.
     password: randomBytes(32).toString("base64url"),
+    allowExistingOwner: true,
   });
   if (input.trialDays === null) await setFullAccess(r.org.id);
   else await setTrialEnd(r.org.id, input.trialDays);
-  const token = await createSetupLink(r.user.id);
+  const token = r.isNewUser ? await createSetupLink(r.user.id) : null;
   return { org: r.org, loc: r.loc, user: r.user, token };
 }
 
@@ -391,8 +395,8 @@ const ENDED_SUBSCRIPTION = ["canceled", "incomplete_expired"];
  * Permanently deletes a business: its locations, customers, orders, wallet cards and
  * everything else (all tables cascade from organizations), plus the logins of its team
  * members who don't belong to any other business. A live plan subscription is canceled
- * in Stripe first. A business that has you, or an admin from PLATFORM_ADMIN_EMAILS, on
- * its team can't be deleted, so nobody locks themselves or the owner out. Admins added on
+ * in Stripe first. If it's the only business you, or an admin from PLATFORM_ADMIN_EMAILS,
+ * belong to, it can't be deleted, so nobody locks themselves or the owner out. Admins added on
  * /admin whose login is deleted stop being admins.
  */
 export async function deleteBusiness(orgId: string, confirmName: string, byEmail: string) {
@@ -402,11 +406,16 @@ export async function deleteBusiness(orgId: string, confirmName: string, byEmail
     throw new Error(`Type the business name exactly ("${o.name}") to delete it`);
   }
   const members = await db
-    .select({ id: schema.users.id, email: schema.users.email })
+    .select({
+      id: schema.users.id,
+      email: schema.users.email,
+      hasOther: sql<boolean>`exists (select 1 from memberships o where o.user_id = ${schema.memberships.userId} and o.org_id <> ${orgId}::uuid)`,
+    })
     .from(schema.memberships)
     .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
     .where(eq(schema.memberships.orgId, orgId));
   for (const m of members) {
+    if (m.hasOther) continue;
     if (m.email === normEmail(byEmail)) throw new Error("Your own login is on this business, so you can't delete it");
     if (isEnvAdmin(m.email)) {
       throw new Error(`${m.email} is a permanent admin (set in PLATFORM_ADMIN_EMAILS), so this business can't be deleted`);

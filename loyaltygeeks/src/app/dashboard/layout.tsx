@@ -4,6 +4,9 @@ import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
 import { Icon, Logo } from "@/components/icons";
 import { HUB_URL } from "@/components/hub-bar";
+import { BusinessGuard } from "@/components/business-guard";
+import { BusinessMenu } from "@/components/business-menu";
+import { listMyBusinesses } from "@/server/team";
 import { isScannerApp } from "@/lib/scanner-app";
 import { logout } from "../(auth)/actions";
 import { MobileNav, SideNav, StaticNav } from "./nav";
@@ -65,6 +68,17 @@ async function Account() {
   );
 }
 
+async function Businesses({ className }: { className?: string }) {
+  const auth = await getAuth();
+  if (!auth) return null;
+  return <BusinessMenu businesses={await listMyBusinesses(auth.user.id)} currentId={auth.org.id} className={className} />;
+}
+
+async function Guard() {
+  const auth = await getAuth();
+  return auth && <BusinessGuard key={auth.org.id} orgId={auth.org.id} />;
+}
+
 async function TrialBanner() {
   const auth = await getAuth();
   if (!auth || auth.trialDaysLeft === null || auth.org.plan !== "trial") return null;
@@ -87,6 +101,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   if (await isScannerApp()) redirect("/scanner");
   return (
     <div className="flex min-h-screen bg-slate-50">
+      <Suspense>
+        <Guard />
+      </Suspense>
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
         <a href={HUB_URL} className="flex items-center gap-1.5 px-6 pt-4 text-xs font-medium text-slate-400 hover:text-brand-600">
           <Icon name="arrowLeft" className="h-3.5 w-3.5" /> Geeks Hub
@@ -94,6 +111,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         <Link href="/dashboard" className="px-6 pt-3 pb-5">
           <Logo />
         </Link>
+        <Suspense>
+          <Businesses className="mx-3 mb-3" />
+        </Suspense>
         <Suspense fallback={<StaticNav />}>
           <SideNav />
         </Suspense>
@@ -123,6 +143,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
               </form>
             </div>
           </div>
+          <Suspense>
+            <Businesses className="mx-3 mb-2" />
+          </Suspense>
           <Suspense>
             <MobileNav />
           </Suspense>
