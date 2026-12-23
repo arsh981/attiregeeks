@@ -94,10 +94,17 @@
       "breakpoints": true
     },
     {
-      "idx": 13,
+      "idx": 14,
       "version": "7",
       "when": 1798006000000,
-      "tag": "0013_deleted_businesses",
+      "tag": "0014_deleted_businesses",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798008000000,
+      "tag": "0015_free_via_clover_catch_up",
       "breakpoints": true
     }
   ]
