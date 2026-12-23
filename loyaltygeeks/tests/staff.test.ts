@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { upsertCustomer } from "@/server/customers";
-import { setTransportForTests } from "@/server/messaging";
+import { reviewShare } from "@/server/reviews";
+import { normalizeReviewUrl } from "@/lib/review-link";
+import { setTransportForTests, unsubscribeCustomer } from "@/server/messaging";
 import {
   activityByLocation,
   activityByStaff,
@@ -14,6 +16,8 @@ import {
   listActivity,
   parseReceipt,
   reviewAskStatus,
+  reviewByLink,
+  staffReviewLink,
   sellGiftCard,
   spendGiftCard,
   spendStoreCredit,
@@ -152,6 +156,32 @@ describe("review requests", () => {
     expect((await reviewAskStatus(org.id, c.id)).ok).toBe(false);
     await expect(staffReviewRequest(actor, { customerId: c.id })).rejects.toThrow(/asked today/);
     expect((await activityTotals({ orgId: org.id })).reviewAsks).toBe(1);
+  });
+
+  it("gives staff a link to show when texting isn't set up", async () => {
+    setTransportForTests({});
+    const c = await upsertCustomer(db, org.id, { phone: "6045550128", name: "Bo Lee" });
+    expect(reviewByLink(c)).toBe(true);
+    const token = await staffReviewLink(actor, { customerId: c.id });
+    expect(await staffReviewLink(actor, { customerId: c.id })).toBe(token);
+    expect((await activityTotals({ orgId: org.id })).reviewAsks).toBe(1);
+    const share = await reviewShare(org.id, c.id, token);
+    expect(share?.url).toMatch(new RegExp(`/r/${token}$`));
+    expect(share?.message).toContain(share!.url);
+    expect(share?.phone).toBe(c.phone);
+    // Not for another business or customer, and gone once answered.
+    expect(await reviewShare(randomUUID(), c.id, token)).toBeNull();
+    expect(await reviewShare(org.id, randomUUID(), token)).toBeNull();
+    await unsubscribeCustomer(c.id);
+    expect((await reviewShare(org.id, c.id, token))?.phone).toBeNull();
+    await db.update(schema.reviewRequests).set({ respondedAt: new Date() }).where(eq(schema.reviewRequests.token, token));
+    expect(await reviewShare(org.id, c.id, token)).toBeNull();
+  });
+
+  it("fixes Google links pasted without https and refuses non-links", () => {
+    expect(normalizeReviewUrl(" g.page/r/abc/review ")).toBe("https://g.page/r/abc/review");
+    expect(normalizeReviewUrl("https://search.google.com/local/writereview?placeid=X")).toBe("https://search.google.com/local/writereview?placeid=X");
+    for (const bad of ["", "my cafe", "cafe", "javascript:alert(1)"]) expect(normalizeReviewUrl(bad)).toBeNull();
   });
 });
 

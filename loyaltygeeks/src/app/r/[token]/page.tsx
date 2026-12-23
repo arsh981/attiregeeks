@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { normalizeReviewUrl } from "@/lib/review-link";
 import { submitFeedback } from "./actions";
 
 export default async function ReviewLanding({ params, searchParams }: PageProps<"/r/[token]">) {
@@ -14,7 +15,7 @@ export default async function ReviewLanding({ params, searchParams }: PageProps<
     .leftJoin(schema.locations, eq(schema.locations.id, schema.reviewRequests.locationId))
     .where(eq(schema.reviewRequests.token, token));
   if (!row) notFound();
-  const googleUrl = row.loc?.googleReviewUrl ?? row.org.googleReviewUrl;
+  const googleUrl = normalizeReviewUrl(row.loc?.googleReviewUrl) ?? normalizeReviewUrl(row.org.googleReviewUrl);
   const done = !!row.req.respondedAt || sp.done === "1";
 
   return (
