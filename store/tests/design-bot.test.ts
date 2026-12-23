@@ -75,6 +75,11 @@ describe("design library and layouts", () => {
   });
 });
 
+const extraViews = (key: string | null) => [
+  { title: "Lifestyle 2", option: "Lifestyle 2", option_group: "Lifestyle", url: `https://printful.test/${key}-life.jpg` },
+  { title: "Back", option: "Back", option_group: "Flat", url: `https://printful.test/${key}-back.jpg` },
+];
+
 describe("design bot", () => {
   const calls: { url: string; method: string; body?: unknown }[] = [];
   beforeEach(async () => {
@@ -107,7 +112,7 @@ describe("design bot", () => {
           ],
         });
       if (u.pathname.startsWith("/mockup-generator/printfiles/"))
-        return ok({ printfiles: [{ printfile_id: 9, width: 4500, height: 5400, dpi: 300 }], variant_printfiles: [{ variant_id: 1, placements: { front_large: 9 } }] });
+        return ok({ printfiles: [{ printfile_id: 9, width: 4500, height: 5400, dpi: 300 }], variant_printfiles: [{ variant_id: 1, placements: { front_large: 9 } }], option_groups: ["Flat", "Lifestyle"] });
       if (u.pathname === "/store/products" && method === "POST") return ok({ id: ++nextId, external_id: body.sync_product.external_id, name: body.sync_product.name });
       if (u.pathname.startsWith("/store/products/") && method === "GET") {
         const created = calls.findLast((c) => c.url.endsWith("/store/products") && c.method === "POST")!.body as { sync_product: { name: string }; sync_variants: { variant_id: number; retail_price: string; files: unknown[] }[] };
@@ -121,7 +126,7 @@ describe("design bot", () => {
       if (u.pathname === "/orders/estimate-costs") return ok({ costs: { currency: "CAD", subtotal: 17.25, shipping: 6.49 } });
       if (u.pathname.startsWith("/mockup-generator/create-task/")) return ok({ task_key: `task-${++task}`, status: "pending" });
       if (u.pathname === "/mockup-generator/task")
-        return ok({ status: "completed", mockups: [{ variant_ids: u.searchParams.get("task_key") === "task-1" ? [1] : [3], mockup_url: `https://printful.test/${u.searchParams.get("task_key")}.jpg` }] });
+        return ok({ status: "completed", mockups: [{ variant_ids: u.searchParams.get("task_key") === "task-1" ? [1] : [3], mockup_url: `https://printful.test/${u.searchParams.get("task_key")}.jpg`, extra: extraViews(u.searchParams.get("task_key")) }] });
       if (u.hostname === "printful.test") return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
       return new Response("unexpected " + url, { status: 404 });
     });
@@ -152,7 +157,7 @@ describe("design bot", () => {
     const mot = products.find((p) => p.title.startsWith("Discipline Over Motivation"))!;
     expect(mot.title).toBe("Discipline Over Motivation T-Shirt");
     expect(mot.tags).toContain("motivational-t-shirts");
-    expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-1\.jpg$/);
+    expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-\w+-1\.jpg$/);
     expect(mot.descriptionHtml).toContain("Motivation comes and goes");
 
     // Print files: light ink for Black, dark ink for White/Gold; label added; prices default with a 2XL surcharge.
@@ -270,6 +275,40 @@ describe("design bot", () => {
     expect((await bot.draftsForAdmin()).find((x) => x.id === d.id)!.priceCents).toBe(3999);
   });
 
+  it("shows mockup style samples, uses the chosen views and redoes existing photos", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    calls.length = 0;
+    await bot.startStyleSamples();
+    const sampleTask = calls.find((c) => c.url.includes("/mockup-generator/create-task/"))!.body as { option_groups: string[]; variant_ids: number[] };
+    expect(sampleTask.option_groups).toEqual(["Flat", "Lifestyle"]);
+    expect(sampleTask.variant_ids).toHaveLength(1);
+    expect(await bot.collectStyleSamples()).toBe(false);
+    const tee = (await bot.botSettings()).styleSamples!.tee!;
+    expect(tee.images!.map((i) => i.option)).toEqual(["Lifestyle 2", "Back"]);
+    expect(tee.images![0].url).toMatch(/^\/uploads\/designs\/styles\/tee-/);
+
+    await expect(bot.setMockupView("tee", "add", { group: "Flat", option: "Back" })).rejects.toThrow(/main photo first/);
+    await bot.setMockupView("tee", "main", { group: "Lifestyle", option: "Lifestyle 2" });
+    await bot.setMockupView("tee", "add", { group: "Flat", option: "Back" });
+    expect(await bot.redoPhotos("tee")).toBeGreaterThan(0);
+    calls.length = 0;
+    await bot.runDesignBot(new Date("2026-12-27T17:55:00Z")); // a week later: still re-photographed
+    const redo = calls.find((c) => c.url.includes("/mockup-generator/create-task/71"))!.body as { option_groups: string[]; options: string[]; files: { placement: string }[] };
+    expect(redo.option_groups).toEqual(["Lifestyle", "Flat"]);
+    expect(redo.options).toEqual(["Lifestyle 2", "Back"]);
+    expect(redo.files.map((f) => f.placement)).toEqual(["front_large", "label_inside"]); // our logo on the label shows in the photos
+    const [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.garment, "tee"));
+    const [p] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
+    expect(p.images.length).toBeGreaterThan(0); // old photos stay up meanwhile
+    await bot.runDesignBot(new Date("2026-12-27T18:15:00Z"));
+    const [after] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.id, d.id));
+    expect(after.error).toBeNull();
+    const [p2] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
+    expect(p2.images.filter((u) => u.includes("-mockup-"))).toHaveLength(4); // main photo per ink (dark, light) + each ink's back view
+  });
+
   it("is off with DESIGN_BOT=0", async () => {
     process.env.DESIGN_BOT = "0";
     expect(await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"))).toEqual({ skipped: "off" });
@@ -286,5 +325,20 @@ describe("design bot print files", () => {
     expect(dark.some((f) => f.type === "label_inside_dtf")).toBe(false);
     expect(designFiles({ placement: "front", labelType: null }, { dark: false }, files)).toEqual([{ type: "front", url: files.light }]);
     expect(designFiles({ placement: "front", labelType: "label_inside" }, { dark: false }, files, false)).toHaveLength(1);
+  });
+});
+
+describe("design placement", () => {
+  it("sits short hoodie art lower than its top limit and fills more width", async () => {
+    const { designSvg } = await import("@/lib/design/layouts");
+    const { PHRASES } = await import("@/lib/design/phrases");
+    const { PLACEMENT } = await import("@/server/design-bot");
+    const phrase = PHRASES.motivational.find((p) => !p.h.includes("|"))!;
+    const canvas = { width: 1800, height: 1800 };
+    const t = (svg: string) => svg.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/)!.slice(1).map(Number);
+    const [, topY, s] = t(designSvg({ phrase, layout: "script", ink: { ink: "#fff", accent: "#f00", logo: "white" }, category: "Motivational", serial: 1, canvas, ...PLACEMENT.hoodie }).svg);
+    const [, flushY] = t(designSvg({ phrase, layout: "script", ink: { ink: "#fff", accent: "#f00", logo: "white" }, category: "Motivational", serial: 1, canvas, ...PLACEMENT.hoodie, valign: 0 }).svg);
+    expect(topY).toBeGreaterThan(flushY); // centred lower, not stuck under the hood
+    expect(s).toBeGreaterThan(0.85);
   });
 });
