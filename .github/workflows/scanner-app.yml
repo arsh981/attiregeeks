@@ -18,6 +18,10 @@ on:
         description: Build and send to TestFlight
         type: boolean
         default: true
+      ios_listing:
+        description: Save the App Store page (text and screenshots) as a draft
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,3 +117,24 @@ jobs:
             -exportOptionsPlist ios/ExportOptions.plist -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           rm "$KEY"
+
+  # Text, screenshots and reviewer notes from store/ios/. Saved as a draft, never sent for review.
+  ios-listing:
+    if: github.event_name == 'workflow_dispatch' && inputs.ios_listing
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3" }
+      - run: gem install fastlane --no-document
+      - name: Save the App Store page
+        env:
+          ASC_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_OPT_OUT_USAGE: "1"
+        run: |
+          mkdir fastlane && cp store/ios/Fastfile fastlane/Fastfile
+          fastlane listing
