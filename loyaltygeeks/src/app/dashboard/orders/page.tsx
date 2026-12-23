@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
@@ -30,7 +31,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
         subtitle="Online pickup orders appear here live. Use the in-store form to give points for counter sales."
         actions={
           locations.length > 1 && (
-            <form className="flex gap-2">
+            <Form action="/dashboard/orders" data-search className="flex gap-2">
               <Select name="loc" defaultValue={loc ?? ""}>
                 <option value="">All locations</option>
                 {locations.map((l) => (
@@ -40,7 +41,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
                 ))}
               </Select>
               <Button variant="secondary">Filter</Button>
-            </form>
+            </Form>
           )
         }
       />

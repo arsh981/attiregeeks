@@ -59,7 +59,7 @@ export default async function AutomationsPage({ searchParams }: PageProps<"/dash
                 </Field>
                 {editable && (
                   <div className="flex gap-2">
-                    <Button>Save</Button>
+                    <Button formAction={saveAutomation}>Save</Button>
                     <Button variant="secondary" formAction={runAutomationNow}>
                       Run now
                     </Button>

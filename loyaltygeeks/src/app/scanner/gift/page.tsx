@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Icon } from "@/components/icons";
+import { PendingButton } from "@/components/pending-button";
 import { flashFrom } from "@/lib/forms";
 import { findGift, sellGift } from "../actions";
 import { scannerContext } from "../auth";
@@ -28,9 +29,9 @@ async function Gift({ searchParams }: PageProps<"/scanner/gift">) {
           {AMOUNTS.map((a) => (
             <form key={a} action={sellGift}>
               <input type="hidden" name="amount" value={a} />
-              <button className="w-full rounded-2xl bg-white/[0.08] py-4 text-lg font-semibold tabular-nums ring-1 ring-white/10 transition hover:bg-white/[0.14] active:scale-95">
+              <PendingButton className="w-full rounded-2xl bg-white/[0.08] py-4 text-lg font-semibold tabular-nums ring-1 ring-white/10 transition hover:bg-white/[0.14] active:scale-95">
                 ${a}
-              </button>
+              </PendingButton>
             </form>
           ))}
         </div>

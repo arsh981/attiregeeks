@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { PendingButton } from "./pending-button";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -75,14 +76,19 @@ const btn = {
   ghost: "text-slate-600 hover:bg-slate-100",
 };
 const btnBase =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2";
+  "inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:scale-[0.97]";
 
 export function Button({ variant = "primary", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof btn }) {
-  return <button className={cx(btnBase, "disabled:cursor-not-allowed disabled:opacity-50", btn[variant], className)} {...p} />;
+  return <PendingButton className={cx(btnBase, "disabled:cursor-not-allowed disabled:opacity-50", btn[variant], className)} {...p} />;
 }
 
 export function ButtonLink({ variant = "primary", className, ...p }: ComponentProps<typeof Link> & { variant?: keyof typeof btn }) {
   return <Link className={cx(btnBase, btn[variant], className)} {...p} />;
+}
+
+/** For files and other addresses that aren't pages. Unlike ButtonLink, `href` needs the base path. */
+export function ButtonAnchor({ variant = "primary", className, ...p }: ComponentProps<"a"> & { variant?: keyof typeof btn }) {
+  return <a className={cx(btnBase, btn[variant], className)} {...p} />;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
@@ -124,13 +130,14 @@ export function Badge({ tone = "gray", children }: { tone?: keyof typeof badgeTo
   );
 }
 
-export function Flash({ msg, error }: { msg?: string; error?: string }) {
+export function Flash({ msg, error, id }: { msg?: string; error?: string; id?: string }) {
   if (!msg && !error) return null;
   return (
     <div
+      key={id}
       role={error ? "alert" : "status"}
       className={cx(
-        "mb-5 flex items-start gap-2 rounded-xl px-4 py-3 text-sm ring-1 ring-inset",
+        "animate-pop mb-5 flex items-start gap-2 rounded-xl px-4 py-3 text-sm ring-1 ring-inset",
         error ? "bg-red-50 text-red-700 ring-red-200" : "bg-emerald-50 text-emerald-800 ring-emerald-200",
       )}
     >

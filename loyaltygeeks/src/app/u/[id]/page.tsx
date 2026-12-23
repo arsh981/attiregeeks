@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { verifyUnsubscribeToken } from "@/server/messaging";
 import { confirmUnsubscribe } from "./actions";
 
@@ -23,7 +24,7 @@ export default async function Unsubscribe({ params, searchParams }: PageProps<"/
             <p className="mt-2 text-sm text-slate-600">You&apos;ll stop getting offers, birthday rewards and review requests.</p>
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="t" value={t} />
-            <button className="mt-4 w-full rounded-lg bg-slate-900 py-2.5 font-medium text-white">Unsubscribe</button>
+            <PendingButton className="mt-4 w-full rounded-lg bg-slate-900 py-2.5 font-medium text-white">Unsubscribe</PendingButton>
           </form>
         )}
       </div>
