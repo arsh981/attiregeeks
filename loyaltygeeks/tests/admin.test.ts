@@ -131,14 +131,14 @@ describe("platform admin", () => {
     expect(row.daysLeft).toBe(30);
     expect(row.ownerEmail).toBe(e);
 
-    expect((await findSetupToken(r.token))?.email).toBe(e);
-    await expect(redeemSetupToken(r.token, "short")).rejects.toThrow(/8 characters/);
-    const userId = await redeemSetupToken(r.token, "a-good-password");
+    expect((await findSetupToken(r.token!))?.email).toBe(e);
+    await expect(redeemSetupToken(r.token!, "short")).rejects.toThrow(/8 characters/);
+    const userId = await redeemSetupToken(r.token!, "a-good-password");
     const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
     expect(await verifyPassword("a-good-password", u.passwordHash)).toBe(true);
     // A link works once.
-    expect(await findSetupToken(r.token)).toBeNull();
-    await expect(redeemSetupToken(r.token, "another-password")).rejects.toThrow(/expired or was already used/);
+    expect(await findSetupToken(r.token!)).toBeNull();
+    await expect(redeemSetupToken(r.token!, "another-password")).rejects.toThrow(/expired or was already used/);
   });
 
   it("rejects expired setup links", async () => {
