@@ -3,12 +3,15 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword, verifyPassword } from "./auth-hash";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { BUSINESS_COOKIE } from "@/lib/business-cookie";
 import { accessSql, isPlatformAdmin } from "@/server/platform";
 
 const COOKIE = "lg_session";
 const SESSION_DAYS = 30;
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -48,9 +51,31 @@ export type AuthContext = {
   isAdmin: boolean;
 };
 
-export async function getAuth(): Promise<AuthContext | null> {
-  const token = (await cookies()).get(COOKIE)?.value;
+/** Remembers which business this device is working in. getAuth() still checks the membership every time. */
+export async function setCurrentBusiness(orgId: string) {
+  (await cookies()).set(BUSINESS_COOKIE, orgId, {
+    // Not a secret, and the open page has to read it (see BusinessGuard).
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 365 * 86400,
+  });
+}
+
+export async function clearCurrentBusiness() {
+  (await cookies()).delete(BUSINESS_COOKIE);
+}
+
+/**
+ * The signed-in person and the business they're working in: the one picked in the business
+ * menu, or the first one they joined. With onlyOrgId, that business or nothing.
+ */
+export async function getAuth(onlyOrgId?: string): Promise<AuthContext | null> {
+  const store = await cookies();
+  const token = store.get(COOKIE)?.value;
   if (!token) return null;
+  const picked = store.get(BUSINESS_COOKIE)?.value ?? "";
   const rows = await db
     .select({
       user: { id: schema.users.id, name: schema.users.name, email: schema.users.email },
@@ -64,7 +89,18 @@ export async function getAuth(): Promise<AuthContext | null> {
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
     .innerJoin(schema.memberships, eq(schema.memberships.userId, schema.users.id))
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.memberships.orgId))
-    .where(and(eq(schema.sessions.id, hashToken(token)), gt(schema.sessions.expiresAt, sql`now()`)))
+    .where(
+      and(
+        eq(schema.sessions.id, hashToken(token)),
+        gt(schema.sessions.expiresAt, sql`now()`),
+        onlyOrgId ? eq(schema.memberships.orgId, onlyOrgId) : undefined,
+      ),
+    )
+    .orderBy(
+      ...(UUID.test(picked) ? [sql`(${schema.memberships.orgId} = ${picked}::uuid) desc`] : []),
+      asc(schema.memberships.createdAt),
+      asc(schema.memberships.id),
+    )
     .limit(1);
   const row = rows[0];
   if (!row) return null;

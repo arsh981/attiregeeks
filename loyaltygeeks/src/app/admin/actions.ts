@@ -59,6 +59,9 @@ export async function createBusinessAction(_prev: LinkState, fd: FormData): Prom
       trialDays: trialDays(fd),
     });
     revalidatePath("/admin");
+    if (!r.token) {
+      return { created: r.org.name, email: r.user.email, note: `${r.org.name} is ready. ${r.user.email} already has a login, so it's now in their business menu.` };
+    }
     return { created: r.org.name, email: r.user.email, link: `${appUrl()}/setup/${r.token}` };
   } catch (e) {
     return { error: errMsg(e) };

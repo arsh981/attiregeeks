@@ -3,9 +3,10 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
+import { requireAuth, assertLocationAccess } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
+import { addMember } from "@/server/team";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
@@ -379,28 +380,19 @@ export async function addTeamMember(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
   const password = str(fd, "password");
   const role = str(fd, "role") as "owner" | "manager" | "staff";
+  let msg = "";
   try {
-    if (!email || password.length < 8) throw new Error("Email and a temporary password of 8+ characters are required");
     if (!["owner", "manager", "staff"].includes(role)) throw new Error("Pick a role");
     const locationId = optStr(fd, "locationId");
     if (locationId) assertLocationAccess(auth, locationId);
-    await db.transaction(async (tx) => {
-      let [user] = await tx.select().from(schema.users).where(eq(schema.users.email, email));
-      if (user) {
-        const [m] = await tx.select().from(schema.memberships).where(eq(schema.memberships.userId, user.id));
-        if (m) throw new Error("That person already belongs to a business");
-      } else {
-        [user] = await tx
-          .insert(schema.users)
-          .values({ email, name: str(fd, "name") || email, passwordHash: await hashPassword(password) })
-          .returning();
-      }
-      await tx.insert(schema.memberships).values({ userId: user.id, orgId: auth.org.id, role, locationId });
-    });
+    const { isNew } = await addMember({ orgId: auth.org.id, email, name: str(fd, "name"), password, role, locationId });
+    msg = isNew
+      ? `${email} added. Share the temporary password with them.`
+      : `${email} added. They already have a LoyaltyGeeks login, so they keep their own password and switch to ${auth.org.name} from their business menu.`;
   } catch (e) {
     back("/dashboard/team", errMsg(e), "error");
   }
-  back("/dashboard/team", `${email} added. Share the temporary password with them.`);
+  back("/dashboard/team", msg);
 }
 
 export async function removeTeamMember(fd: FormData) {

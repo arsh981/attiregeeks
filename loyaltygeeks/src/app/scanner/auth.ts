@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuth } from "@/lib/auth";
 import { getLocations } from "@/server/queries";
+import { listMyBusinesses } from "@/server/team";
 import type { Actor } from "@/server/staff";
 
 /** The scanner remembers which branch this phone is at (multi-location businesses). */
@@ -22,7 +23,7 @@ export async function scannerAuth(back: string) {
  */
 export async function scannerContext(back: string) {
   const auth = await scannerAuth(back);
-  const locations = await getLocations(auth);
+  const [locations, businesses] = await Promise.all([getLocations(auth), listMyBusinesses(auth.user.id)]);
   if (!locations.length) redirect(`/scanner/location?error=${encodeURIComponent("Add a location in the dashboard first")}`);
   const picked = (await cookies()).get(LOCATION_COOKIE)?.value;
   const location = locations.find((l) => l.id === auth.locationScope) ?? locations.find((l) => l.id === picked) ?? locations[0]!;
@@ -30,6 +31,8 @@ export async function scannerContext(back: string) {
   return {
     auth,
     locations,
+    /** Every business this login belongs to. */
+    businesses,
     location,
     actor,
     /** More than one branch to choose from and none picked yet. */
