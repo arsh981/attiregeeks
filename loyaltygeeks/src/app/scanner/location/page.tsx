@@ -41,7 +41,7 @@ async function Picker({ searchParams }: PageProps<"/scanner/location">) {
               <form key={b.id} action={switchBusiness}>
                 <input type="hidden" name="orgId" value={b.id} />
                 <input type="hidden" name="next" value="/scanner" />
-                <button
+                <PendingButton look="row"
                   disabled={on}
                   aria-current={on || undefined}
                   className={cx(
@@ -57,7 +57,7 @@ async function Picker({ searchParams }: PageProps<"/scanner/location">) {
                     <span className={cx("block truncate text-xs", on ? "text-slate-500" : "text-white/50")}>{businessHint(b)}</span>
                   </span>
                   {on ? <Icon name="check" className="h-5 w-5 text-brand-600" /> : <Icon name="chevronRight" className="h-4 w-4 text-white/40" />}
-                </button>
+                </PendingButton>
               </form>
             );
           })}

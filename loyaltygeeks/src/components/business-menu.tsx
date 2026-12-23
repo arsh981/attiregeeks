@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useFormStatus } from "react-dom";
 import { switchBusiness } from "@/app/(auth)/actions";
 import type { MyBusiness } from "@/server/team";
 import { businessHint } from "./business-hint";
 import { Icon } from "./icons";
+import { PendingButton } from "./pending-button";
 import { cx } from "./ui";
 
 /** Dropdown to move between the businesses this login belongs to. Shows nothing when there's only one. */
@@ -22,6 +22,8 @@ export function BusinessMenu({ businesses, currentId, className }: { businesses:
       document.removeEventListener("keydown", close);
     };
   }, []);
+  // Stay open, with a spinner on the picked row, until the switch has happened.
+  useEffect(() => menu.current?.removeAttribute("open"), [currentId]);
   const current = businesses.find((b) => b.id === currentId);
   if (businesses.length < 2) return null;
   return (
@@ -37,7 +39,7 @@ export function BusinessMenu({ businesses, currentId, className }: { businesses:
       <div className="absolute inset-x-0 z-30 mt-1.5 max-h-80 overflow-y-auto rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-900/10">
         <div className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Your businesses</div>
         {businesses.map((b) => (
-          <form key={b.id} action={switchBusiness} onSubmit={() => menu.current?.removeAttribute("open")}>
+          <form key={b.id} action={switchBusiness}>
             <input type="hidden" name="orgId" value={b.id} />
             <Row b={b} current={b.id === currentId} />
           </form>
@@ -48,12 +50,12 @@ export function BusinessMenu({ businesses, currentId, className }: { businesses:
 }
 
 function Row({ b, current }: { b: MyBusiness; current: boolean }) {
-  const { pending } = useFormStatus();
   return (
-    <button
-      disabled={current || pending}
+    <PendingButton
+      look="row"
+      disabled={current}
       aria-current={current || undefined}
-      className={cx("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left", current ? "bg-brand-50" : "hover:bg-slate-50", pending && "opacity-50")}
+      className={cx("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left", current ? "bg-brand-50" : "hover:bg-slate-50")}
     >
       <Initial name={b.name} />
       <span className="min-w-0 flex-1">
@@ -61,7 +63,7 @@ function Row({ b, current }: { b: MyBusiness; current: boolean }) {
         <span className="block truncate text-xs text-slate-500">{businessHint(b)}</span>
       </span>
       {current && <Icon name="check" className="h-4 w-4 shrink-0 text-brand-600" />}
-    </button>
+    </PendingButton>
   );
 }
 
