@@ -64,6 +64,9 @@ async function Account() {
           </button>
         </form>
       </div>
+      <Link href="/password" className="mt-3 block text-center text-xs font-medium text-slate-500 hover:text-brand-700">
+        Change password
+      </Link>
     </div>
   );
 }
@@ -135,6 +138,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             <div className="flex items-center gap-1">
               <Link href="/scanner" className="rounded-lg p-2 text-brand-600 hover:bg-slate-100" aria-label="Staff scanner">
                 <Icon name="scan" />
+              </Link>
+              <Link href="/password" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Change password">
+                <Icon name="settings" />
               </Link>
               <form action={logout}>
                 <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">
