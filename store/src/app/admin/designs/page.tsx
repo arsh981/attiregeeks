@@ -7,7 +7,7 @@ import { botSettings, designBotEnabled, draftsForAdmin, PER_DAY_CHOICES, perDay,
 import { storeCurrency } from "@/server/config";
 import { formatMoney } from "@/lib/money";
 import { ActionForm } from "../ui";
-import { approveAllAction, checkDesignsAction, decideDesignAction, makeDesignsNowAction, remakeWaitingAction, retryFailedAction, setDesignPriceAction, setDesignPricesAction, setPerDayAction } from "./actions";
+import { approveAllAction, checkDesignsAction, checkStyleSamplesAction, redoPhotosAction, setMockupViewAction, startStyleSamplesAction, decideDesignAction, makeDesignsNowAction, remakeWaitingAction, retryFailedAction, setDesignPriceAction, setDesignPricesAction, setPerDayAction } from "./actions";
 
 export const metadata = { title: "Designs", robots: { index: false } };
 
@@ -95,6 +95,67 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
           <input name="hoodiePrice" inputMode="decimal" defaultValue={dollars(settings.hoodiePrice)} placeholder="69.99" className="w-24 rounded-lg border border-black/10 px-2 py-1.5" />
         </label>
       </ActionForm>
+
+      <section className="mt-4 rounded-xl bg-white p-4 text-sm ring-1 ring-black/5">
+        <p className="font-semibold">Photo style</p>
+        <p className="mt-1 text-neutral-600">
+          Printful can photograph the designs in different styles (models, flat lay, folded, back view, inside label…). Make samples of one tee and one hoodie, pick a main photo
+          and any extra views for the gallery, then Redo photos to update the designs you already have.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <ActionForm action={startStyleSamplesAction} submit="Make style samples" pendingText="Asking Printful…" className="space-y-2" />
+          <ActionForm action={checkStyleSamplesAction} submit="Check samples" className="space-y-2" />
+        </div>
+        {(["tee", "hoodie"] as const).map((g) => {
+          const s = settings.styleSamples?.[g];
+          const views = settings.mockupViews?.[g] ?? [];
+          const name = (v: { group: string; option?: string }) => `${v.group}${v.option ? ` · ${v.option}` : ""}`;
+          const at = (img: { group: string; option: string }) => views.findIndex((v) => v.group === img.group && (v.option ?? "") === img.option);
+          const choice = (img: { group: string; option: string }, op: string, label: string) => (
+            <ActionForm action={setMockupViewAction} submit={label} className="space-y-1" pendingText="Saving…">
+              <input type="hidden" name="garment" value={g} />
+              <input type="hidden" name="op" value={op} />
+              <input type="hidden" name="group" value={img.group} />
+              <input type="hidden" name="option" value={img.option} />
+            </ActionForm>
+          );
+          return (
+            <div key={g} className="mt-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="font-semibold">
+                  {`${g === "tee" ? "T-shirts" : "Hoodies"}: ${views.length ? `main photo ${name(views[0])}${views.length > 1 ? `, plus ${views.slice(1).map(name).join(", ")}` : ""}` : "Printful default photo"}`}
+                </p>
+                <ActionForm action={redoPhotosAction} submit={`Redo all ${g === "tee" ? "tee" : "hoodie"} photos`} pendingText="Queuing…" className="flex items-center gap-2">
+                  <input type="hidden" name="garment" value={g} />
+                </ActionForm>
+                {views.length > 0 && choice({ group: "", option: "" }, "reset", "Back to Printful default")}
+              </div>
+              {s?.error && <p className="mt-1 text-red-700">{s.error}</p>}
+              {s?.task && !s.images && !s.error && <p className="mt-1 text-neutral-500">Samples are being made…</p>}
+              {s?.images && (
+                <ul className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
+                  {s.images.map((img) => {
+                    const i = at(img);
+                    return (
+                      <li key={img.url} className={`overflow-hidden rounded-lg ${i === 0 ? "ring-2 ring-green-600" : i > 0 ? "ring-2 ring-sky-500" : "ring-1 ring-black/10"}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- R2 sample photos */}
+                        <img src={img.url} alt={img.option} loading="lazy" className="aspect-square w-full bg-neutral-100 object-cover" />
+                        <div className="space-y-1 p-2 text-xs">
+                          <p className="font-semibold leading-tight">{img.group}</p>
+                          <p className="leading-tight text-neutral-500">{i === 0 ? `${img.option} (main photo)` : i > 0 ? `${img.option} (in gallery)` : img.option}</p>
+                          {i !== 0 && choice(img, "main", "Main photo")}
+                          {i < 0 && views.length > 0 && choice(img, "add", "Add to gallery")}
+                          {i > 0 && choice(img, "remove", "Remove")}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </section>
 
       <p className="mt-4 text-sm text-neutral-600">Phrases left: {CATEGORIES.map((c) => `${c.label} ${PHRASES[c.id].filter((p) => !used.has(p.id)).length}`).join(" · ")}</p>
 
