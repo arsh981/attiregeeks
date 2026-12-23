@@ -5,7 +5,6 @@ import { requirePlatformAdmin } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { listBusinesses, listPlatformAdmins } from "@/server/platform";
 import { PendingButton } from "@/components/pending-button";
-import { Logo } from "@/components/icons";
 import {
   Badge,
   Card,
@@ -18,6 +17,8 @@ import {
 } from "@/components/ui";
 import { removeAdminAction, updateAccessAction } from "./actions";
 import { AddAdminForm, AdminSetupLinkButton, CreateBusinessForm, DeleteBusinessButton, SetupLinkButton } from "./forms";
+import { AdminHeader } from "./header";
+import { AccessBadge } from "./status";
 
 export const metadata: Metadata = {
   title: "LoyaltyGeeks",
@@ -25,18 +26,6 @@ export const metadata: Metadata = {
 };
 
 type Biz = Awaited<ReturnType<typeof listBusinesses>>[number];
-
-function Status({ b }: { b: Biz }) {
-  if (b.suspended) return <Badge tone="red">Paused</Badge>;
-  if (b.plan === "active") return <Badge tone="green">Full access</Badge>;
-  if (!b.ok) return <Badge tone="gray">Trial ended</Badge>;
-  if (b.daysLeft === null) return <Badge tone="blue">Trial</Badge>;
-  return (
-    <Badge tone={b.daysLeft <= 3 ? "amber" : "blue"}>
-      Trial · {b.daysLeft}d left
-    </Badge>
-  );
-}
 
 function AccessForm({ b }: { b: Biz }) {
   return (
@@ -125,25 +114,7 @@ async function AdminContent({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 md:px-8">
-          <div className="flex items-center gap-3">
-            <Logo />
-            <Badge tone="brand">Admin</Badge>
-          </div>
-          <div className="flex items-center gap-4 text-sm">
-            <span className="hidden text-slate-500 sm:inline">
-              {auth.user.email}
-            </span>
-            <Link
-              href="/dashboard"
-              className="font-semibold text-brand-600 hover:underline"
-            >
-              My dashboard →
-            </Link>
-          </div>
-        </div>
-      </header>
+      <AdminHeader email={auth.user.email} tab="businesses" />
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-10">
         <PageHeader
           title="Businesses"
@@ -223,7 +194,9 @@ async function AdminContent({
                   <tr key={b.id}>
                     <Td>
                       <div className="font-semibold text-slate-900">
-                        {b.name}
+                        <Link href={`/admin/reports/${b.id}`} className="hover:text-brand-700 hover:underline">
+                          {b.name}
+                        </Link>
                       </div>
                       <div className="text-xs text-slate-500">
                         Joined {b.createdAt}
@@ -239,7 +212,7 @@ async function AdminContent({
                       </div>
                     </Td>
                     <Td>
-                      <Status b={b} />
+                      <AccessBadge b={b} />
                     </Td>
                     <Td className="whitespace-nowrap text-slate-600">
                       {b.plan === "trial"
@@ -254,6 +227,10 @@ async function AdminContent({
                       {b.locations} location{b.locations === 1 ? "" : "s"}
                       <br />
                       Last login: {b.lastLogin ?? "never"}
+                      <br />
+                      <Link href={`/admin/reports/${b.id}`} className="font-semibold text-brand-600 hover:underline">
+                        See report →
+                      </Link>
                     </Td>
                     <Td>
                       <AccessForm b={b} />
