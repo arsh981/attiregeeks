@@ -49,6 +49,20 @@ export async function listProducts(brands: Brand[], productType?: string) {
     .orderBy(asc(schema.products.sortOrder), asc(schema.products.title));
 }
 
+/**
+ * Newest launches first. A design made by the daily bot launches when it's approved (it may have
+ * waited as a hidden draft for days); everything else when it was added to the shop.
+ */
+export async function newestFirst<T extends { id: string; createdAt: Date }>(products: T[]): Promise<T[]> {
+  const approved = await db
+    .select({ productId: schema.designDrafts.productId, at: schema.designDrafts.decidedAt })
+    .from(schema.designDrafts)
+    .where(eq(schema.designDrafts.status, "approved"));
+  const launched = new Map(approved.map((d) => [d.productId, d.at]));
+  const time = (p: T) => (launched.get(p.id) ?? p.createdAt).getTime();
+  return [...products].sort((a, b) => time(b) - time(a));
+}
+
 export async function getProduct(handle: string, brands: Brand[]) {
   const [product] = await db
     .select()

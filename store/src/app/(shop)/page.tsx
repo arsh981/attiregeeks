@@ -2,7 +2,7 @@ import Link from "next/link";
 import { findCollection } from "@/lib/collections";
 import { HeroVideo } from "@/components/hero-video";
 import { formatPrice } from "@/components/product-card";
-import { fromPrices, listProducts } from "@/server/catalog";
+import { fromPrices, listProducts, newestFirst } from "@/server/catalog";
 import { storeCurrency } from "@/server/config";
 import { getSite } from "@/server/site";
 import { ProductGrid } from "@/components/product-grid";
@@ -57,6 +57,9 @@ export default async function Home() {
     );
   }
 
+  // Without a photo yet (mockups still being made) a product isn't ready to show off.
+  const launches = (await newestFirst(products.filter((p) => p.images.length))).slice(0, 8);
+
   return (
     <>
       {/* Hero */}
@@ -93,6 +96,21 @@ export default async function Home() {
           </ul>
         </div>
       </section>
+
+      {/* New launches */}
+      {launches.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-16">
+          <h2 className="heading-neon text-2xl md:text-3xl">New Launches</h2>
+          <div className="mt-8">
+            <ProductGrid products={launches} />
+          </div>
+          <div className="mt-6 text-center">
+            <Link href="/collections/all?sort=newest" className="btn-neon">
+              See all new
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* Wear what you believe */}
       <section className="pt-16">
