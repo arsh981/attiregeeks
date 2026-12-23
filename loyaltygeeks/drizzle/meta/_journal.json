@@ -94,10 +94,24 @@
       "breakpoints": true
     },
     {
+      "idx": 13,
+      "version": "7",
+      "when": 1797910000000,
+      "tag": "0013_free_via_clover",
+      "breakpoints": true
+    },
+    {
       "idx": 14,
       "version": "7",
       "when": 1798010000000,
       "tag": "0014_points_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798020000000,
+      "tag": "0015_free_via_clover_again",
       "breakpoints": true
     }
   ]

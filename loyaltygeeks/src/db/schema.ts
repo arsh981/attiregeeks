@@ -91,6 +91,8 @@ export const organizations = pgTable("organizations", {
   billingPlan: text("billing_plan"), // starter | growth | pro
   subscriptionStatus: text("subscription_status"), // Stripe status: active, trialing, past_due, canceled...
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  // Signed up by installing the LoyaltyGeeks app from Clover: free, no plan billing (Clover's App Market rules).
+  freeViaClover: boolean("free_via_clover").notNull().default(false),
   createdAt: createdAt(),
 });
 

@@ -17,6 +17,7 @@ async function requireOwner() {
 
 export async function choosePlanAction(fd: FormData) {
   const auth = await requireOwner();
+  if (auth.org.freeViaClover) back("/dashboard/billing", "LoyaltyGeeks is free for your business because you joined through Clover", "msg");
   const plan = str(fd, "plan");
   if (!isPlanId(plan)) back("/dashboard/billing", "Pick a plan", "error");
   let url = "";
