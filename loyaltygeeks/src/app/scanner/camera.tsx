@@ -7,12 +7,12 @@ import { Icon } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { scanPath, scanTarget } from "@/lib/scan";
 import { readBarcode } from "./barcode";
-import { OfflineScan } from "./ui";
+import { OfflineScan, type SaleProof } from "./ui";
 
 type Status = "starting" | "scanning" | "found" | "denied" | "notcard";
 
 /** Live camera that reads a loyalty card (QR code or barcode) or gift card and opens it. QR cards work offline too. */
-export function Camera({ currency }: { currency?: string }) {
+export function Camera({ currency, proof }: { currency?: string; proof: SaleProof }) {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<MediaStreamTrack | null>(null);
@@ -152,6 +152,7 @@ export function Camera({ currency }: { currency?: string }) {
         <OfflineScan
           customerId={offlineCard}
           currency={currency}
+          proof={proof}
           onDone={() => {
             recent.current = { id: offlineCard, until: Date.now() + 5000 };
             setOfflineCard(null);

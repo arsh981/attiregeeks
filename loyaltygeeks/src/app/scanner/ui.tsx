@@ -404,6 +404,30 @@ export function ReceiptPhoto({ required, value, onChange }: { required?: boolean
 
 // ---------- Points forms (work offline too) ----------
 
+/** What the person has to add before a sale can earn points (scannerContext works it out). */
+export type SaleProof = { receiptNo: boolean; photo: boolean; checkIns: boolean };
+
+const hasDigit = (v: string) => /\d/.test(v);
+
+function ReceiptNumber({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 focus-within:ring-brand-400/60">
+      <span className="text-xs font-medium tracking-wide text-white/50 uppercase">Receipt number</span>
+      <input
+        name="receiptNo"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete="off"
+        autoCapitalize="characters"
+        maxLength={40}
+        placeholder="Printed on the receipt"
+        className="mt-1 w-full bg-transparent text-xl font-semibold placeholder:text-white/20 focus:outline-none"
+      />
+      <span className="mt-1 block text-xs text-white/50">Each receipt gives points once.</span>
+    </label>
+  );
+}
+
 type PointsRules = { pointsPerDollar: number; bonusPct: number; currency?: string };
 
 function pointsFor(amount: string, r: PointsRules) {
@@ -428,6 +452,7 @@ export function PurchaseForm({
   label,
   rules,
   requireReceipt,
+  requireReceiptNo,
   clientRef,
 }: {
   action: (fd: FormData) => Promise<void>;
@@ -435,28 +460,32 @@ export function PurchaseForm({
   label: string;
   rules: PointsRules;
   requireReceipt: boolean;
+  requireReceiptNo: boolean;
   /** Fresh per page load, so a double tap only adds points once. */
   clientRef: string;
 }) {
   const [amount, setAmount] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
+  const [receiptNo, setReceiptNo] = useState("");
   const [queued, setQueued] = useState<string | null>(null);
   const preview = pointsFor(amount, rules);
+  const incomplete = (requireReceipt && !receipt) || (requireReceiptNo && !hasDigit(receiptNo));
 
   return (
     <form
       action={action}
       className="space-y-3"
       onSubmit={async (e) => {
-        if (requireReceipt && !receipt) {
+        if (incomplete) {
           e.preventDefault();
           return;
         }
         const cents = Math.round(Number(amount.replace(/[$₹,\s]/g, "")) * 100);
-        if (await queueIfOffline(e, { kind: "purchase", customerId, label, amountCents: cents, receipt })) {
+        if (await queueIfOffline(e, { kind: "purchase", customerId, label, amountCents: cents, receipt, receiptNo: receiptNo || null })) {
           setQueued(`${money(cents, rules.currency)} saved offline. It'll sync when you're back online`);
           setAmount("");
           setReceipt(null);
+          setReceiptNo("");
         }
       }}
     >
@@ -489,9 +518,10 @@ export function PurchaseForm({
           </span>
         </div>
       </div>
+      {requireReceiptNo && <ReceiptNumber value={receiptNo} onChange={setReceiptNo} />}
       <ReceiptPhoto required={requireReceipt} value={receipt} onChange={setReceipt} />
       {queued && <p className="rounded-2xl bg-amber-400/10 p-3 text-sm text-amber-100 ring-1 ring-amber-300/30">{queued}</p>}
-      <SubmitButton icon="plus" disabled={!preview || (requireReceipt && !receipt)}>
+      <SubmitButton icon="plus" disabled={!preview || incomplete}>
         Add {preview ? `${preview.toLocaleString("en-US")} points` : "points"}
       </SubmitButton>
     </form>
@@ -542,15 +572,16 @@ export function CheckInForm({
 }
 
 /** Shown on the scanner home when a card is scanned with no connection. */
-export function OfflineScan({ customerId, onDone, currency }: { customerId: string; onDone: () => void; currency?: string }) {
+export function OfflineScan({ customerId, onDone, currency, proof }: { customerId: string; onDone: () => void; currency?: string; proof: SaleProof }) {
   const [amount, setAmount] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);
+  const [receiptNo, setReceiptNo] = useState("");
   const [done, setDone] = useState<string | null>(null);
   const label = `Card ${customerId.slice(0, 4).toUpperCase()}`;
   const cents = Math.round(Number(amount.replace(/[$₹,\s]/g, "")) * 100);
 
   const save = async (kind: "purchase" | "visit") => {
-    await enqueue({ kind, customerId, label, amountCents: kind === "purchase" ? cents : undefined, receipt: kind === "purchase" ? receipt : null });
+    await enqueue({ kind, customerId, label, amountCents: kind === "purchase" ? cents : undefined, receipt: kind === "purchase" ? receipt : null, receiptNo: (kind === "purchase" && receiptNo) || null });
     buzz("success");
     setDone(kind === "visit" ? "Check-in saved" : `${money(cents, currency)} purchase saved`);
   };
@@ -563,7 +594,7 @@ export function OfflineScan({ customerId, onDone, currency }: { customerId: stri
             <Icon name="check" className="h-7 w-7" />
           </div>
           <p className="mt-3 font-medium">{done}</p>
-          <p className="mt-1 text-sm text-white/60">Points land on the card as soon as you&apos;re back online.</p>
+          <p className="mt-1 text-sm text-white/60">Points land on the card once you&apos;re back online. If a manager has to OK the sale, after that.</p>
           <button type="button" onClick={onDone} className="mt-5 w-full rounded-2xl bg-white py-3 text-sm font-semibold text-slate-900">
             Scan next card
           </button>
@@ -587,18 +618,21 @@ export function OfflineScan({ customerId, onDone, currency }: { customerId: stri
               />
             </div>
           </div>
-          <ReceiptPhoto value={receipt} onChange={setReceipt} />
+          {proof.receiptNo && <ReceiptNumber value={receiptNo} onChange={setReceiptNo} />}
+          <ReceiptPhoto required={proof.photo} value={receipt} onChange={setReceipt} />
           <button
             type="button"
-            disabled={!(cents > 0)}
+            disabled={!(cents > 0) || (proof.photo && !receipt) || (proof.receiptNo && !hasDigit(receiptNo))}
             onClick={() => void save("purchase")}
             className="bg-brand-gradient w-full rounded-2xl py-3.5 text-[15px] font-semibold disabled:opacity-40"
           >
             Save purchase
           </button>
-          <button type="button" onClick={() => void save("visit")} className="w-full rounded-2xl bg-white/10 py-3.5 text-[15px] font-semibold ring-1 ring-white/10">
-            Save visit check-in
-          </button>
+          {proof.checkIns && (
+            <button type="button" onClick={() => void save("visit")} className="w-full rounded-2xl bg-white/10 py-3.5 text-[15px] font-semibold ring-1 ring-white/10">
+              Save visit check-in
+            </button>
+          )}
         </div>
       )}
     </Sheet>

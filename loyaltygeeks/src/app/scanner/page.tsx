@@ -31,7 +31,7 @@ async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["
           <Icon name="chevronRight" className="h-4 w-4" />
         </Link>
       )}
-      {app ? <NativeScan currency={ctx.auth.org.currency} autoStart={sp.scan === "1"} /> : <Camera currency={ctx.auth.org.currency} />}
+      {app ? <NativeScan currency={ctx.auth.org.currency} proof={ctx.proof} autoStart={sp.scan === "1"} /> : <Camera currency={ctx.auth.org.currency} proof={ctx.proof} />}
       <form action={lookupCustomer} className="flex gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-white/[0.06] px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-brand-400">
           <Icon name="users" className="h-4 w-4 shrink-0 text-white/40" />

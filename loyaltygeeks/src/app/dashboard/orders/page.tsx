@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
+import { canAddAtDesk } from "@/server/desk";
 import { getLocations, getOrders } from "@/server/queries";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { inStoreSale, updateOrderStatus } from "../actions";
@@ -27,7 +29,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
     <>
       <PageHeader
         title="Orders & POS"
-        subtitle="Online pickup orders appear here live. Use the in-store form to give points for counter sales."
+        subtitle="Online pickup orders appear here live."
         actions={
           locations.length > 1 && (
             <form className="flex gap-2">
@@ -120,38 +122,52 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
           )}
         </div>
 
-        <Card title="In-store sale" className="h-fit">
-          <form action={inStoreSale} className="space-y-3">
-            <Field label="Location">
-              <Select name="locationId" defaultValue={loc ?? locations[0]?.id}>
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={`Sale amount (${currencySymbol(auth.org.currency)})`}>
-              <Input name="amount" inputMode="decimal" required placeholder="12.50" />
-            </Field>
-            <Field label="Customer phone">
-              <Input name="phone" type="tel" placeholder="(604) 555-0123" />
-            </Field>
-            <Field label="or email">
-              <Input name="email" type="email" />
-            </Field>
-            <Field label="Name (new customers)">
-              <Input name="name" />
-            </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="optIn" /> Customer agreed to receive offers
-            </label>
-            <Button className="w-full">Add points</Button>
-            <p className="text-xs text-slate-500">
-              Earns {auth.org.pointsPerDollar} points per {currencySymbol(auth.org.currency)}1. Redeem rewards from the customer&apos;s profile.
+        {canAddAtDesk(auth) ? (
+          <Card title="In-store sale" className="h-fit">
+            <form action={inStoreSale} className="space-y-3">
+              <Field label="Location">
+                <Select name="locationId" defaultValue={loc ?? locations[0]?.id}>
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={`Sale amount (${currencySymbol(auth.org.currency)})`}>
+                <Input name="amount" inputMode="decimal" required placeholder="12.50" />
+              </Field>
+              <Field label="Receipt number">
+                <Input name="receiptNo" required={auth.org.requireSaleProof} autoComplete="off" />
+              </Field>
+              <Field label="Customer phone">
+                <Input name="phone" type="tel" placeholder="(604) 555-0123" />
+              </Field>
+              <Field label="or email">
+                <Input name="email" type="email" />
+              </Field>
+              <Field label="Name (new customers)">
+                <Input name="name" />
+              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="optIn" /> Customer agreed to receive offers
+              </label>
+              <Button className="w-full">Add points</Button>
+              <p className="text-xs text-slate-500">
+                Earns {auth.org.pointsPerDollar} points per {currencySymbol(auth.org.currency)}1. Redeem rewards from the customer&apos;s profile.
+              </p>
+            </form>
+          </Card>
+        ) : (
+          <Card title="In-store sale" className="h-fit">
+            <p className="text-sm text-slate-600">
+              Add counter sales in the scanner, with the receipt.{" "}
+              <Link href="/scanner" className="font-medium text-brand-600 hover:underline">
+                Open scanner
+              </Link>
             </p>
-          </form>
-        </Card>
+          </Card>
+        )}
       </div>
     </>
   );

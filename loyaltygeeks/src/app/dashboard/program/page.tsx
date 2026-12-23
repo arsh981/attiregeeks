@@ -4,7 +4,7 @@ import { cleanTiers, currencySymbol, MAX_REWARD_LEVELS, rewardOptions, SUGGESTED
 import { getRewards } from "@/server/customers";
 import { Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
 import { addReward, removeReward, saveLevels, saveProgram } from "../actions";
-import { saveCounterSettings } from "../counter-actions";
+import { saveCounterSettings, savePointsSecurity } from "../counter-actions";
 
 /** Loyalty program: VIP tiers, rewards menu and join bonus. */
 export default async function ProgramPage({ searchParams }: PageProps<"/dashboard/program">) {
@@ -129,6 +129,37 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
         </div>
       </div>
 
+      <form action={savePointsSecurity} className="mt-6">
+        <Card title="Points security">
+          <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm ring-1 ring-slate-200">
+            <input type="checkbox" name="requireSaleProof" defaultChecked={org.requireSaleProof} className="mt-0.5" />
+            <span>
+              <span className="font-medium text-slate-900">Staff can only add points with a receipt</span>
+              <span className="block text-slate-500">
+                Every sale needs its receipt number, which works once, and staff also take a photo of the receipt. Staff can&apos;t give check-in
+                points; managers still can.
+              </span>
+            </span>
+          </label>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <Field
+              label={`Staff sales over this amount wait for a manager (${symbol})`}
+              hint="No points until you or a manager OK it in Staff activity. 0 = every sale waits. Blank = none wait because of the amount."
+            >
+              <Input
+                name="approvalOver"
+                inputMode="decimal"
+                defaultValue={org.approvalOverCents == null ? "" : (org.approvalOverCents / 100).toFixed(2).replace(/\.00$/, "")}
+              />
+            </Field>
+            <Field label="Sales one customer can earn on in 24 hours" hint="More than this waits for a manager too. 0 = no limit.">
+              <Input name="maxSalesPerDay" inputMode="numeric" defaultValue={org.maxSalesPerDay} />
+            </Field>
+          </div>
+          <Button className="mt-4">Save points security</Button>
+        </Card>
+      </form>
+
       <form action={saveCounterSettings} className="mt-6">
         <Card title="At the counter (staff scanner)">
           <div className="grid gap-4 md:grid-cols-2">
@@ -141,8 +172,8 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
             <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm ring-1 ring-slate-200">
               <input type="checkbox" name="requireReceiptPhoto" defaultChecked={org.requireReceiptPhoto} className="mt-0.5" />
               <span>
-                <span className="font-medium text-slate-900">Require a receipt photo for purchases</span>
-                <span className="block text-slate-500">Staff must snap the receipt before adding points. Photos show in Staff activity.</span>
+                <span className="font-medium text-slate-900">Managers and owners need a receipt photo too</span>
+                <span className="block text-slate-500">Everyone who adds points in the scanner must snap the receipt. Photos show in Staff activity.</span>
               </span>
             </label>
             <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm ring-1 ring-slate-200">

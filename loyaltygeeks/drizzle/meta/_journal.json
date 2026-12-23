@@ -92,6 +92,13 @@
       "when": 1797900000000,
       "tag": "0012_points_value",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798010000000,
+      "tag": "0014_points_security",
+      "breakpoints": true
     }
   ]
 }

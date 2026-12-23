@@ -91,7 +91,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
         </ul>
         {customer && order.paymentStatus !== "pending" && order.status !== "cancelled" && (
           <div className="mt-6 rounded-xl bg-brand-50 p-4 text-sm text-brand-900">
-            <div className="font-semibold">+{order.pointsEarned} points earned</div>
+            <div className="font-semibold">+{order.pointsEarned} points {order.paymentMethod === "pay_at_pickup" && order.status !== "completed" ? "when you pick up" : "earned"}</div>
             <div>
               Balance: {customer.pointsBalance.toLocaleString()} points. {nextRewardText(customer.pointsBalance, options)}
             </div>

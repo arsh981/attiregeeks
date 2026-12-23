@@ -9,7 +9,7 @@ import { flashFrom } from "@/lib/forms";
 import { isScannerApp } from "@/lib/scanner-app";
 import { formatMoney, rewardOptions, tierFor } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
-import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
+import { ACTION_LABELS, STATUS_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
 import { isUuid } from "@/server/wallet";
 import { addCredit, addPurchase, askReview, checkIn, redeem, sellGift, spendCredit } from "../../actions";
 import { scannerContext } from "../../auth";
@@ -23,7 +23,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   const { id } = await params;
   const here = `/scanner/c/${id}`;
   const ctx = await scannerContext(here);
-  const { auth, isManager } = ctx;
+  const { auth, isManager, proof } = ctx;
   if (!isUuid(id)) return <CardNotFound ctx={ctx} here={here} card={{ customerId: id }} />;
   const [c] = await db
     .select()
@@ -58,7 +58,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
 
   const tabs = [
     { key: "purchase", label: "Purchase", icon: "receipt" as const },
-    ...(org.visitPoints > 0 ? [{ key: "visit", label: "Check in", icon: "tap" as const }] : []),
+    ...(proof.checkIns ? [{ key: "visit", label: "Check in", icon: "tap" as const }] : []),
     { key: "redeem", label: "Redeem", icon: "gift" as const },
     { key: "wallet", label: "Credit", icon: "wallet" as const },
   ];
@@ -135,7 +135,8 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
               label={name}
               clientRef={randomUUID()}
               rules={{ pointsPerDollar: org.pointsPerDollar, bonusPct: t.tier?.bonusPct ?? 0, currency: org.currency }}
-              requireReceipt={org.requireReceiptPhoto}
+              requireReceipt={proof.photo}
+              requireReceiptNo={proof.receiptNo}
             />
           ),
           visit: (
@@ -269,8 +270,8 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                     {a.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {a.staffName ?? "Team"} · {a.locationName ?? ""}
                   </div>
                 </div>
-                <span className={cx("shrink-0 font-semibold tabular-nums", a.points < 0 ? "text-rose-300" : "text-emerald-300")}>
-                  {a.points ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")} pts` : a.amountCents ? formatMoney(Math.abs(a.amountCents), auth.org.currency) : ""}
+                <span className={cx("shrink-0 font-semibold tabular-nums", a.status !== "done" ? "text-white/40" : a.points < 0 ? "text-rose-300" : "text-emerald-300")}>
+                  {a.status !== "done" ? STATUS_LABELS[a.status] : a.points ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")} pts` : a.amountCents ? formatMoney(Math.abs(a.amountCents), auth.org.currency) : ""}
                 </span>
               </li>
             ))}

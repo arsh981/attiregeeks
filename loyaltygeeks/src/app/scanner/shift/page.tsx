@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { formatMoney } from "@/lib/loyalty";
-import { ACTION_LABELS, activityByStaff, activityTotals, listActivity, type StaffAction } from "@/server/staff";
+import { ACTION_LABELS, STATUS_LABELS, activityByStaff, activityTotals, listActivity, type StaffAction } from "@/server/staff";
 import { scannerContext } from "../auth";
 import { Loading, ScannerFrame } from "../shell";
 import { LogoutButton } from "../ui";
@@ -18,6 +18,7 @@ const ICONS: Record<StaffAction, IconName> = {
   credit_add: "wallet",
   credit_spend: "wallet",
   review_request: "star",
+  adjust: "sparkle",
 };
 
 async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
@@ -116,8 +117,10 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
                   ) : (
                     <Icon name="camera" className="h-4 w-4 text-white/30" aria-label="Receipt photo saved" />
                   ))}
-                <span className={cx("shrink-0 text-sm font-semibold tabular-nums", a.points < 0 || a.amountCents < 0 ? "text-rose-300" : "text-emerald-300")}>
-                  {a.points
+                <span className={cx("shrink-0 text-sm font-semibold tabular-nums", a.status !== "done" ? "text-white/40" : a.points < 0 || a.amountCents < 0 ? "text-rose-300" : "text-emerald-300")}>
+                  {a.status !== "done"
+                    ? STATUS_LABELS[a.status]
+                    : a.points
                     ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")}`
                     : a.amountCents
                       ? `${a.amountCents < 0 ? "−" : ""}${formatMoney(Math.abs(a.amountCents), ctx.auth.org.currency)}`

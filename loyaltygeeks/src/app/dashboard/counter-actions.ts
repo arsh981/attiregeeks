@@ -2,20 +2,11 @@
 
 import { and, eq, or } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { assertLocationAccess, requireAuth, type AuthContext } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { formatMoney, normalizeEmail, normalizePhone } from "@/lib/loyalty";
-import { getLocations } from "@/server/queries";
-import { addStoreCredit, cancelGiftCard, sellGiftCard, type Actor } from "@/server/staff";
-
-/** Gift cards and credit from the dashboard count against the chosen location. */
-async function actorFor(auth: AuthContext, fd: FormData): Promise<Actor> {
-  const locations = await getLocations(auth);
-  const locationId = str(fd, "locationId") || auth.locationScope || locations[0]?.id;
-  if (!locationId || !locations.some((l) => l.id === locationId)) throw new Error("Pick a location");
-  assertLocationAccess(auth, locationId);
-  return { orgId: auth.org.id, userId: auth.user.id, locationId, currency: auth.org.currency };
-}
+import { actorFor } from "@/server/desk";
+import { addStoreCredit, approveSale, cancelGiftCard, declineSale, sellGiftCard, takeBackPoints } from "@/server/staff";
 
 async function findCustomer(orgId: string, q: string) {
   if (!q) return null;
@@ -71,6 +62,65 @@ export async function giveCredit(fd: FormData) {
     back(from, errMsg(e), "error");
   }
   back(from, msg);
+}
+
+/** Points security: proof of sale, and which sales wait for a manager. */
+export async function savePointsSecurity(fd: FormData) {
+  const auth = await requireAuth("owner");
+  try {
+    const over = cents(fd, "approvalOver");
+    const perDay = int(fd, "maxSalesPerDay") ?? 0;
+    if (over != null && (over < 0 || over > 10_000_000)) throw new Error("The approval amount must be between 0 and 100,000");
+    if (str(fd, "approvalOver") && over == null) throw new Error("Enter the approval amount as a number, like 100");
+    if (perDay < 0 || perDay > 100) throw new Error("Sales per customer a day must be between 0 and 100");
+    await db
+      .update(schema.organizations)
+      .set({ requireSaleProof: bool(fd, "requireSaleProof"), approvalOverCents: over, maxSalesPerDay: perDay })
+      .where(eq(schema.organizations.id, auth.org.id));
+  } catch (e) {
+    back("/dashboard/program", errMsg(e), "error");
+  }
+  back("/dashboard/program", "Points security saved");
+}
+
+const decider = async () => {
+  const auth = await requireAuth("manager");
+  return { orgId: auth.org.id, userId: auth.user.id, locationScope: auth.locationScope };
+};
+const activityPage = (fd: FormData) => (str(fd, "from").startsWith("/dashboard/activity") ? str(fd, "from") : "/dashboard/activity");
+
+export async function approveHeldSale(fd: FormData) {
+  const by = await decider();
+  let msg = "";
+  try {
+    const points = await approveSale(by, str(fd, "id"));
+    msg = `Approved. ${points.toLocaleString("en-US")} points are on the card`;
+  } catch (e) {
+    back(activityPage(fd), errMsg(e), "error");
+  }
+  back(activityPage(fd), msg);
+}
+
+export async function declineHeldSale(fd: FormData) {
+  const by = await decider();
+  try {
+    await declineSale(by, str(fd, "id"));
+  } catch (e) {
+    back(activityPage(fd), errMsg(e), "error");
+  }
+  back(activityPage(fd), "Declined. No points were added");
+}
+
+export async function takeBack(fd: FormData) {
+  const by = await decider();
+  let msg = "";
+  try {
+    const taken = await takeBackPoints(by, str(fd, "id"));
+    msg = `${taken.toLocaleString("en-US")} points taken back`;
+  } catch (e) {
+    back(activityPage(fd), errMsg(e), "error");
+  }
+  back(activityPage(fd), msg);
 }
 
 /** Counter settings: visit check-in points, receipt photos and the review prompt. */
