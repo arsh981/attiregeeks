@@ -721,6 +721,12 @@ export async function runDesignBot(now = new Date()) {
 
   // Mockups for every recent design that still has no pictures, whatever its status: emailed or
   // approved before the mockups came back still needs them. Oldest first, a few new tasks per run.
+  // One-off: re-photograph every design at 2000px with the back and label views (old photos stay meanwhile).
+  if (!(await botSettings()).photosV2At) {
+    const n = await redoPhotos();
+    await saveBotSettings({ photosV2At: now.toISOString() });
+    if (n) summary.redoPhotos = n;
+  }
   const since = dayOf(new Date(now.getTime() - 7 * 86_400_000));
   const waiting = (
     await db
@@ -732,22 +738,20 @@ export async function runDesignBot(now = new Date()) {
       .orderBy(schema.designDrafts.createdAt)
   )
     .filter(({ d, images }) => d.productId && (d.status === "draft" || d.error === REDO_PHOTOS || !images?.length || images.every((u) => u.endsWith(".png"))))
+    // Live designs being re-photographed first (shoppers see them), then new drafts, oldest first within each.
+    .map((w, i) => ({ ...w, rank: (w.d.status === "approved" ? 0 : w.d.status === "draft" ? 1 : 2) * 10_000 + i }))
+    .sort((a, b) => a.rank - b.rank)
     .slice(0, 120);
   // Designs that already have real photos (being redone in a new style) keep them if Printful fails.
   const hasPhotos = new Set(waiting.filter(({ images }) => images?.some((u) => !u.endsWith(".png"))).map(({ d }) => d.id));
-  // One-off: re-photograph every design at 2000px with the back and label views (old photos stay meanwhile).
-  if (!(await botSettings()).photosV2At) {
-    const n = await redoPhotos();
-    await saveBotSettings({ photosV2At: now.toISOString() });
-    if (n) summary.redoPhotos = n;
-  }
   try {
     await collectStyleSamples();
   } catch (e) {
     console.error("style samples", e);
   }
   const blanks = blankCache();
-  const budget = { starts: MOCKUP_STARTS() };
+  // Twice the usual starts while old photos are being redone (a 429 from Printful just stops the run).
+  const budget = { starts: MOCKUP_STARTS() * (waiting.some(({ d }) => d.error === REDO_PHOTOS) ? 2 : 1) };
   let collected = 0;
   for (const { d } of waiting) {
     try {
