@@ -323,7 +323,40 @@ describe("design bot", () => {
     const fetched = calls.filter((c) => c.url.startsWith("https://printful.test/")).map((c) => c.url.replace(/.*task-\d+/, ""));
     expect(fetched).toEqual(expect.arrayContaining(["-front.jpg", "-back.jpg", "-label.jpg"]));
     expect(fetched).not.toContain(".jpg"); // the old default photo isn't used when a front view came back
-    expect((await bot.botSettings()).photosV2At).toBeTruthy();
+    expect((await bot.botSettings()).photosV3At).toBeTruthy();
+  });
+
+  it("asks for simpler photos when Printful fails the task", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    const realFetch = globalThis.fetch;
+    let failing = true;
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (failing && url.includes("/mockup-generator/task")) return Response.json({ code: 200, result: { status: "failed", error: "Bad options" } });
+      return realFetch(input, init);
+    });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    let [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.garment, "tee"));
+    expect(d.error).toBe("Retrying photos without the label picture");
+    calls.length = 0;
+    await bot.runDesignBot(new Date("2026-12-20T17:55:00Z"));
+    const second = calls.find((c) => c.url.includes("/mockup-generator/create-task/71"))!.body as { files: { placement: string }[]; options?: string[] };
+    expect(second.files.map((f) => f.placement)).toEqual(["front_large"]);
+    expect(second.options).toBeDefined();
+    await bot.runDesignBot(new Date("2026-12-20T18:15:00Z"));
+    [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.id, d.id));
+    expect(d.error).toBe("Retrying photos in Printful's basic style");
+    calls.length = 0;
+    failing = false;
+    await bot.runDesignBot(new Date("2026-12-20T18:35:00Z"));
+    const third = calls.find((c) => c.url.includes("/mockup-generator/create-task/71"))!.body as { options?: string[]; width: number };
+    expect(third.options).toBeUndefined();
+    expect(third.width).toBe(2000);
+    await bot.runDesignBot(new Date("2026-12-20T18:55:00Z"));
+    [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.id, d.id));
+    expect(d.error).toBeNull();
+    expect(d.status).not.toBe("draft");
   });
 
   it("is off with DESIGN_BOT=0", async () => {

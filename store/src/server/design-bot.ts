@@ -324,16 +324,24 @@ function mockupFiles(blank: Blank, url: string, dark: boolean, withLabel: boolea
 }
 
 /** Creates a Printful mockup task; if Printful refuses the label picture, tries again without it. */
-async function createMockupTask(blank: Blank, body: Record<string, unknown>, url: string, dark: boolean) {
-  const send = (withLabel: boolean) =>
-    printful<{ task_key: string }>(`/mockup-generator/create-task/${blank.productId}`, { method: "POST", body: { format: "jpg", width: 2000, ...body, files: mockupFiles(blank, url, dark, withLabel) } });
+async function createMockupTask(blank: Blank, body: Record<string, unknown>, url: string, dark: boolean, withLabel = true) {
+  const send = (label: boolean) =>
+    printful<{ task_key: string }>(`/mockup-generator/create-task/${blank.productId}`, { method: "POST", body: { format: "jpg", width: 2000, ...body, files: mockupFiles(blank, url, dark, label) } });
   try {
-    return await send(true);
+    return await send(withLabel);
   } catch (e) {
-    if (!(e instanceof PrintfulError) || e.status === 429 || !blank.labelType) throw e;
+    if (!(e instanceof PrintfulError) || e.status === 429 || !blank.labelType || !withLabel) throw e;
     return send(false);
   }
 }
+
+/**
+ * If Printful fails a photo task, the next try asks for less: first without our label picture, then just
+ * Printful's plain photo. The step is kept in the draft's error text, which also keeps it in the queue.
+ */
+const PHOTO_STEPS = ["Redoing photos in the new style", "Retrying photos without the label picture", "Retrying photos in Printful's basic style"];
+const photoStep = (d: Pick<Draft, "error">) => Math.max(0, PHOTO_STEPS.indexOf(d.error ?? ""));
+const inPhotoQueue = (d: Pick<Draft, "error">) => PHOTO_STEPS.includes(d.error ?? "");
 
 // With no style picked: a model / flat photo of the front, plus the back and the inside label.
 const PREFERRED_GROUPS = [/^men'?s$/i, /lifestyle/i, /flat/i, /ghost/i];
@@ -354,15 +362,16 @@ function viewParams(views: MockupStyle[] | undefined) {
 }
 
 /** One Printful mockup task per ink (one variant per colour). Returns "task1,task2". */
-async function startMockups(blank: Blank, files: { dark?: string; light?: string }) {
+async function startMockups(blank: Blank, files: { dark?: string; light?: string }, step = 0) {
   const keys: string[] = [];
   const views = (await botSettings()).mockupViews?.[blank.garment];
+  const params = step >= 2 ? {} : views?.length ? viewParams(views) : defaultParams(blank);
   for (const shade of ["dark", "light"] as const) {
     const url = files[shade];
     if (!url) continue;
     const perColour = new Map<string, number>();
     for (const v of blank.variants) if (v.dark === (shade === "dark") && !perColour.has(v.color)) perColour.set(v.color, v.id);
-    const task = await createMockupTask(blank, { variant_ids: [...perColour.values()], ...(views?.length ? viewParams(views) : defaultParams(blank)) }, url, shade === "dark");
+    const task = await createMockupTask(blank, { variant_ids: [...perColour.values()], ...params }, url, shade === "dark", step < 1);
     keys.push(task.task_key);
   }
   return keys.join(",") || null;
@@ -375,8 +384,8 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
     // Not started yet (or Printful asked us to slow down): start it if this run still has room.
     if (budget.starts <= 0) return false;
     budget.starts--;
-    const mockupTask = await startMockups(await blanks(d.garment), d.files);
-    await db.update(schema.designDrafts).set({ mockupTask, error: d.error === REDO_PHOTOS ? REDO_PHOTOS : null }).where(eq(schema.designDrafts.id, d.id));
+    const mockupTask = await startMockups(await blanks(d.garment), d.files, photoStep(d));
+    await db.update(schema.designDrafts).set({ mockupTask, error: inPhotoQueue(d) ? d.error : null }).where(eq(schema.designDrafts.id, d.id));
     return false;
   }
   const results: MockupResult[] = [];
@@ -437,7 +446,7 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
         .where(and(eq(schema.variants.productId, d.productId!), inArray(schema.variants.id, variants.filter((v) => v.options[0] === colour).map((v) => v.id)))),
     ),
     ...(d.status === "draft" ? [db.update(schema.designDrafts).set({ status: "ready" }).where(eq(schema.designDrafts.id, d.id))] : []),
-    ...(d.error === REDO_PHOTOS ? [db.update(schema.designDrafts).set({ error: null }).where(eq(schema.designDrafts.id, d.id))] : []),
+    ...(inPhotoQueue(d) ? [db.update(schema.designDrafts).set({ error: null }).where(eq(schema.designDrafts.id, d.id))] : []),
   ]);
   return true;
 }
@@ -543,7 +552,7 @@ export async function setMockupView(garment: Garment, op: "main" | "add" | "remo
   await saveBotSettings({ mockupViews: all });
 }
 
-const REDO_PHOTOS = "Redoing photos in the new style";
+const REDO_PHOTOS = PHOTO_STEPS[0];
 
 /** Queues waiting and live designs to be re-photographed in the chosen style. */
 export async function redoPhotos(garment?: Garment) {
@@ -625,8 +634,8 @@ type BotSettings = {
   hoodiePrice?: number;
   /** Printful mockup views per garment: the first is the main photo (one per colour), the rest are added to the gallery (back, label…). None = Printful's default photo. */
   mockupViews?: Partial<Record<Garment, MockupStyle[]>>;
-  /** Set once every design was queued for the sharper photos with back and label views (Dec 23). */
-  photosV2At?: string;
+  /** Set once every design was queued for the sharper photos with back and label views (Dec 23; V3 re-queues after the first try stalled). */
+  photosV3At?: string;
   /** Sample photos of one design in every Printful style, so Arsh can pick one. */
   styleSamples?: Partial<Record<Garment, { task?: string; at: string; images?: StyleSample[]; error?: string }>>;
 };
@@ -722,9 +731,9 @@ export async function runDesignBot(now = new Date()) {
   // Mockups for every recent design that still has no pictures, whatever its status: emailed or
   // approved before the mockups came back still needs them. Oldest first, a few new tasks per run.
   // One-off: re-photograph every design at 2000px with the back and label views (old photos stay meanwhile).
-  if (!(await botSettings()).photosV2At) {
+  if (!(await botSettings()).photosV3At) {
     const n = await redoPhotos();
-    await saveBotSettings({ photosV2At: now.toISOString() });
+    await saveBotSettings({ photosV3At: now.toISOString() });
     if (n) summary.redoPhotos = n;
   }
   const since = dayOf(new Date(now.getTime() - 7 * 86_400_000));
@@ -734,10 +743,10 @@ export async function runDesignBot(now = new Date()) {
       .from(schema.designDrafts)
       .leftJoin(schema.products, eq(schema.products.id, schema.designDrafts.productId))
       // Older designs only when "Redo photos" queued them.
-      .where(and(inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved"]), or(gte(schema.designDrafts.day, since), eq(schema.designDrafts.error, REDO_PHOTOS))))
+      .where(and(inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved"]), or(gte(schema.designDrafts.day, since), inArray(schema.designDrafts.error, PHOTO_STEPS))))
       .orderBy(schema.designDrafts.createdAt)
   )
-    .filter(({ d, images }) => d.productId && (d.status === "draft" || d.error === REDO_PHOTOS || !images?.length || images.every((u) => u.endsWith(".png"))))
+    .filter(({ d, images }) => d.productId && (d.status === "draft" || inPhotoQueue(d) || !images?.length || images.every((u) => u.endsWith(".png"))))
     // Live designs being re-photographed first (shoppers see them), then new drafts, oldest first within each.
     .map((w, i) => ({ ...w, rank: (w.d.status === "approved" ? 0 : w.d.status === "draft" ? 1 : 2) * 10_000 + i }))
     .sort((a, b) => a.rank - b.rank)
@@ -751,7 +760,7 @@ export async function runDesignBot(now = new Date()) {
   }
   const blanks = blankCache();
   // Twice the usual starts while old photos are being redone (a 429 from Printful just stops the run).
-  const budget = { starts: MOCKUP_STARTS() * (waiting.some(({ d }) => d.error === REDO_PHOTOS) ? 2 : 1) };
+  const budget = { starts: MOCKUP_STARTS() * (waiting.some(({ d }) => inPhotoQueue(d)) ? 2 : 1) };
   let collected = 0;
   for (const { d } of waiting) {
     try {
@@ -760,10 +769,16 @@ export async function runDesignBot(now = new Date()) {
       console.error("mockups", d.id, e);
       const slowDown = e instanceof PrintfulError && e.status === 429;
       if (slowDown) budget.starts = 0; // Printful's rate limit: try again next run, it isn't a real failure
+      const step = photoStep(d);
+      if (!slowDown && step < PHOTO_STEPS.length - 1) {
+        // Ask for a simpler photo next time.
+        await db.update(schema.designDrafts).set({ mockupTask: null, error: PHOTO_STEPS[step + 1] }).where(eq(schema.designDrafts.id, d.id));
+        continue;
+      }
       // Give up on mockups after a few days of real errors and fall back to the flat artwork.
       if (!slowDown && !hasPhotos.has(d.id) && now.getTime() - d.createdAt.getTime() > 3 * 86_400_000) await fallBackToArtwork(d, e);
       else {
-        const error = slowDown ? (hasPhotos.has(d.id) ? REDO_PHOTOS : null) : e instanceof Error ? e.message : String(e);
+        const error = slowDown ? (inPhotoQueue(d) ? d.error : hasPhotos.has(d.id) ? REDO_PHOTOS : null) : e instanceof Error ? e.message : String(e);
         await db.update(schema.designDrafts).set({ mockupTask: null, error }).where(eq(schema.designDrafts.id, d.id));
       }
     }
