@@ -13,7 +13,7 @@ import {
   type CloverRegion,
 } from "@/lib/clover";
 import { applyPoints, recordVisit, upsertCustomer } from "./customers";
-import { orgHasAccess } from "./platform";
+import { orgHasAccess, setFreeViaClover } from "./platform";
 import { appUrl } from "./messaging";
 
 /**
@@ -171,7 +171,7 @@ export async function saveCloverConnection(input: { orgId: string; locationId: s
     refreshTokenExpiresAt: fromUnix(grant.refreshTokenExpiresAt ?? undefined),
     lastError: null,
   };
-  return db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
     // One Clover account per location: replace whatever was linked here before.
     await tx.delete(schema.cloverConnections).where(eq(schema.cloverConnections.locationId, loc.id));
     const [row] = await tx
@@ -181,6 +181,9 @@ export async function saveCloverConnection(input: { orgId: string; locationId: s
       .returning();
     return row;
   });
+  // Clover businesses use LoyaltyGeeks free, including ones already on a paid plan.
+  await setFreeViaClover(input.orgId);
+  return row;
 }
 
 /** Swap the one-time code from the Clover redirect for tokens and link the merchant to a location. */

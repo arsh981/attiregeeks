@@ -180,9 +180,24 @@ export async function extendTrial(orgId: string, days: number) {
     .where(eq(org.id, orgId));
 }
 
-/** Businesses that signed up by installing the app from Clover use LoyaltyGeeks free, with no plan billing. */
+/**
+ * Any business that connects Clover uses LoyaltyGeeks free, with no plan billing (Clover
+ * requires app fees to go through Clover). A paid Stripe plan it had is cancelled now.
+ */
 export async function setFreeViaClover(orgId: string) {
+  const [o] = await db.select().from(org).where(eq(org.id, orgId));
+  if (!o) return;
+  // Mark it free first, so the Stripe "subscription deleted" webhook doesn't lock it out.
   await db.update(org).set({ plan: "active", trialEndsAt: null, freeViaClover: true }).where(eq(org.id, orgId));
+  if (o.stripeSubscriptionId && !ENDED_SUBSCRIPTION.includes(o.subscriptionStatus ?? "") && stripeEnabled()) {
+    try {
+      await stripe().subscriptions.cancel(o.stripeSubscriptionId);
+    } catch (e) {
+      if ((e as { code?: string }).code !== "resource_missing") {
+        console.error(`billing: couldn't cancel the Stripe plan of ${orgId} after it connected Clover`, e);
+      }
+    }
+  }
 }
 
 export async function setFullAccess(orgId: string) {

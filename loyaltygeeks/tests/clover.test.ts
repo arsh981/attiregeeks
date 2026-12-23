@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createBusiness } from "@/server/onboarding";
-import { setFreeViaClover } from "@/server/platform";
+import { applySubscription } from "@/server/billing";
 import { applyCloverOrder, openPendingGrant, openToken, saveCloverConnection, sealPendingGrant, sealToken, type CloverGrant } from "@/server/clover";
 import { cloverHosts, cloverOrderPoints, earnableCents, parseCloverWebhook, safeEqual } from "@/lib/clover";
 
@@ -171,11 +171,35 @@ describe("clover installs by new merchants", () => {
     expect(row.locationId).toBe(r.loc.id);
     expect(await openToken(row.accessToken)).toBe("tok_new");
 
-    // Joined through Clover: free, with no trial end.
-    await setFreeViaClover(r.org.id);
+    // Connecting Clover makes the business free, with no trial end.
     const [o] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, r.org.id));
     expect(o.freeViaClover).toBe(true);
     expect(o.plan).toBe("active");
     expect(o.trialEndsAt).toBeNull();
+  });
+
+  it("makes a business on a paid plan free when it connects Clover, and keeps it on when Stripe ends the plan", async () => {
+    const r = await createBusiness({
+      businessName: "Paid Cafe",
+      locationName: "Burnaby",
+      ownerName: "Pat Doe",
+      email: `paid-${randomUUID()}@test.dev`,
+      password: "password123",
+    });
+    const subId = `sub_${randomUUID()}`;
+    await db
+      .update(schema.organizations)
+      .set({ plan: "active", stripeCustomerId: `cus_${randomUUID()}`, stripeSubscriptionId: subId, subscriptionStatus: "active", billingPlan: "growth" })
+      .where(eq(schema.organizations.id, r.org.id));
+    const merchantId = `M${randomUUID().slice(0, 8).toUpperCase()}`;
+    await saveCloverConnection({ orgId: r.org.id, locationId: r.loc.id, grant: grant(merchantId) });
+
+    // Stripe then reports the plan as cancelled: access must stay on.
+    await applySubscription({ id: subId, status: "canceled", customer: "cus_x", metadata: { orgId: r.org.id }, items: { data: [] } });
+    const [o] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, r.org.id));
+    expect(o.freeViaClover).toBe(true);
+    expect(o.plan).toBe("active");
+    expect(o.trialEndsAt).toBeNull();
+    expect(o.subscriptionStatus).toBe("canceled");
   });
 });
