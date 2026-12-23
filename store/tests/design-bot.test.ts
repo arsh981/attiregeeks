@@ -78,6 +78,8 @@ describe("design library and layouts", () => {
 const extraViews = (key: string | null) => [
   { title: "Lifestyle 2", option: "Lifestyle 2", option_group: "Lifestyle", url: `https://printful.test/${key}-life.jpg` },
   { title: "Back", option: "Back", option_group: "Flat", url: `https://printful.test/${key}-back.jpg` },
+  { title: "Front", option: "Front", option_group: "Flat", url: `https://printful.test/${key}-front.jpg` },
+  { title: "Label inside", option: "Label inside", option_group: "Flat", url: `https://printful.test/${key}-label.jpg` },
 ];
 
 describe("design bot", () => {
@@ -112,7 +114,7 @@ describe("design bot", () => {
           ],
         });
       if (u.pathname.startsWith("/mockup-generator/printfiles/"))
-        return ok({ printfiles: [{ printfile_id: 9, width: 4500, height: 5400, dpi: 300 }], variant_printfiles: [{ variant_id: 1, placements: { front_large: 9 } }], option_groups: ["Flat", "Lifestyle"] });
+        return ok({ printfiles: [{ printfile_id: 9, width: 4500, height: 5400, dpi: 300 }], variant_printfiles: [{ variant_id: 1, placements: { front_large: 9 } }], option_groups: ["Flat", "Lifestyle"], options: ["Front", "Back", "Label inside", "Left"] });
       if (u.pathname === "/store/products" && method === "POST") return ok({ id: ++nextId, external_id: body.sync_product.external_id, name: body.sync_product.name });
       if (u.pathname.startsWith("/store/products/") && method === "GET") {
         const created = calls.findLast((c) => c.url.endsWith("/store/products") && c.method === "POST")!.body as { sync_product: { name: string }; sync_variants: { variant_id: number; retail_price: string; files: unknown[] }[] };
@@ -157,7 +159,7 @@ describe("design bot", () => {
     const mot = products.find((p) => p.title.startsWith("Discipline Over Motivation"))!;
     expect(mot.title).toBe("Discipline Over Motivation T-Shirt");
     expect(mot.tags).toContain("motivational-t-shirts");
-    expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-\w+-1\.jpg$/);
+    expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-\w+-1-[a-z-]+\.jpg$/);
     expect(mot.descriptionHtml).toContain("Motivation comes and goes");
 
     // Print files: light ink for Black, dark ink for White/Gold; label added; prices default with a 2XL surcharge.
@@ -286,7 +288,7 @@ describe("design bot", () => {
     expect(sampleTask.variant_ids).toHaveLength(1);
     expect(await bot.collectStyleSamples()).toBe(false);
     const tee = (await bot.botSettings()).styleSamples!.tee!;
-    expect(tee.images!.map((i) => i.option)).toEqual(["Lifestyle 2", "Back"]);
+    expect(tee.images!.map((i) => i.option)).toEqual(["Lifestyle 2", "Back", "Front", "Label inside"]);
     expect(tee.images![0].url).toMatch(/^\/uploads\/designs\/styles\/tee-/);
 
     await expect(bot.setMockupView("tee", "add", { group: "Flat", option: "Back" })).rejects.toThrow(/main photo first/);
@@ -307,6 +309,21 @@ describe("design bot", () => {
     expect(after.error).toBeNull();
     const [p2] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
     expect(p2.images.filter((u) => u.includes("-mockup-"))).toHaveLength(4); // main photo per ink (dark, light) + each ink's back view
+  });
+
+  it("takes sharp photos of the front, back and label by default, and redoes old photos once", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    const task = calls.find((c) => c.url.includes("/mockup-generator/create-task/"))!.body as { width: number; option_groups: string[]; options: string[] };
+    expect(task.width).toBe(2000);
+    expect(task.option_groups).toEqual(["Lifestyle", "Flat"]);
+    expect(task.options).toEqual(["Front", "Back", "Label inside"]);
+    calls.length = 0;
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    const fetched = calls.filter((c) => c.url.startsWith("https://printful.test/")).map((c) => c.url.replace(/.*task-\d+/, ""));
+    expect(fetched).toEqual(expect.arrayContaining(["-front.jpg", "-back.jpg", "-label.jpg"]));
+    expect(fetched).not.toContain(".jpg"); // the old default photo isn't used when a front view came back
+    expect((await bot.botSettings()).photosV2At).toBeTruthy();
   });
 
   it("is off with DESIGN_BOT=0", async () => {

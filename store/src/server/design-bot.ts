@@ -100,6 +100,9 @@ type Blank = {
   /** The neck label placement that goes with a DTG front ("label_inside"), or null when the blank has none. */
   labelType: string | null;
   printfile: { width: number; height: number; dpi: number };
+  /** Printful's mockup styles and views for this blank (from the printfiles call). */
+  optionGroups: string[];
+  mockupOptions: string[];
   variants: { id: number; color: string; size: string; dark: boolean }[];
 };
 
@@ -121,7 +124,7 @@ export async function loadBlank(garment: Garment): Promise<Blank> {
   const placement = ["front_large", "front", "default"].find((t) => types.includes(t)) ?? "front";
   // Printful refuses the DTF label ("label_inside_dtf") next to a DTG front, so use the DTG inside label.
   const labelType = types.includes("label_inside") ? "label_inside" : null;
-  const pf = await printful<{ printfiles: { printfile_id: number; width: number; height: number; dpi: number }[]; variant_printfiles: { variant_id: number; placements: Record<string, number> }[] }>(
+  const pf = await printful<{ printfiles: { printfile_id: number; width: number; height: number; dpi: number }[]; variant_printfiles: { variant_id: number; placements: Record<string, number> }[]; option_groups?: string[]; options?: string[] }>(
     `/mockup-generator/printfiles/${productId}`,
   );
   const pfId = pf.variant_printfiles.find((v) => v.placements[placement])?.placements[placement];
@@ -139,7 +142,7 @@ export async function loadBlank(garment: Garment): Promise<Blank> {
     .sort((a, b) => chosen.indexOf(a.color!) - chosen.indexOf(b.color!))
     .map((v) => ({ id: v.id, color: v.color!, size: v.size!, dark: luminanceDark(v.color_code) ?? isDarkGarment(v.color) }));
   if (!variants.length) throw new Error(`No colours to use on Printful product ${productId}`);
-  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", placement, labelType, printfile, variants };
+  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", placement, labelType, printfile, optionGroups: pf.option_groups ?? [], mockupOptions: pf.options ?? [], variants };
 }
 
 /** Same price the shop already charges for that exact blank, size and colour; else a sensible default. */
@@ -323,13 +326,23 @@ function mockupFiles(blank: Blank, url: string, dark: boolean, withLabel: boolea
 /** Creates a Printful mockup task; if Printful refuses the label picture, tries again without it. */
 async function createMockupTask(blank: Blank, body: Record<string, unknown>, url: string, dark: boolean) {
   const send = (withLabel: boolean) =>
-    printful<{ task_key: string }>(`/mockup-generator/create-task/${blank.productId}`, { method: "POST", body: { format: "jpg", ...body, files: mockupFiles(blank, url, dark, withLabel) } });
+    printful<{ task_key: string }>(`/mockup-generator/create-task/${blank.productId}`, { method: "POST", body: { format: "jpg", width: 2000, ...body, files: mockupFiles(blank, url, dark, withLabel) } });
   try {
     return await send(true);
   } catch (e) {
     if (!(e instanceof PrintfulError) || e.status === 429 || !blank.labelType) throw e;
     return send(false);
   }
+}
+
+// With no style picked: a model / flat photo of the front, plus the back and the inside label.
+const PREFERRED_GROUPS = [/^men'?s$/i, /lifestyle/i, /flat/i, /ghost/i];
+const DEFAULT_VIEW = /^(front|back)$|label/i;
+
+function defaultParams(blank: Pick<Blank, "optionGroups" | "mockupOptions">) {
+  const groups = PREFERRED_GROUPS.flatMap((re) => blank.optionGroups.filter((g) => re.test(g))).slice(0, 2);
+  const options = blank.mockupOptions.filter((o) => DEFAULT_VIEW.test(o));
+  return { ...(groups.length ? { option_groups: groups } : {}), ...(options.length ? { options } : {}) };
 }
 
 /** Option groups and options to ask Printful for, from the chosen views. */
@@ -349,7 +362,7 @@ async function startMockups(blank: Blank, files: { dark?: string; light?: string
     if (!url) continue;
     const perColour = new Map<string, number>();
     for (const v of blank.variants) if (v.dark === (shade === "dark") && !perColour.has(v.color)) perColour.set(v.color, v.id);
-    const task = await createMockupTask(blank, { variant_ids: [...perColour.values()], ...viewParams(views) }, url, shade === "dark");
+    const task = await createMockupTask(blank, { variant_ids: [...perColour.values()], ...(views?.length ? viewParams(views) : defaultParams(blank)) }, url, shade === "dark");
     keys.push(task.task_key);
   }
   return keys.join(",") || null;
@@ -382,19 +395,27 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
   const views = (await botSettings()).mockupViews?.[d.garment] ?? [];
   const stamp = Date.now().toString(36);
   let n = 0;
-  const keep = async (src: string) => {
+  // The file name says the colour and side ("…-black-back.jpg") so the product page can label the photo.
+  const colourOf = (m: MockupResult) => variants.find((v) => v.printfulVariantId != null && m.variant_ids.includes(v.printfulVariantId))?.options[0];
+  const keep = async (src: string, tag = "") => {
     if (!bucket) return src;
     const res = await fetch(src);
     if (!res.ok) return src;
-    const key = `designs/${d.day}/${d.phraseId}-mockup-${stamp}-${++n}.jpg`;
+    const key = `designs/${d.day}/${d.phraseId}-mockup-${stamp}-${++n}${tag ? `-${tag}` : ""}.jpg`;
     await bucket.put(key, await res.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
     return `/uploads/${key}`;
   };
   const pick = (m: MockupResult, v: MockupStyle) => m.extra?.find((x) => x.option_group === v.group && (!v.option || x.option === v.option))?.url;
+  // No style picked: the front in the most modern group Printful gave us, then the back and the label.
+  const rank = (g = "") => {
+    const i = PREFERRED_GROUPS.findIndex((re) => re.test(g));
+    return i < 0 ? 99 : i;
+  };
+  const auto = (m: MockupResult, re: RegExp) => [...(m.extra ?? [])].filter((x) => re.test(x.option ?? x.title ?? "")).sort((a, b) => rank(a.option_group) - rank(b.option_group))[0]?.url;
   // One main photo per colour first, then the extra views (back, label…) of each ink once.
   const extras: string[] = [];
   for (const m of results) {
-    const url = await keep((views[0] && pick(m, views[0])) ?? m.mockup_url);
+    const url = await keep((views[0] ? pick(m, views[0]) : auto(m, /^front$/i)) ?? m.mockup_url, [slugify(colourOf(m) ?? ""), "front"].filter(Boolean).join("-"));
     images.push(url);
     for (const vid of m.variant_ids) {
       const colour = variants.find((v) => v.printfulVariantId === vid)?.options[0];
@@ -402,10 +423,9 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
     }
   }
   for (const m of firstOfTask) {
-    for (const v of views.slice(1)) {
-      const src = pick(m, v);
-      if (src) extras.push(await keep(src));
-    }
+    const srcs = views.length ? views.slice(1).map((v) => [pick(m, v), /back/i.test(v.option ?? "") ? "back" : /label/i.test(v.option ?? "") ? "label" : ""]) : [[auto(m, /^back$/i), "back"], [auto(m, /label/i), "label"]];
+    const colour = slugify(colourOf(m) ?? "");
+    for (const [src, view] of srcs) if (src) extras.push(await keep(src, [colour, view].filter(Boolean).join("-")));
   }
   images.push(...extras);
   await db.batch([
@@ -605,6 +625,8 @@ type BotSettings = {
   hoodiePrice?: number;
   /** Printful mockup views per garment: the first is the main photo (one per colour), the rest are added to the gallery (back, label…). None = Printful's default photo. */
   mockupViews?: Partial<Record<Garment, MockupStyle[]>>;
+  /** Set once every design was queued for the sharper photos with back and label views (Dec 23). */
+  photosV2At?: string;
   /** Sample photos of one design in every Printful style, so Arsh can pick one. */
   styleSamples?: Partial<Record<Garment, { task?: string; at: string; images?: StyleSample[]; error?: string }>>;
 };
@@ -713,6 +735,12 @@ export async function runDesignBot(now = new Date()) {
     .slice(0, 120);
   // Designs that already have real photos (being redone in a new style) keep them if Printful fails.
   const hasPhotos = new Set(waiting.filter(({ images }) => images?.some((u) => !u.endsWith(".png"))).map(({ d }) => d.id));
+  // One-off: re-photograph every design at 2000px with the back and label views (old photos stay meanwhile).
+  if (!(await botSettings()).photosV2At) {
+    const n = await redoPhotos();
+    await saveBotSettings({ photosV2At: now.toISOString() });
+    if (n) summary.redoPhotos = n;
+  }
   try {
     await collectStyleSamples();
   } catch (e) {
