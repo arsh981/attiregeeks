@@ -3,13 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { findCollection, SHOP_MENU } from "@/lib/collections";
 import { slugify } from "@/lib/money";
-import { listProducts, priceRanges, productTypes } from "@/server/catalog";
+import { listProducts, newestFirst, priceRanges, productTypes } from "@/server/catalog";
 import { getSite } from "@/server/site";
 import { ProductGrid } from "@/components/product-grid";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 
 const SORTS: [string, string][] = [
   ["featured", "Featured"],
+  ["newest", "Newest first"],
   ["title-asc", "Alphabetically, A-Z"],
   ["title-desc", "Alphabetically, Z-A"],
   ["price-asc", "Price, low to high"],
@@ -70,7 +71,9 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
     });
     heading = `Search: ${q}`;
   }
-  if (sort !== "featured") {
+  if (sort === "newest") {
+    products = await newestFirst(products);
+  } else if (sort !== "featured") {
     const prices = await priceRanges(products.map((p) => p.id));
     const price = (id: string) => prices.get(id)?.min ?? Infinity;
     products = [...products].sort((a, b) => {
