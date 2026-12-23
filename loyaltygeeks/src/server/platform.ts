@@ -309,7 +309,8 @@ export async function ownerOf(orgId: string) {
   return o ?? null;
 }
 
-export async function listBusinesses() {
+/** Every business, newest first, or just the one with this id. */
+export async function listBusinesses(orgId?: string) {
   const owners = db
     .selectDistinctOn([schema.memberships.orgId], {
       orgId: schema.memberships.orgId,
@@ -326,6 +327,7 @@ export async function listBusinesses() {
       id: org.id,
       name: org.name,
       slug: org.slug,
+      currency: org.currency,
       plan: org.plan,
       trialEndsAt: sql<string | null>`to_char(${org.trialEndsAt}, 'Mon DD, YYYY')`,
       createdAt: sql<string>`to_char(${org.createdAt}, 'Mon DD, YYYY')`,
@@ -337,11 +339,13 @@ export async function listBusinesses() {
       locations: sql<number>`(select count(*)::int from ${schema.locations} l where l.org_id = ${org.id})`,
       customers: sql<number>`(select count(*)::int from ${schema.customers} c where c.org_id = ${org.id})`,
       orders30d: sql<number>`(select count(*)::int from ${schema.orders} o where o.org_id = ${org.id} and o.created_at > now() - interval '30 days')`,
+      hasOrders: sql<boolean>`exists (select 1 from ${schema.orders} o where o.org_id = ${org.id})`,
       lastLogin: sql<string | null>`(select to_char(max(s.created_at), 'Mon DD, YYYY') from ${schema.sessions} s
         join ${schema.memberships} m on m.user_id = s.user_id where m.org_id = ${org.id})`,
     })
     .from(org)
     .leftJoin(owners, eq(owners.orgId, org.id))
+    .where(orgId ? eq(org.id, orgId) : undefined)
     .orderBy(desc(org.createdAt));
 }
 
