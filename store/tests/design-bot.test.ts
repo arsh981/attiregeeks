@@ -288,3 +288,18 @@ describe("design bot print files", () => {
     expect(designFiles({ placement: "front", labelType: "label_inside" }, { dark: false }, files, false)).toHaveLength(1);
   });
 });
+
+describe("design placement", () => {
+  it("sits short hoodie art lower than its top limit and fills more width", async () => {
+    const { designSvg } = await import("@/lib/design/layouts");
+    const { PHRASES } = await import("@/lib/design/phrases");
+    const { PLACEMENT } = await import("@/server/design-bot");
+    const phrase = PHRASES.motivational.find((p) => !p.h.includes("|"))!;
+    const canvas = { width: 1800, height: 1800 };
+    const t = (svg: string) => svg.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/)!.slice(1).map(Number);
+    const [, topY, s] = t(designSvg({ phrase, layout: "script", ink: { ink: "#fff", accent: "#f00", logo: "white" }, category: "Motivational", serial: 1, canvas, ...PLACEMENT.hoodie }).svg);
+    const [, flushY] = t(designSvg({ phrase, layout: "script", ink: { ink: "#fff", accent: "#f00", logo: "white" }, category: "Motivational", serial: 1, canvas, ...PLACEMENT.hoodie, valign: 0 }).svg);
+    expect(topY).toBeGreaterThan(flushY); // centred lower, not stuck under the hood
+    expect(s).toBeGreaterThan(0.85);
+  });
+});

@@ -59,11 +59,12 @@ export async function retryFailedAction(_: ActionState): Promise<ActionState> {
 }
 
 /** Deletes the designs still waiting (Printful too) and makes them again with the current layout and placement. */
-export async function remakeWaitingAction(_: ActionState): Promise<ActionState> {
+export async function remakeWaitingAction(_: ActionState, form?: FormData): Promise<ActionState> {
   await requireAdmin();
   if (!designBotEnabled()) return { error: "The design bot is off (DESIGN_BOT=0) or Printful isn't connected." };
   try {
-    const r = await retryFailedDrafts(new Date(), undefined, ["draft", "ready", "emailed", "failed"]);
+    const garment = form?.get("garment") === "hoodie" ? "hoodie" : form?.get("garment") === "tee" ? "tee" : undefined;
+    const r = await retryFailedDrafts(new Date(), undefined, ["draft", "ready", "emailed", "failed"], garment);
     revalidatePath("/admin", "layout");
     if (!r.cleared) return { ok: "Nothing was waiting." };
     if (r.failed.length) return { error: `Removed ${r.cleared}. Made ${r.made} again. Problems: ${r.failed.slice(0, 3).join(" | ")}` };

@@ -200,9 +200,10 @@ export function descriptionHtml(p: Phrase, cat: Category, blankDescription: stri
  * starts a little lower (chest height) and fills more of the width; the hoodie's art
  * stays clear of the front pocket.
  */
-export const PLACEMENT: Record<Garment, { maxWidth: number; top: number; bottom: number }> = {
+export const PLACEMENT: Record<Garment, { maxWidth: number; top: number; bottom: number; valign?: number }> = {
   tee: { maxWidth: 0.8, top: 0.09, bottom: 0.62 },
-  hoodie: { maxWidth: 0.82, top: 0.12, bottom: 0.62 },
+  // Hoodies: as wide as the print area allows, and short designs sit lower on the chest instead of under the hood.
+  hoodie: { maxWidth: 0.98, top: 0.08, bottom: 0.8, valign: 0.45 },
 };
 
 /** A variant's files: the design on the front, plus the logo neck label when the blank takes one. */
@@ -716,8 +717,8 @@ export async function draftsForAdmin(filter: { status?: "waiting" | "decided"; c
  * Forgets failed drafts so their phrases go back into the library (and today's count),
  * then makes them again straight away. Returns what the new batch did.
  */
-export async function retryFailedDrafts(now = new Date(), limit = BATCH(), statuses: Draft["status"][] = ["failed"]) {
-  const failed = await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, statuses));
+export async function retryFailedDrafts(now = new Date(), limit = BATCH(), statuses: Draft["status"][] = ["failed"], garment?: Garment) {
+  const failed = (await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, statuses))).filter((d) => !garment || d.garment === garment);
   for (const d of failed) {
     if (d.printfulProductId) await printful(`/store/products/${d.printfulProductId}`, { method: "DELETE" }).catch(() => {});
     if (d.productId) await db.delete(schema.products).where(eq(schema.products.id, d.productId));

@@ -34,6 +34,7 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
   const items = all.filter((d) => (!cat || d.category === cat) && (!show || (show === "waiting") === WAITING.includes(d.status)));
   const waitingCount = all.filter((d) => WAITING.includes(d.status) && (!cat || d.category === cat)).length;
   const allWaiting = all.filter((d) => WAITING.includes(d.status)).length;
+  const waitingHoodies = all.filter((d) => WAITING.includes(d.status) && d.garment === "hoodie").length;
   const failedRows = all.filter((d) => d.status === "failed");
   const link = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -59,6 +60,11 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
         <ActionForm action={makeDesignsNowAction} submit="Make the next batch now" pendingText="Designing… (about a minute)" className="space-y-2" />
         <ActionForm action={checkDesignsAction} submit="Check mockups now" className="space-y-2" />
         {allWaiting > 0 && <ActionForm action={remakeWaitingAction} submit={`Remake all ${allWaiting} waiting`} pendingText="Remaking… (about a minute)" className="space-y-2" />}
+        {waitingHoodies > 0 && (
+          <ActionForm action={remakeWaitingAction} submit={`Remake ${waitingHoodies} waiting hoodies`} pendingText="Remaking… (about a minute)" className="space-y-2">
+            <input type="hidden" name="garment" value="hoodie" />
+          </ActionForm>
+        )}
         {failedRows.length > 0 && <ActionForm action={retryFailedAction} submit={`Retry ${failedRows.length} failed`} pendingText="Retrying… (about a minute)" className="space-y-2" />}
         <form action={setPerDayAction} className="flex items-center gap-2 text-sm">
           <label htmlFor="perDay" className="text-neutral-600">Designs a day</label>
