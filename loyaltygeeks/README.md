@@ -94,6 +94,16 @@ The app runs as its own Vercel project, and the hub project at `hub.attiregeeks.
    Signage can be added the same way at `/signage`.
 6. Webhook URLs then become `https://hub.attiregeeks.com/loyalty/api/stripe/webhook` and `https://hub.attiregeeks.com/loyalty/api/twilio/inbound`.
 
+## Points security
+
+Loyalty program > Points security, on by default for every business: staff need the receipt number
+(each one earns once) and a receipt photo for every sale, and can't give check-in points. Managers
+need the number only. Staff sales over a set amount, past a daily number per customer, on a team
+member's own card, or at a location where Clover already adds points wait under Staff activity until
+a manager approves them. Managers can also take back points there. Offline sales without proof wait
+for a manager instead of being lost. Pay-at-pickup orders earn points when marked picked up. The
+rules are in `checkSale` (src/server/staff.ts).
+
 ## Clover POS (automatic points)
 
 Dashboard > POS integrations links each location to its Clover merchant account. Sales rung up on
