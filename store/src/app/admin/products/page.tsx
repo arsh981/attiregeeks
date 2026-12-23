@@ -7,6 +7,7 @@ import { ActionForm } from "../ui";
 import { inputClass } from "../input-class";
 import { Badge, Card, EmptyState, PageHeader, Tabs, Thumb, tableClass, theadClass } from "../_ui/kit";
 import { Icon } from "../_ui/icons";
+import { DeleteProducts } from "./delete-products";
 import { bulkProductsAction, copyToPrintfulAction, importCatalogAction, syncPrintfulAction, updateProductAction } from "../actions";
 
 export const metadata = { title: "Products", robots: { index: false } };
@@ -57,6 +58,7 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
           <button name="op" value="hide" className="rounded-full border border-black/15 px-3 py-1 text-xs font-semibold hover:bg-neutral-100">
             Hide
           </button>
+          <DeleteProducts formId="bulk" />
           <span className="ml-auto text-xs text-neutral-500">
             {products.length} product{products.length === 1 ? "" : "s"}
           </span>
@@ -100,18 +102,21 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
                     <td className="px-3">{p.fulfillment === "manual" ? <Badge tone="amber">Your team</Badge> : <Badge tone="violet">Printful</Badge>}</td>
                     <td className="px-3">{p.visible ? <Badge tone="green">Shown</Badge> : <Badge>Hidden</Badge>}</td>
                     <td className="px-5">
-                      <form action={updateProductAction} className="flex items-center gap-2">
-                        <input type="hidden" name="id" value={p.id} />
-                        <select name="brand" defaultValue={p.brand} className="rounded-lg border border-black/15 bg-white px-2 py-1 text-sm" aria-label="Site">
-                          <option value="attire">AttireGeeks</option>
-                          <option value="wellness">WellnessGeeks</option>
-                        </select>
-                        <select name="visible" defaultValue={p.visible ? "1" : "0"} className="rounded-lg border border-black/15 bg-white px-2 py-1 text-sm" aria-label="Visibility">
-                          <option value="1">Shown</option>
-                          <option value="0">Hidden</option>
-                        </select>
-                        <button className="rounded-full border border-black/15 px-3 py-1 text-xs font-semibold hover:bg-neutral-100">Save</button>
-                      </form>
+                      <div className="flex items-center gap-2">
+                        <form action={updateProductAction} className="flex items-center gap-2">
+                          <input type="hidden" name="id" value={p.id} />
+                          <select name="brand" defaultValue={p.brand} className="rounded-lg border border-black/15 bg-white px-2 py-1 text-sm" aria-label="Site">
+                            <option value="attire">AttireGeeks</option>
+                            <option value="wellness">WellnessGeeks</option>
+                          </select>
+                          <select name="visible" defaultValue={p.visible ? "1" : "0"} className="rounded-lg border border-black/15 bg-white px-2 py-1 text-sm" aria-label="Visibility">
+                            <option value="1">Shown</option>
+                            <option value="0">Hidden</option>
+                          </select>
+                          <button className="rounded-full border border-black/15 px-3 py-1 text-xs font-semibold hover:bg-neutral-100">Save</button>
+                        </form>
+                        <DeleteProducts product={{ id: p.id, title: p.title }} />
+                      </div>
                     </td>
                   </tr>
                 ))}
