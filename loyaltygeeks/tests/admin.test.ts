@@ -183,11 +183,12 @@ describe("platform admin", () => {
     await expect(extendTrial(r.org.id, 0)).rejects.toThrow();
   });
 
-  it("refuses a second account with the same email", async () => {
+  it("gives a second business to the same login instead of making another account", async () => {
     const e = email();
     await adminCreateBusiness({ businessName: "One", locationName: "Main", ownerName: "A", email: e, trialDays: 7 });
-    await expect(adminCreateBusiness({ businessName: "Two", locationName: "Main", ownerName: "B", email: e, trialDays: 7 })).rejects.toThrow(
-      /already exists/,
-    );
+    // Same email: the business is added to that login, so there's no setup link to send.
+    const two = await adminCreateBusiness({ businessName: "Two", locationName: "Main", ownerName: "B", email: e, trialDays: 14 });
+    expect(two.token).toBeNull();
+    expect(two.user.name).toBe("A");
   });
 });

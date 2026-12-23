@@ -24,12 +24,12 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   const here = `/scanner/c/${id}`;
   const ctx = await scannerContext(here);
   const { auth, isManager } = ctx;
-  if (!isUuid(id)) return <CardNotFound ctx={ctx} here={here} />;
+  if (!isUuid(id)) return <CardNotFound ctx={ctx} here={here} card={{ customerId: id }} />;
   const [c] = await db
     .select()
     .from(schema.customers)
     .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
-  if (!c) return <CardNotFound ctx={ctx} here={here} />;
+  if (!c) return <CardNotFound ctx={ctx} here={here} card={{ customerId: id }} />;
   const sp = await searchParams;
   const flash = flashFrom(sp);
   const org = auth.org;

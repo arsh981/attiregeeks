@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { buzz } from "./native";
-import { basePath, enqueue, listQueue, onQueueChange, removeQueued, syncQueue, type QueuedScan } from "./offline";
+import { basePath, enqueue, listQueue, onQueueChange, removeQueued, setPlace, syncQueue, type QueuedScan } from "./offline";
 
 // ---------- Connection ----------
 
@@ -48,13 +48,16 @@ function useQueue() {
  * Online/offline pill and the "waiting to sync" queue. Also installs the scanner's service
  * worker and sends queued scans whenever the connection comes back.
  */
-export function SyncStatus({ currency }: { currency?: string }) {
+export function SyncStatus({ currency, orgId, locationId }: { currency?: string; orgId: string; locationId: string }) {
   const online = useOnline();
   const queue = useQueue();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => setPlace({ orgId, locationId, currency }), [orgId, locationId, currency]);
+
+  // Again after a switch, so the page kept for offline use is the current business's.
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       const base = basePath();
@@ -63,7 +66,7 @@ export function SyncStatus({ currency }: { currency?: string }) {
         .then(() => precache(base))
         .catch(() => {});
     }
-  }, []);
+  }, [orgId, locationId]);
 
   useEffect(() => {
     if (!online) return;
@@ -121,7 +124,7 @@ export function SyncStatus({ currency }: { currency?: string }) {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">
-                      {q.kind === "visit" ? "Visit check-in" : `Purchase ${money(q.amountCents ?? 0, currency)}`} · {q.label ?? "Card"}
+                      {q.kind === "visit" ? "Visit check-in" : `Purchase ${money(q.amountCents ?? 0, q.currency ?? currency)}`} · {q.label ?? "Card"}
                     </div>
                     <div className={cx("truncate text-xs", q.error ? "text-red-300" : "text-white/50")}>
                       {q.error ?? `Saved ${new Date(q.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${q.receipt ? " · receipt photo" : ""}`}
