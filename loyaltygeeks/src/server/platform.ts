@@ -399,11 +399,17 @@ const ENDED_SUBSCRIPTION = ["canceled", "incomplete_expired"];
  * its team can't be deleted, so nobody locks themselves or the owner out. Admins added on
  * /admin whose login is deleted stop being admins.
  */
+/** True when the confirm box says DELETE or the business name (any letter case, extra spaces ignored). */
+export function deleteConfirmed(typed: string, businessName: string) {
+  const t = typed.trim().replace(/\s+/g, " ").toLowerCase();
+  return t === "delete" || t === businessName.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 export async function deleteBusiness(orgId: string, confirmName: string, byEmail: string) {
   const [o] = await db.select().from(org).where(eq(org.id, orgId));
   if (!o) throw new Error("That business no longer exists");
-  if (confirmName.trim().toLowerCase() !== o.name.trim().toLowerCase()) {
-    throw new Error(`Type the business name exactly ("${o.name}") to delete it`);
+  if (!deleteConfirmed(confirmName, o.name)) {
+    throw new Error("Type DELETE in the box to confirm");
   }
   const members = await db
     .select({ id: schema.users.id, email: schema.users.email })

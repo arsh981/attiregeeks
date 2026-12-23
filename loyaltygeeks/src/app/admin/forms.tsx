@@ -142,7 +142,9 @@ export function DeleteBusinessButton({ orgId, name }: { orgId: string; name: str
       </button>
     );
   }
-  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+  // Same rule as deleteConfirmed() on the server.
+  const norm = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+  const matches = norm(typed) === "delete" || norm(typed) === norm(name);
   return (
     <form action={deleteBusinessAction} className="mt-2 w-full max-w-xs rounded-xl bg-red-50 p-3 ring-1 ring-red-200">
       <input type="hidden" name="orgId" value={orgId} />
@@ -151,9 +153,10 @@ export function DeleteBusinessButton({ orgId, name }: { orgId: string; name: str
         its team&apos;s logins. A paid plan is canceled. This can&apos;t be undone.
       </p>
       <label className="mt-2 block text-xs font-medium text-red-900">
-        Type <b>{name}</b> to confirm
+        Type <b>DELETE</b> to confirm
         <input
           name="confirm"
+          placeholder="DELETE"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           autoComplete="off"

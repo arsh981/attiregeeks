@@ -82,7 +82,7 @@ describe("platform admin", () => {
     const other = await adminCreateBusiness({ businessName: "Stay Cafe", locationName: "Main", ownerName: "Sam", email: email(), trialDays: 14 });
     await db.insert(schema.memberships).values({ userId: other.user.id, orgId: b.org.id, role: "manager" });
 
-    await expect(deleteBusiness(b.org.id, "Gone", "boss@example.com")).rejects.toThrow(/Type the business name/);
+    await expect(deleteBusiness(b.org.id, "Gone", "boss@example.com")).rejects.toThrow(/Type DELETE/);
     expect(await deleteBusiness(b.org.id, "  gone cafe ", "boss@example.com")).toMatchObject({ name: "Gone Cafe", deletedUsers: 1 });
     expect(await db.select().from(schema.organizations).where(eq(schema.organizations.id, b.org.id))).toHaveLength(0);
     expect(await db.select().from(schema.customers).where(eq(schema.customers.orgId, b.org.id))).toHaveLength(0);
@@ -110,7 +110,7 @@ describe("platform admin", () => {
     await db.update(schema.organizations).set({ stripeSubscriptionId: "sub_123", subscriptionStatus: "active" }).where(eq(schema.organizations.id, p.org.id));
     await expect(deleteBusiness(p.org.id, "Paying Cafe", "boss@example.com")).rejects.toThrow(/paid plan/);
     await db.update(schema.organizations).set({ subscriptionStatus: "canceled" }).where(eq(schema.organizations.id, p.org.id));
-    expect((await deleteBusiness(p.org.id, "Paying Cafe", "boss@example.com")).name).toBe("Paying Cafe");
+    expect((await deleteBusiness(p.org.id, "delete", "boss@example.com")).name).toBe("Paying Cafe");
   });
 
   it("makes an existing business owner an admin without a new login", async () => {
