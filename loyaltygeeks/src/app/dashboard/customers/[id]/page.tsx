@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PendingButton } from "@/components/pending-button";
 import { notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -196,14 +197,14 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 <form action={sendCardLink}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="channel" value="sms" />
-                  <button className="text-sm font-medium text-brand-600 hover:underline">Send text automatically</button>
+                  <PendingButton className="text-sm font-medium text-brand-600 hover:underline">Send text automatically</PendingButton>
                 </form>
               )}
               {c.email && delivery.email && (
                 <form action={sendCardLink}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="channel" value="email" />
-                  <button className="text-sm font-medium text-brand-600 hover:underline">Send email automatically</button>
+                  <PendingButton className="text-sm font-medium text-brand-600 hover:underline">Send email automatically</PendingButton>
                 </form>
               )}
             </div>

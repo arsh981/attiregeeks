@@ -123,7 +123,7 @@ export async function addCustomer(fd: FormData) {
   } catch (e) {
     back("/dashboard/customers", errMsg(e), "error");
   }
-  redirect(`/dashboard/customers/${id}?msg=Saved`);
+  back(`/dashboard/customers/${id}`, "Saved");
 }
 
 export async function updateCustomer(fd: FormData) {

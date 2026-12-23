@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/icons";
+import { PendingButton } from "@/components/pending-button";
 import { getAuth } from "@/lib/auth";
 import { BusinessMenu } from "@/components/business-menu";
 import { listMyBusinesses } from "@/server/team";
@@ -44,7 +45,7 @@ async function Message() {
         </div>
       )}
       <form action={logout} className="mt-4">
-        <button className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50">Log out</button>
+        <PendingButton className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50">Log out</PendingButton>
       </form>
     </>
   );

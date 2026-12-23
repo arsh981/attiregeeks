@@ -142,10 +142,14 @@ export function SyncStatus({ currency, orgId, locationId }: { currency?: string;
           {online && waiting > 0 && (
             <button
               type="button"
-              onClick={() => void syncQueue().then(() => router.refresh())}
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void syncQueue().then(() => router.refresh()).catch(() => {}).finally(() => setBusy(false));
+              }}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3 text-sm font-semibold text-slate-900"
             >
-              <Icon name="refresh" className="h-4 w-4" /> Sync now
+              {busy ? <Spinner /> : <Icon name="refresh" className="h-4 w-4" />} {busy ? "Syncing…" : "Sync now"}
             </button>
           )}
         </Sheet>
@@ -266,8 +270,14 @@ export function Spinner({ className = "h-4 w-4" }: { className?: string }) {
   return <span className={cx("inline-block animate-spin rounded-full border-2 border-current border-r-transparent", className)} />;
 }
 
-/** Success / error banner that slides in, buzzes the phone and fades out. */
-export function Toast({ msg, error }: { msg?: string; error?: string }) {
+type ToastProps = { msg?: string; error?: string; id?: string };
+
+/** Success / error banner that slides in, buzzes the phone and fades out. A new `id` shows it again. */
+export function Toast(p: ToastProps) {
+  return <ToastOnce key={p.id ?? p.error ?? p.msg} {...p} />;
+}
+
+function ToastOnce({ msg, error }: ToastProps) {
   const [show, setShow] = useState(true);
   const text = error ?? msg;
   useEffect(() => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { Button, Field, Input, Select } from "@/components/ui";
 import {
   addAdminAction,
@@ -161,12 +162,12 @@ export function DeleteBusinessButton({ orgId, name }: { orgId: string; name: str
         />
       </label>
       <div className="mt-2 flex gap-2">
-        <button
+        <PendingButton
           disabled={!matches}
           className="rounded-lg bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40"
         >
           Delete forever
-        </button>
+        </PendingButton>
         <button type="button" onClick={() => { setOpen(false); setTyped(""); }} className="text-xs font-semibold text-slate-600 hover:underline">
           Cancel
         </button>

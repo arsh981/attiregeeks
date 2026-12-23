@@ -57,7 +57,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/dashboar
                 <input type="hidden" name="id" value={r.id} />
                 <Textarea name="reply" rows={3} defaultValue={r.replyText ?? r.replyDraft ?? ""} placeholder="Write a reply…" />
                 <div className="flex gap-2">
-                  <Button>Save reply</Button>
+                  <Button formAction={saveReply}>Save reply</Button>
                   <Button variant="secondary" formAction={draftReply}>
                     {r.replyDraft ? "Redraft with AI" : "Draft with AI"}
                   </Button>

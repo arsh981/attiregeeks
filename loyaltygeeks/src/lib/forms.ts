@@ -20,10 +20,13 @@ export const cents = (fd: FormData, k: string) => {
 };
 export const bool = (fd: FormData, k: string) => fd.get(k) === "on" || fd.get(k) === "true";
 
-/** Redirect back with a flash message in the URL. */
+/**
+ * Redirect back with a flash message in the URL. `at` makes each one a new address, so saving
+ * twice with the same result still shows the message again.
+ */
 export function back(path: string, msg: string, kind: "msg" | "error" = "msg"): never {
   const sep = path.includes("?") ? "&" : "?";
-  redirect(`${path}${sep}${kind}=${encodeURIComponent(msg)}`);
+  redirect(`${path}${sep}${kind}=${encodeURIComponent(msg)}&at=${Date.now()}`);
 }
 
 export function errMsg(e: unknown) {
@@ -33,5 +36,5 @@ export function errMsg(e: unknown) {
 /** Read ?msg= / ?error= from page searchParams. */
 export function flashFrom(sp: Record<string, string | string[] | undefined>) {
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
-  return { msg: one(sp.msg), error: one(sp.error) };
+  return { msg: one(sp.msg), error: one(sp.error), id: one(sp.at) };
 }
