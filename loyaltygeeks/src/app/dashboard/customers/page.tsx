@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -47,7 +48,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
       <div className="grid gap-6 lg:grid-cols-4">
         <div className="lg:col-span-3">
           <Card>
-            <form className="mb-4 flex flex-wrap gap-2">
+            <Form action="/dashboard/customers" data-search className="mb-4 flex flex-wrap gap-2">
               <Input name="q" defaultValue={q} placeholder="Search name, phone or email" className="max-w-xs" />
               <Select name="segment" defaultValue={segId} className="max-w-xs">
                 <option value="">All customers</option>
@@ -61,7 +62,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
               <span className="ml-auto self-center text-sm text-slate-500">
                 {total} {seg ? `in "${seg.name}"` : "total"}
               </span>
-            </form>
+            </Form>
             {rows.length === 0 ? (
               <Empty>No customers match. They&apos;re added automatically when someone orders or earns points.</Empty>
             ) : (

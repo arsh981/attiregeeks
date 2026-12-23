@@ -67,3 +67,27 @@
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.18) 45%, transparent 60%);
 }
+
+/* Button feedback: every press shows at once, even before the server answers. */
+@layer base {
+  button:not(:disabled), summary, [type="submit"]:not(:disabled) { cursor: pointer; }
+  a, button, summary, label { touch-action: manipulation; }
+  button:not(:disabled):active { scale: .97; }
+}
+/* PendingButton while its action runs. */
+button[data-pending] { position: relative; cursor: progress; opacity: 1; }
+button[data-pending="label"] { -webkit-text-fill-color: transparent; }
+button[data-pending="label"] > * { visibility: hidden; }
+button[data-pending="row"] > * { opacity: .35; }
+button[data-pending]::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 1.1em; height: 1.1em; min-width: 14px; min-height: 14px;
+  border-radius: 9999px; border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg) } }
+.lg-progress {
+  position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; pointer-events: none; transform-origin: left;
+  background-image: linear-gradient(90deg, var(--color-brand-500), #c026d3);
+  animation: lg-progress 8s cubic-bezier(.05,.75,.2,1) both;
+}
+@keyframes lg-progress { from { transform: scaleX(.08) } to { transform: scaleX(.95) } }

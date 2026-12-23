@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/pending-button";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { cleanTiers, currencySymbol, MAX_REWARD_LEVELS, rewardOptions, SUGGESTED_TIERS } from "@/lib/loyalty";
@@ -110,7 +111,7 @@ export default async function ProgramPage({ searchParams }: PageProps<"/dashboar
                   </span>
                   <form action={removeReward}>
                     <input type="hidden" name="id" value={r.id} />
-                    <button className="text-xs font-medium text-red-600 hover:underline">Remove</button>
+                    <PendingButton className="text-xs font-medium text-red-600 hover:underline">Remove</PendingButton>
                   </form>
                 </li>
               ))}
