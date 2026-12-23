@@ -15,6 +15,10 @@ export type QueuedScan = {
   amountCents?: number;
   receipt?: string | null;
   at: string;
+  /** Where it was scanned, so it counts there even if the phone has switched business or branch since. */
+  orgId?: string;
+  locationId?: string;
+  currency?: string;
   /** Set when the server refused it (e.g. already checked in); staff can dismiss it. */
   error?: string;
 };
@@ -60,8 +64,15 @@ export function onQueueChange(fn: () => void) {
 export const newRef = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+type Place = Pick<QueuedScan, "orgId" | "locationId" | "currency">;
+let place: Place = {};
+/** The business and branch this phone is working at now; every scan saved offline carries it. */
+export function setPlace(p: Place) {
+  place = p;
+}
+
 export async function enqueue(scan: Omit<QueuedScan, "clientRef" | "at"> & { clientRef?: string }) {
-  const item: QueuedScan = { ...scan, clientRef: scan.clientRef ?? newRef(), at: new Date().toISOString() };
+  const item: QueuedScan = { ...place, ...scan, clientRef: scan.clientRef ?? newRef(), at: new Date().toISOString() };
   await tx("readwrite", (s) => s.put(item));
   changed();
   return item;
