@@ -7,7 +7,7 @@ import { formatMoney, tierFor, withTierBonus } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
 import { inStoreSaleTx, redeemTx } from "./orders";
-import { sendReviewRequest } from "./reviews";
+import { getReviewLink, REVIEW_COOLDOWN_DAYS, sendReviewRequest } from "./reviews";
 import { deliveryConfigured } from "./messaging";
 
 /** Who is acting, for which business and at which location. */
@@ -37,8 +37,6 @@ export const ACTION_LABELS: Record<StaffAction, string> = {
 
 /** Largest single amount staff can enter at the till: catches typos like 12500 for 125.00. */
 export const MAX_TILL_CENTS = 5_000_00;
-/** One review request per customer in this many days. */
-export const REVIEW_COOLDOWN_DAYS = 30;
 /** Receipt photos are downscaled on the phone; this caps the base64 payload (~450 KB image). */
 const MAX_RECEIPT_CHARS = 600_000;
 
@@ -341,6 +339,27 @@ export async function reviewAskStatus(orgId: string, customerId: string) {
     .limit(1);
   if (recent) return { ok: false as const, reason: recent.days < 1 ? "Asked today" : `Asked ${recent.days} days ago` };
   return { ok: true as const, channel: c.phone ? ("text" as const) : ("email" as const) };
+}
+
+/** True when review requests to this customer can't go out by themselves, so staff get a link to show instead. */
+export function reviewByLink(c: { phone: string | null; email: string | null }) {
+  const can = deliveryConfigured();
+  return c.phone ? !can.sms : c.email ? !can.email : true;
+}
+
+/** A review link for staff to show or send themselves. Logged once per link. */
+export async function staffReviewLink(actor: Actor, input: { customerId: string }) {
+  const link = await getReviewLink({ orgId: actor.orgId, customerId: input.customerId, locationId: actor.locationId });
+  if (link.created)
+    await db.insert(schema.staffActions).values({
+      orgId: actor.orgId,
+      locationId: actor.locationId,
+      userId: actor.userId,
+      customerId: input.customerId,
+      action: "review_request",
+      note: "Link shown",
+    });
+  return link.token;
 }
 
 export async function staffReviewRequest(actor: Actor, input: { customerId: string }) {

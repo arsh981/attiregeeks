@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAuth } from "@/lib/auth";
@@ -40,6 +41,14 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/dashboar
         }
       />
       <Flash {...flash} />
+      {!auth.org.googleReviewUrl && !locations.some((l) => l.googleReviewUrl) && (
+        <p className="mb-5 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 ring-inset">
+          No Google review link yet, so customers only see your private feedback form.{" "}
+          <Link href="/dashboard/settings" className="font-medium underline">
+            Add it in Settings
+          </Link>
+        </p>
+      )}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {rows.length === 0 && <Empty>{showAll ? "No reviews yet." : "You're all caught up."}</Empty>}

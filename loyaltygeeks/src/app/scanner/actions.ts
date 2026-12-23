@@ -15,6 +15,8 @@ import {
   spendStoreCredit,
   staffPurchase,
   staffRedeem,
+  reviewByLink,
+  staffReviewLink,
   staffReviewRequest,
   staffVisit,
 } from "@/server/staff";
@@ -141,18 +143,28 @@ export async function spendCredit(fd: FormData) {
   back(here, msg);
 }
 
-/** Text (or email) the customer a review link. */
+/** Text (or email) the customer a review link, or show it when sending isn't set up. */
 export async function askReview(fd: FormData) {
   const id = str(fd, "id");
   const here = `/scanner/c/${id}`;
   const { actor } = await scannerContext(here);
   let msg = "";
+  let token = "";
   try {
-    const how = await staffReviewRequest(actor, { customerId: id });
-    msg = `Review link sent by ${how}`;
+    const [c] = await db
+      .select({ phone: schema.customers.phone, email: schema.customers.email })
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, actor.orgId)));
+    if (!c) throw new Error("Customer not found");
+    if (reviewByLink(c)) token = await staffReviewLink(actor, { customerId: id });
+    else {
+      const how = await staffReviewRequest(actor, { customerId: id });
+      msg = `Review link sent by ${how}`;
+    }
   } catch (e) {
     back(here, errMsg(e), "error");
   }
+  if (token) redirect(`${here}?review=${token}`);
   back(here, msg);
 }
 

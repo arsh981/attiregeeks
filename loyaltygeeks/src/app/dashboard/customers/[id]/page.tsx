@@ -12,12 +12,15 @@ import { cardUrl, walletStatus } from "@/server/wallet";
 import { deliveryConfigured } from "@/server/messaging";
 import { StatusBadge } from "../../orders/status";
 import { giveCredit } from "../../counter-actions";
-import { ACTION_LABELS, listActivity, listGiftCards } from "@/server/staff";
+import { ReviewLinkShare } from "@/components/review-link";
+import { reviewShare } from "@/server/reviews";
+import { ACTION_LABELS, listActivity, listGiftCards, reviewByLink } from "@/server/staff";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/dashboard/customers/[id]">) {
   const auth = await requireAuth();
   const { id } = await params;
-  const flash = flashFrom(await searchParams);
+  const sp = await searchParams;
+  const flash = flashFrom(sp);
   const [c] = await db
     .select()
     .from(schema.customers)
@@ -45,6 +48,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   ]);
   const [counter, gifts] = await Promise.all([listActivity({ orgId: auth.org.id, customerId: id, limit: 30 }), listGiftCards(auth.org.id, { customerId: id })]);
   const org = auth.org;
+  const share = await reviewShare(org.id, c.id, sp.review);
   const wallet = walletStatus();
   const delivery = deliveryConfigured();
   const cardMessage = `Here's your ${auth.org.name} rewards card: ${cardUrl(c.id)}`;
@@ -305,12 +309,16 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             </form>
           </Card>
           <Card title="Ask for a review">
-            <form action={requestReview}>
-              <input type="hidden" name="id" value={c.id} />
-              <Button variant="secondary" className="w-full">
-                Send review request
-              </Button>
-            </form>
+            {share ? (
+              <ReviewLinkShare share={share} />
+            ) : (
+              <form action={requestReview}>
+                <input type="hidden" name="id" value={c.id} />
+                <Button variant="secondary" className="w-full">
+                  {reviewByLink(c) ? "Get review link" : "Send review request"}
+                </Button>
+              </form>
+            )}
           </Card>
         </div>
       </div>

@@ -9,7 +9,9 @@ import { flashFrom } from "@/lib/forms";
 import { isScannerApp } from "@/lib/scanner-app";
 import { formatMoney, rewardOptions, tierFor } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
-import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
+import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus, reviewByLink } from "@/server/staff";
+import { ReviewLinkShare } from "@/components/review-link";
+import { reviewShare } from "@/server/reviews";
 import { isUuid } from "@/server/wallet";
 import { addCredit, addPurchase, askReview, checkIn, redeem, sellGift, spendCredit } from "../../actions";
 import { scannerContext } from "../../auth";
@@ -34,12 +36,13 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   const flash = flashFrom(sp);
   const org = auth.org;
   const app = await isScannerApp();
-  const [rewards, review, recent, lastVisit, gifts] = await Promise.all([
+  const [rewards, review, recent, lastVisit, gifts, share] = await Promise.all([
     getRewards(org.id),
     reviewAskStatus(org.id, c.id),
     listActivity({ orgId: org.id, customerId: c.id, limit: 5 }),
     hoursSinceLastVisit(org.id, c.id),
     listGiftCards(org.id, { customerId: c.id, limit: 10 }),
+    reviewShare(org.id, c.id, sp.review),
   ]);
   const t = tierFor(c.lifetimePoints, org.tiers);
   const name = c.name || c.phone || c.email || "Customer";
@@ -54,7 +57,9 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
       ? `Checked in ${hoursSinceVisit < 1 ? `${Math.max(1, Math.round(hoursSinceVisit * 60))} min` : `${Math.floor(hoursSinceVisit)} h`} ago. Next check-in in ${Math.ceil(org.visitCooldownHours - hoursSinceVisit)} h`
       : null;
   const giftBalance = gifts.filter((g) => !g.card.disabledAt).reduce((s, g) => s + g.card.balanceCents, 0);
-  const showAsk = sp.ask === "1" && org.scannerReviewPrompt && review.ok;
+  // Without a texting/email service, staff show the customer a QR code instead.
+  const byLink = reviewByLink(c);
+  const showAsk = !share && sp.ask === "1" && org.scannerReviewPrompt && review.ok;
 
   const tabs = [
     { key: "purchase", label: "Purchase", icon: "receipt" as const },
@@ -107,6 +112,13 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
         )}
       </div>
 
+      {share && (
+        <div className="animate-pop rounded-2xl bg-amber-300/10 p-3.5 ring-1 ring-amber-200/30">
+          <div className="mb-3 text-sm font-semibold">Review link for {first === "them" ? "this customer" : first}</div>
+          <ReviewLinkShare share={share} dark />
+        </div>
+      )}
+
       {showAsk && (
         <form action={askReview} className="animate-pop flex items-center gap-3 rounded-2xl bg-amber-300/10 p-3.5 ring-1 ring-amber-200/30">
           <input type="hidden" name="id" value={c.id} />
@@ -115,11 +127,11 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
           </span>
           <div className="min-w-0 flex-1 text-sm">
             <div className="font-semibold">Ask {first} for a review?</div>
-            <div className="text-xs text-white/60">We&apos;ll {review.channel} a 10-second review link</div>
+            <div className="text-xs text-white/60">{byLink ? "Show a 10-second review link" : `We'll ${review.channel} a 10-second review link`}</div>
           </div>
           <div className="w-24">
             <SubmitButton variant="white" className="py-2.5 text-sm">
-              Send
+              {byLink ? "Show link" : "Send"}
             </SubmitButton>
           </div>
         </form>
@@ -241,17 +253,17 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
         }}
       </Panels>
 
-      {!showAsk && (
+      {!showAsk && !share && (
         <form action={askReview} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3.5 ring-1 ring-white/10">
           <input type="hidden" name="id" value={c.id} />
           <Icon name="star" className="h-5 w-5 shrink-0 text-amber-300" />
           <div className="min-w-0 flex-1 text-sm">
             <div className="font-medium">Ask for a review</div>
-            <div className="truncate text-xs text-white/50">{review.ok ? `Sends a review link by ${review.channel}` : review.reason}</div>
+            <div className="truncate text-xs text-white/50">{byLink ? "Shows a QR code the customer can scan" : review.ok ? `Sends a review link by ${review.channel}` : review.reason}</div>
           </div>
           <div className="w-24">
-            <SubmitButton variant="glass" className="py-2.5 text-sm" disabled={!review.ok}>
-              Send
+            <SubmitButton variant="glass" className="py-2.5 text-sm" disabled={!byLink && !review.ok}>
+              {byLink ? "Show link" : "Send"}
             </SubmitButton>
           </div>
         </form>

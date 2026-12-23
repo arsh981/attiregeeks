@@ -4,11 +4,13 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
+import { normalizeReviewUrl } from "@/lib/review-link";
+import { reviewByLink } from "@/server/staff";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
-import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
+import { draftReplyForReview, getReviewLink, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardUrl, refreshAppleCardsForOrg, updateGoogleClass } from "@/server/wallet";
@@ -224,13 +226,19 @@ export async function requestReview(fd: FormData) {
   const auth = await requireAuth();
   const id = str(fd, "id");
   let sent = false;
-  const can = deliveryConfigured();
-  if (!can.sms && !can.email) back(`/dashboard/customers/${id}`, "Not sent: texting and email aren't set up yet", "error");
+  let token = "";
   try {
-    sent = await sendReviewRequest({ orgId: auth.org.id, customerId: id });
+    const [c] = await db
+      .select({ phone: schema.customers.phone, email: schema.customers.email })
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
+    if (!c) throw new Error("Customer not found");
+    if (reviewByLink(c)) token = (await getReviewLink({ orgId: auth.org.id, customerId: id })).token;
+    else sent = await sendReviewRequest({ orgId: auth.org.id, customerId: id });
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
   }
+  if (token) redirect(`/dashboard/customers/${id}?review=${token}`);
   if (!sent) back(`/dashboard/customers/${id}`, "Not sent: this customer unsubscribed from messages", "error");
   back(`/dashboard/customers/${id}`, "Review request sent");
 }
@@ -343,16 +351,20 @@ export async function runAutomationNow(fd: FormData) {
 
 // ---------- Locations ----------
 
+const BAD_REVIEW_URL = "That Google review link doesn't look right. Copy it from your Google Business Profile and paste the whole link.";
+
 export async function saveLocation(fd: FormData) {
   const auth = await requireAuth("owner");
   const id = optStr(fd, "id");
   const name = str(fd, "name");
   if (!name) back("/dashboard/locations", "Location name is required", "error");
+  const googleReviewUrl = normalizeReviewUrl(str(fd, "googleReviewUrl"));
+  if (str(fd, "googleReviewUrl") && !googleReviewUrl) back("/dashboard/locations", BAD_REVIEW_URL, "error");
   const values = {
     name,
     address: optStr(fd, "address"),
     phone: optStr(fd, "phone"),
-    googleReviewUrl: optStr(fd, "googleReviewUrl"),
+    googleReviewUrl,
     acceptingOrders: id ? bool(fd, "acceptingOrders") : true,
     isFranchise: bool(fd, "isFranchise"),
   };
@@ -422,6 +434,8 @@ export async function saveSettings(fd: FormData) {
   if (!ppd || ppd < 0 || !Number.isFinite(tax) || tax < 0 || tax > 30) {
     back("/dashboard/settings", "Check the loyalty and tax numbers", "error");
   }
+  const googleReviewUrl = normalizeReviewUrl(str(fd, "googleReviewUrl"));
+  if (str(fd, "googleReviewUrl") && !googleReviewUrl) back("/dashboard/settings", BAD_REVIEW_URL, "error");
   await db
     .update(schema.organizations)
     .set({
@@ -429,7 +443,7 @@ export async function saveSettings(fd: FormData) {
       pointsPerDollar: ppd!,
       taxRateBps: Math.round(tax * 100),
       currency: isCurrency(str(fd, "currency")) ? str(fd, "currency").toLowerCase() : auth.org.currency,
-      googleReviewUrl: optStr(fd, "googleReviewUrl"),
+      googleReviewUrl,
       brandVoice: str(fd, "brandVoice") || auth.org.brandVoice,
     })
     .where(eq(schema.organizations.id, auth.org.id));
