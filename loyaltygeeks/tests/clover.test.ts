@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createBusiness } from "@/server/onboarding";
-import { applyCloverOrder, openToken, sealToken } from "@/server/clover";
+import { applySubscription } from "@/server/billing";
+import { applyCloverOrder, openPendingGrant, openToken, saveCloverConnection, sealPendingGrant, sealToken, type CloverGrant } from "@/server/clover";
 import { cloverHosts, cloverOrderPoints, earnableCents, parseCloverWebhook, safeEqual } from "@/lib/clover";
 
 describe("clover helpers", () => {
@@ -128,5 +129,77 @@ describe("clover points", () => {
       .where(eq(schema.organizations.id, conn.orgId));
     const r = await applyCloverOrder({ conn, cloverOrderId: "O3", earnableCents: 1000, contact: { name: null, phone: "6045550103", email: null } });
     expect(r.points).toBe(150);
+  });
+});
+
+describe("clover installs by new merchants", () => {
+  beforeAll(() => {
+    process.env.CLOVER_APP_ID = "TESTAPP";
+    process.env.CLOVER_APP_SECRET = "test-secret";
+  });
+
+  const grant = (merchantId: string): CloverGrant => ({
+    merchantId,
+    accessToken: "tok_new",
+    accessTokenExpiresAt: null,
+    refreshToken: null,
+    refreshTokenExpiresAt: null,
+    merchant: { name: "Kits Bakery", ownerName: "Kim Lee", email: "kim@example.com", phone: null, city: "Vancouver" },
+  });
+
+  it("keeps the approval sealed while they sign up, and rejects tampering", async () => {
+    const sealed = await sealPendingGrant(grant("MNEW00001"));
+    expect(sealed).not.toContain("tok_new");
+    expect(sealed).not.toContain("Kits Bakery");
+    const g = await openPendingGrant(sealed);
+    expect(g?.merchant.name).toBe("Kits Bakery");
+    expect(await openPendingGrant(sealed.slice(0, -4) + "AAAA")).toBeNull();
+    expect(await openPendingGrant("")).toBeNull();
+  });
+
+  it("links the approval to the new business's location", async () => {
+    const r = await createBusiness({
+      businessName: "Kits Bakery",
+      locationName: "Vancouver",
+      ownerName: "Kim Lee",
+      email: `kits-${randomUUID()}@test.dev`,
+      password: "password123",
+    });
+    const merchantId = `M${randomUUID().slice(0, 8).toUpperCase()}`;
+    const row = await saveCloverConnection({ orgId: r.org.id, locationId: r.loc.id, grant: grant(merchantId) });
+    expect(row.merchantName).toBe("Kits Bakery");
+    expect(row.locationId).toBe(r.loc.id);
+    expect(await openToken(row.accessToken)).toBe("tok_new");
+
+    // Connecting Clover makes the business free, with no trial end.
+    const [o] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, r.org.id));
+    expect(o.freeViaClover).toBe(true);
+    expect(o.plan).toBe("active");
+    expect(o.trialEndsAt).toBeNull();
+  });
+
+  it("makes a business on a paid plan free when it connects Clover, and keeps it on when Stripe ends the plan", async () => {
+    const r = await createBusiness({
+      businessName: "Paid Cafe",
+      locationName: "Burnaby",
+      ownerName: "Pat Doe",
+      email: `paid-${randomUUID()}@test.dev`,
+      password: "password123",
+    });
+    const subId = `sub_${randomUUID()}`;
+    await db
+      .update(schema.organizations)
+      .set({ plan: "active", stripeCustomerId: `cus_${randomUUID()}`, stripeSubscriptionId: subId, subscriptionStatus: "active", billingPlan: "growth" })
+      .where(eq(schema.organizations.id, r.org.id));
+    const merchantId = `M${randomUUID().slice(0, 8).toUpperCase()}`;
+    await saveCloverConnection({ orgId: r.org.id, locationId: r.loc.id, grant: grant(merchantId) });
+
+    // Stripe then reports the plan as cancelled: access must stay on.
+    await applySubscription({ id: subId, status: "canceled", customer: "cus_x", metadata: { orgId: r.org.id }, items: { data: [] } });
+    const [o] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, r.org.id));
+    expect(o.freeViaClover).toBe(true);
+    expect(o.plan).toBe("active");
+    expect(o.trialEndsAt).toBeNull();
+    expect(o.subscriptionStatus).toBe("canceled");
   });
 });
