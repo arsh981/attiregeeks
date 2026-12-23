@@ -131,14 +131,14 @@ describe("platform admin", () => {
     expect(row.daysLeft).toBe(30);
     expect(row.ownerEmail).toBe(e);
 
-    expect((await findSetupToken(r.token))?.email).toBe(e);
-    await expect(redeemSetupToken(r.token, "short")).rejects.toThrow(/8 characters/);
-    const userId = await redeemSetupToken(r.token, "a-good-password");
+    expect((await findSetupToken(r.token!))?.email).toBe(e);
+    await expect(redeemSetupToken(r.token!, "short")).rejects.toThrow(/8 characters/);
+    const userId = await redeemSetupToken(r.token!, "a-good-password");
     const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
     expect(await verifyPassword("a-good-password", u.passwordHash)).toBe(true);
     // A link works once.
-    expect(await findSetupToken(r.token)).toBeNull();
-    await expect(redeemSetupToken(r.token, "another-password")).rejects.toThrow(/expired or was already used/);
+    expect(await findSetupToken(r.token!)).toBeNull();
+    await expect(redeemSetupToken(r.token!, "another-password")).rejects.toThrow(/expired or was already used/);
   });
 
   it("rejects expired setup links", async () => {
@@ -183,11 +183,12 @@ describe("platform admin", () => {
     await expect(extendTrial(r.org.id, 0)).rejects.toThrow();
   });
 
-  it("refuses a second account with the same email", async () => {
+  it("gives a second business to the same login instead of making another account", async () => {
     const e = email();
     await adminCreateBusiness({ businessName: "One", locationName: "Main", ownerName: "A", email: e, trialDays: 7 });
-    await expect(adminCreateBusiness({ businessName: "Two", locationName: "Main", ownerName: "B", email: e, trialDays: 7 })).rejects.toThrow(
-      /already exists/,
-    );
+    // Same email: the business is added to that login, so there's no setup link to send.
+    const two = await adminCreateBusiness({ businessName: "Two", locationName: "Main", ownerName: "B", email: e, trialDays: 14 });
+    expect(two.token).toBeNull();
+    expect(two.user.name).toBe("A");
   });
 });

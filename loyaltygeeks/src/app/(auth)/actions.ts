@@ -3,11 +3,12 @@
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { createSession, destroySession, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, getAuth, setCurrentBusiness, verifyPassword } from "@/lib/auth";
 import { back, errMsg, str } from "@/lib/forms";
 import { createBusiness } from "@/server/onboarding";
 import { SELF_SIGNUP_TRIAL_DAYS, setTrialEnd, redeemSetupToken, createPasswordResetLink, recoverAdminLogin } from "@/server/platform";
 import { appUrl, sendAccountEmail } from "@/server/messaging";
+import { isUuid } from "@/server/wallet";
 
 export async function login(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
@@ -17,9 +18,23 @@ export async function login(fd: FormData) {
     back(n ? `/login?next=${encodeURIComponent(n)}` : "/login", "Wrong email or password", "error");
   }
   await createSession(user.id);
-  // Only same-app paths (e.g. back to the staff scanner), never another site.
+  redirect(nextPath(fd));
+}
+
+/** Where to go after: only same-app paths (e.g. back to the staff scanner), never another site. */
+function nextPath(fd: FormData) {
   const next = str(fd, "next");
-  redirect(/^\/(?!\/)[\w\-/]*$/.test(next) ? next : "/dashboard");
+  return /^\/(?!\/)[\w\-/]*$/.test(next) ? next : "/dashboard";
+}
+
+/** Move to another business this login belongs to. */
+export async function switchBusiness(fd: FormData) {
+  if (!(await getAuth())) redirect("/login");
+  const orgId = str(fd, "orgId");
+  const there = isUuid(orgId) ? await getAuth(orgId) : null;
+  if (!there) back(nextPath(fd), "You're not on that business's team", "error");
+  await setCurrentBusiness(orgId);
+  redirect(nextPath(fd));
 }
 
 export async function signup(fd: FormData) {
