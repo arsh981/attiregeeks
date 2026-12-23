@@ -11,10 +11,12 @@ import {
   type CloverMoney,
   type CloverPayment,
   type CloverRegion,
+  parseCardScan,
 } from "@/lib/clover";
 import { applyPoints, recordVisit, upsertCustomer } from "./customers";
 import { orgHasAccess } from "./platform";
 import { appUrl } from "./messaging";
+import { findCustomerByMember, memberNumber } from "./wallet";
 
 /**
  * Clover POS: a business connects each location to its Clover merchant account, and every
@@ -426,4 +428,128 @@ export async function cloverStats(orgId: string) {
     .from(schema.cloverOrders)
     .where(eq(schema.cloverOrders.orgId, orgId));
   return r ?? { orders: 0, withCustomer: 0, points: 0 };
+}
+
+// ---------- Card scans from the LoyaltyGeeks app on Clover devices ----------
+
+async function cloverSend(api: string, token: string, path: string, body: unknown): Promise<unknown> {
+  const res = await fetch(`${api}${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Clover POST ${path.split("?")[0]} failed (${res.status})`);
+  return res.json();
+}
+
+export class ScanError extends Error {
+  constructor(
+    readonly code: "not_set_up" | "unauthorized" | "not_connected" | "not_a_card" | "unknown_card",
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+type CloverCustomer = { id: string };
+
+/** The Clover customer for this member: found by phone or email, else created. */
+async function ensureCloverCustomer(
+  api: string,
+  token: string,
+  merchantId: string,
+  c: { name: string | null; phone: string | null; email: string | null; member: string },
+): Promise<string> {
+  const base = `/v3/merchants/${merchantId}/customers`;
+  for (const [field, value] of [
+    ["phoneNumber", c.phone],
+    ["emailAddress", c.email],
+  ] as const) {
+    if (!value) continue;
+    const found = (await cloverGetWith(api, token, `${base}?filter=${field}%3D${encodeURIComponent(value)}&limit=1`)) as List<CloverCustomer>;
+    const id = found.elements?.[0]?.id;
+    if (id) return id;
+  }
+  const [first, ...rest] = (c.name ?? "").trim().split(/\s+/);
+  const created = (await cloverSend(api, token, base, {
+    firstName: first || "Member",
+    lastName: rest.join(" ") || c.member,
+    ...(c.phone && { phoneNumbers: [{ phoneNumber: c.phone }] }),
+    ...(c.email && { emailAddresses: [{ emailAddress: c.email }] }),
+  })) as CloverCustomer;
+  return created.id;
+}
+
+/**
+ * A card was scanned on a Clover device. The device sends its own Clover token for the
+ * merchant, which proves the call comes from our app on that merchant's device. We find the
+ * member and, when a sale is open, attach them to the Clover order so the usual webhook
+ * gives the points.
+ */
+export async function handleCloverScan(input: { merchantId: string; token: string; code: string; orderId?: string | null }) {
+  const c = cloverConfig();
+  if (!c) throw new ScanError("not_set_up", "Clover isn't set up on this platform yet", 503);
+  if (!/^[A-Z0-9]{6,20}$/i.test(input.merchantId) || !input.token) throw new ScanError("unauthorized", "Not signed in", 401);
+  if (input.orderId && !/^[A-Z0-9]{6,20}$/i.test(input.orderId)) throw new ScanError("unauthorized", "Bad order", 400);
+
+  const scan = parseCardScan(input.code);
+  if (!scan) throw new ScanError("not_a_card", "Not a LoyaltyGeeks card", 404);
+
+  try {
+    await cloverGetWith(c.api, input.token, `/v3/merchants/${input.merchantId}`);
+  } catch {
+    throw new ScanError("unauthorized", "Clover didn't accept this device's sign-in", 401);
+  }
+  const [conn] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.merchantId, input.merchantId));
+  if (!conn || !(await orgHasAccess(conn.orgId))) {
+    throw new ScanError("not_connected", "This Clover account isn't connected to LoyaltyGeeks yet", 409);
+  }
+
+  let customerId: string | null = null;
+  if (scan.kind === "customer") {
+    customerId = scan.id;
+  } else {
+    customerId = await findCustomerByMember(conn.orgId, scan.member);
+  }
+  const [customer] = customerId
+    ? await db
+        .select()
+        .from(schema.customers)
+        .where(and(eq(schema.customers.id, customerId), eq(schema.customers.orgId, conn.orgId)))
+    : [];
+  // A member number can look like a short product barcode, so stay quiet when it isn't ours.
+  if (!customer) throw new ScanError(scan.kind === "member" ? "not_a_card" : "unknown_card", "Card not found for this business", 404);
+
+  let attached = false;
+  if (input.orderId) {
+    const cloverCustomerId = await ensureCloverCustomer(c.api, input.token, input.merchantId, {
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email,
+      member: memberNumber(customer.id),
+    });
+    await cloverSend(c.api, input.token, `/v3/merchants/${input.merchantId}/orders/${input.orderId}`, {
+      customers: [{ id: cloverCustomerId }],
+    });
+    attached = true;
+    // Remember who was scanned, so members without a phone or email still get the points.
+    await db
+      .insert(schema.cloverOrders)
+      .values({ orgId: conn.orgId, locationId: conn.locationId, merchantId: conn.merchantId, cloverOrderId: input.orderId, customerId: customer.id })
+      .onConflictDoUpdate({
+        target: [schema.cloverOrders.merchantId, schema.cloverOrders.cloverOrderId],
+        set: { customerId: customer.id, updatedAt: sql`now()` },
+        // Points already given to someone else move on the next sync, by phone/email.
+        where: sql`${schema.cloverOrders.pointsAwarded} = 0`,
+      });
+    // Already paid? Give the points now instead of waiting for the webhook.
+    await syncCloverOrder(conn, input.orderId).catch((err) => console.error("[clover] scan sync failed", err));
+  }
+
+  const [fresh] = await db.select({ points: schema.customers.pointsBalance }).from(schema.customers).where(eq(schema.customers.id, customer.id));
+  return {
+    customer: { id: customer.id, name: customer.name, points: fresh?.points ?? customer.pointsBalance },
+    attached,
+  };
 }

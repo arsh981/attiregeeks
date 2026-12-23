@@ -1,10 +1,11 @@
-import { describe, expect, it, beforeAll } from "vitest";
+import { describe, expect, it, beforeAll, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createBusiness } from "@/server/onboarding";
-import { applyCloverOrder, openToken, sealToken } from "@/server/clover";
-import { cloverHosts, cloverOrderPoints, earnableCents, parseCloverWebhook, safeEqual } from "@/lib/clover";
+import { applyCloverOrder, handleCloverScan, openToken, sealToken } from "@/server/clover";
+import { upsertCustomer } from "@/server/customers";
+import { cloverHosts, cloverOrderPoints, earnableCents, parseCardScan, parseCloverWebhook, safeEqual } from "@/lib/clover";
 
 describe("clover helpers", () => {
   it("parses webhook bodies", () => {
@@ -35,6 +36,17 @@ describe("clover helpers", () => {
     expect(cloverHosts("sandbox").api).toBe("https://apisandbox.dev.clover.com");
     expect(cloverHosts("production", "na")).toEqual({ web: "https://www.clover.com", api: "https://api.clover.com" });
     expect(cloverHosts("production", "eu").api).toBe("https://api.eu.clover.com");
+  });
+
+  it("reads scanned cards and ignores other barcodes", () => {
+    expect(parseCardScan("9a108fb6")).toEqual({ kind: "member", member: "9A108FB6" });
+    expect(parseCardScan(" https://hub.attiregeeks.com/loyalty/scanner/c/9a108fb6-0921-4ce7-9f33-bdbbc6dd0b4e ")).toEqual({
+      kind: "customer",
+      id: "9a108fb6-0921-4ce7-9f33-bdbbc6dd0b4e",
+    });
+    expect(parseCardScan("https://x.test/c/9A108FB6-0921-4CE7-9F33-BDBBC6DD0B4E?t=abc")?.kind).toBe("customer");
+    expect(parseCardScan("012345678905")).toBeNull(); // UPC
+    expect(parseCardScan("https://example.com/menu")).toBeNull();
   });
 
   it("compares auth codes", () => {
@@ -128,5 +140,72 @@ describe("clover points", () => {
       .where(eq(schema.organizations.id, conn.orgId));
     const r = await applyCloverOrder({ conn, cloverOrderId: "O3", earnableCents: 1000, contact: { name: null, phone: "6045550103", email: null } });
     expect(r.points).toBe(150);
+  });
+});
+
+describe("clover card scans", () => {
+  beforeAll(() => {
+    process.env.CLOVER_APP_ID = "TESTAPP";
+    process.env.CLOVER_APP_SECRET = "test-secret";
+    process.env.CLOVER_ENV = "sandbox";
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("finds the member, attaches them to the open order and gives the points", async () => {
+    const r = await createBusiness({
+      businessName: "Scan Cafe",
+      locationName: "Main",
+      ownerName: "Sy",
+      email: `scan-${randomUUID()}@test.dev`,
+      password: "password123",
+    });
+    const merchantId = `M${randomUUID().slice(0, 8).toUpperCase()}`;
+    await db.insert(schema.cloverConnections).values({
+      orgId: r.org.id,
+      locationId: r.loc.id,
+      merchantId,
+      accessToken: await sealToken("stored-token"),
+    });
+    const member = await upsertCustomer(db, r.org.id, { name: "Priya Shah", phone: "6045550199" });
+    const memberNo = member.id.replace(/-/g, "").slice(0, 8).toUpperCase();
+
+    const calls: { method: string; path: string; body?: unknown; auth: string | null }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const u = new URL(url);
+      const method = init?.method ?? "GET";
+      const auth = new Headers(init?.headers).get("authorization");
+      calls.push({ method, path: u.pathname + u.search, body: init?.body ? JSON.parse(String(init.body)) : undefined, auth });
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      const p = u.pathname;
+      if (p === `/v3/merchants/${merchantId}`) return auth === "Bearer device-token" ? json({ id: merchantId }) : new Response("no", { status: 401 });
+      if (p === `/v3/merchants/${merchantId}/customers` && method === "GET") return json({ elements: [] });
+      if (p === `/v3/merchants/${merchantId}/customers` && method === "POST") return json({ id: "CUST1" });
+      if (p === `/v3/merchants/${merchantId}/orders/ORDER1` && method === "POST") return json({ id: "ORDER1" });
+      if (p === `/v3/merchants/${merchantId}/orders/ORDER1`)
+        return json({ payments: { elements: [{ amount: 2000, taxAmount: 0, result: "SUCCESS" }] }, customers: { elements: [{ id: "CUST1" }] } });
+      if (p === `/v3/merchants/${merchantId}/customers/CUST1`)
+        return json({ firstName: "Priya", lastName: "Shah", phoneNumbers: { elements: [{ phoneNumber: "+16045550199" }] } });
+      return new Response("unexpected", { status: 500 });
+    });
+
+    // Wrong token: refused.
+    await expect(handleCloverScan({ merchantId, token: "nope", code: memberNo, orderId: "ORDER1" })).rejects.toMatchObject({ code: "unauthorized" });
+    // A product barcode: quiet.
+    await expect(handleCloverScan({ merchantId, token: "device-token", code: "012345678905" })).rejects.toMatchObject({ code: "not_a_card" });
+
+    const res = await handleCloverScan({ merchantId, token: "device-token", code: memberNo, orderId: "ORDER1" });
+    expect(res.attached).toBe(true);
+    expect(res.customer.name).toBe("Priya Shah");
+    expect(res.customer.points).toBe(200); // order already paid: $20 x 10 pts
+
+    const create = calls.find((c) => c.method === "POST" && c.path.endsWith("/customers"))!;
+    expect(create.body).toEqual({ firstName: "Priya", lastName: "Shah", phoneNumbers: [{ phoneNumber: "+16045550199" }] });
+    const attach = calls.find((c) => c.method === "POST" && c.path.endsWith("/orders/ORDER1"))!;
+    expect(attach.body).toEqual({ customers: [{ id: "CUST1" }] });
+    expect(attach.auth).toBe("Bearer device-token");
+
+    // Scanning again changes nothing.
+    const again = await handleCloverScan({ merchantId, token: "device-token", code: memberNo, orderId: "ORDER1" });
+    expect(again.customer.points).toBe(200);
   });
 });
