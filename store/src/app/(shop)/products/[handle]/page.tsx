@@ -80,6 +80,16 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         currency={storeCurrency()}
         perks={perks}
         wardrobe={wardrobe}
+        description={
+          product.descriptionHtml.trim() && (
+            <section aria-labelledby="description" className="min-w-0 md:col-start-1">
+              <h2 id="description" className="font-display text-lg font-bold text-white">
+                Description
+              </h2>
+              <div className="prose-store mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
+            </section>
+          )
+        }
         variants={variants.map((v) => ({
           id: v.id,
           title: v.title,
@@ -95,7 +105,6 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
             <Stars value={reviews.average} /> {reviews.average.toFixed(1)} ({reviews.rows.length} reviews)
           </a>
         )}
-        <div className="prose-store mt-6 border-t border-white/10 pt-5 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
       </ProductView>
 
       {reviews.rows.length > 0 && (

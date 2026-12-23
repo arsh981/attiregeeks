@@ -17,6 +17,7 @@ export function ProductView(props: {
   currency: string;
   perks: string[];
   wardrobe: WardrobeItem[];
+  description: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const [picked, setPicked] = useState(() => firstPick(props.variants));
@@ -38,9 +39,9 @@ export function ProductView(props: {
   const photos = useMemo(() => labelPhotos(props.images, props.wardrobe), [props.images, props.wardrobe]);
 
   return (
-    <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,68fr)_minmax(0,32fr)] lg:gap-10">
-      {/* With photos under the wardrobe this side is taller than the screen, so it scrolls with the page. */}
-      <div className={`min-w-0 ${useWardrobe ? "" : "md:sticky md:top-32"}`}>
+    // Description under the photos, with the side panel spanning both rows. On a phone it comes after the panel, so the buy button stays close.
+    <div className="grid items-start gap-8 md:grid-rows-[auto_1fr] md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,68fr)_minmax(0,32fr)] lg:gap-10">
+      <div className="min-w-0">
         {useWardrobe ? (
           <>
             <Wardrobe items={props.wardrobe} active={picked[colourIndex]} onPick={(c) => choose(colourIndex, c)} title={props.title} />
@@ -69,7 +70,7 @@ export function ProductView(props: {
           </div>
         )}
       </div>
-      <div className="panel-neon min-w-0 p-5 md:p-6">
+      <div className="panel-neon min-w-0 p-5 md:col-start-2 md:row-span-2 md:row-start-1 md:p-6">
         <p className="text-sm font-medium tracking-wider text-neon-sky uppercase">{props.brandName}</p>
         <h1 className="mt-1 font-display text-2xl leading-tight font-bold break-words text-white md:text-3xl">{props.title}</h1>
         <div className="mt-4">
@@ -96,6 +97,7 @@ export function ProductView(props: {
         </ul>
         {props.children}
       </div>
+      {props.description}
     </div>
   );
 }
