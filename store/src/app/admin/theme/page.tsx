@@ -62,9 +62,10 @@ export default async function AdminTheme() {
         </p>
       )}
 
+      {/* After saving, the browser puts each box back to its first value; the keys make choices start from the saved one. */}
       <ActionForm action={saveThemeAction} submit="Save theme" pendingText="Saving…" className="mt-6 space-y-6">
         <Section title="Store look" open>
-          <fieldset className="grid gap-3 sm:grid-cols-2">
+          <fieldset key={theme.look.style} className="grid gap-3 sm:grid-cols-2">
             <legend className="sr-only">Store look</legend>
             {LOOKS.map((l) => (
               <label key={l.style} className="flex cursor-pointer items-start gap-3 rounded-xl border border-black/10 p-4 has-checked:border-black">
@@ -88,7 +89,7 @@ export default async function AdminTheme() {
 
         <Section title="Top of the homepage" open>
           <Field label="What to show" hint="For Soft Stone. The original dark look always shows the video.">
-            <select name="hero.style" defaultValue={theme.hero.style} className={inputClass}>
+            <select key={theme.hero.style} name="hero.style" defaultValue={theme.hero.style} className={inputClass}>
               <option value="wardrobe">Clothes on the wardrobe rail</option>
               <option value="video">Video</option>
             </select>
@@ -115,6 +116,15 @@ export default async function AdminTheme() {
               <input name="hero.buttonLink" defaultValue={theme.hero.buttonLink} placeholder={d.hero.buttonLink} className={inputClass} />
             </Field>
           </div>
+        </Section>
+
+        <Section title="New Launches" open>
+          <Field label="New Launches on the homepage" hint="Shows your 8 newest products that have photos.">
+            <select key={String(theme.launches.show)} name="launches.show" defaultValue={theme.launches.show ? "show" : "hide"} className={inputClass}>
+              <option value="show">Show</option>
+              <option value="hide">Hide</option>
+            </select>
+          </Field>
         </Section>
 
         <Section title="Featured items">
@@ -157,7 +167,7 @@ export default async function AdminTheme() {
           {tiles.map((t, i) => (
             <div key={i} className="grid gap-3 rounded-xl border border-black/10 bg-white p-4 sm:grid-cols-[1fr_1fr]">
               <Field label={`Tile ${i + 1}: collection`}>
-                <select name={`tile${i}.slug`} defaultValue={t.slug} className={inputClass}>
+                <select key={t.slug} name={`tile${i}.slug`} defaultValue={t.slug} className={inputClass}>
                   <option value="">None</option>
                   {COLLECTIONS.map((c) => (
                     <option key={c.slug} value={c.slug}>

@@ -70,7 +70,7 @@ export default async function Home() {
   // Without a photo yet (mockups still being made) a product isn't ready to show off.
   // Bot designs list their photos colour by colour, Black first, so every card would be black: show a
   // different colour on each card instead (back, label and close-up photos stay out of the rotation).
-  const launches = (await newestFirst(products.filter((p) => p.images.length))).slice(0, 8).map((p, i) => {
+  const launches = (theme.launches.show ? await newestFirst(products.filter((p) => p.images.length)) : []).slice(0, 8).map((p, i) => {
     const colours = p.images.filter((u) => !/-(back|label|detail)[-_.]/i.test(u));
     if (colours.length < 2) return p;
     const first = colours[i % colours.length];

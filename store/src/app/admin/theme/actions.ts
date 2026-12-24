@@ -50,6 +50,7 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
       secondaryLink: str(form, "strip.secondaryLink"),
       points: [0, 1, 2].map((i) => str(form, `strip.point${i}`)).filter(Boolean),
     },
+    launches: { show: form.get("launches.show") !== "hide" },
     featured: {
       title: str(form, "featured.title"),
       handles,
