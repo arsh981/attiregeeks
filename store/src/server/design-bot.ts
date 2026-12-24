@@ -11,6 +11,7 @@ import { sendEmail } from "./email";
 import { mediaBucket } from "./media";
 import { isDarkGarment, isRateLimited, labelFileId, printful, printfulCalls, PrintfulError, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
 import { pickProductType, variantOptions } from "./printful-sync";
+import { deleteProducts, neededByOrder } from "./delete-products";
 
 /**
  * The daily design bot. Every day after 17:00 UTC (9 AM Vancouver in winter) it
@@ -690,6 +691,8 @@ type BotSettings = {
   paused?: boolean;
   /** Set once the Dec 24 pause was applied, so a later Resume sticks. */
   pauseAppliedAt?: string;
+  /** Arsh asked on Dec 24 to remove all bot products: "hide" takes them off the shop, "delete" removes them everywhere. */
+  removeBots?: { mode: "hide" | "delete"; at: string; done?: string; kept?: string[] };
   /** Sample photos of one design in every Printful style, so Arsh can pick one. */
   styleSamples?: Partial<Record<Garment, { task?: string; at: string; images?: StyleSample[]; error?: string }>>;
 };
@@ -775,6 +778,17 @@ export async function runDesignBot(now = new Date()) {
   const day = dayOf(now);
   const quota = await perDay();
   const summary: Record<string, unknown> = {};
+
+  // Arsh's Dec 24 request to remove all bot products (applied once; the bot stays paused).
+  const REMOVE_BOTS_MODE = "delete" as "hide" | "delete" | null; // Arsh chose "Delete everywhere, for good"
+  if (REMOVE_BOTS_MODE && !(await botSettings()).removeBots) await saveBotSettings({ removeBots: { mode: REMOVE_BOTS_MODE, at: now.toISOString() }, paused: true, pauseAppliedAt: now.toISOString() });
+  const removal = (await botSettings()).removeBots;
+  if (removal && !removal.done) {
+    const { left, kept } = await removeBotProducts(removal.mode);
+    if (!left) await saveBotSettings({ removeBots: { ...removal, done: now.toISOString(), kept } });
+    summary.removed = { mode: removal.mode, left, kept: kept.length };
+    return summary;
+  }
 
   // Designs that failed only because Printful asked us to slow down are made again (their Printful product was already removed).
   const rateFailed = (await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.status, "failed"))).filter((d) => isRateLimited(new Error(d.error ?? "")));
@@ -973,6 +987,47 @@ async function fallBackToArtwork(d: Draft, e: unknown) {
     .update(schema.designDrafts)
     .set({ ...(d.status === "draft" ? { status: "ready" as const } : {}), error: `No Printful mockups (${e instanceof Error ? e.message : String(e)}); showing the flat artwork` })
     .where(eq(schema.designDrafts.id, d.id));
+}
+
+// ---- Removing the bot's products ------------------------------------------------
+
+/**
+ * Takes every bot design off the shop. "hide" only hides the shop products (they stay in Printful and the
+ * admin); "delete" removes them from Printful and the shop for good, a batch per run (Printful rate limit).
+ * Returns how many are left to do, and the designs kept because an open order still needs them.
+ */
+export async function removeBotProducts(mode: "hide" | "delete", limit = 40) {
+  const drafts = await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved", "failed"]));
+  if (mode === "hide") {
+    const ids = drafts.map((d) => d.productId).filter((id): id is string => !!id);
+    for (let i = 0; i < ids.length; i += 90) await db.update(schema.products).set({ visible: false, updatedAt: new Date() }).where(inArray(schema.products.id, ids.slice(i, i + 90)));
+    // Stop the photo work for them too: they count as skipped, but keep their product so they can come back.
+    for (let i = 0; i < drafts.length; i += 90)
+      await db.update(schema.designDrafts).set({ status: "skipped", decidedAt: new Date(), mockupTask: null, error: null }).where(inArray(schema.designDrafts.id, drafts.slice(i, i + 90).map((d) => d.id)));
+    return { left: 0, kept: [] as string[] };
+  }
+  const kept: string[] = [];
+  let done = 0;
+  for (const d of drafts) {
+    if (done >= limit) break;
+    if (d.productId) {
+      // An open order still needs its print files: keep it, and say so.
+      const reason = await neededByOrder(d.productId);
+      if (reason) {
+        kept.push(`${findPhrase(d.phraseId)?.h.replace(/\|/g, " ") ?? d.phraseId} (${d.garment}): ${reason}`);
+        continue;
+      }
+      const r = await deleteProducts([d.productId]);
+      if (r.kept.length) throw new Error(r.kept[0]);
+    } else if (d.printfulProductId) {
+      await printful(`/store/products/${d.printfulProductId}`, { method: "DELETE" }).catch((e) => {
+        if (!(e instanceof Error && /not found/i.test(e.message))) throw e;
+      });
+    }
+    await db.update(schema.designDrafts).set({ status: "skipped", decidedAt: new Date(), productId: null, mockupTask: null, error: null }).where(eq(schema.designDrafts.id, d.id));
+    done++;
+  }
+  return { left: drafts.length - done - kept.length, kept };
 }
 
 // ---- Approve / skip -----------------------------------------------------------
