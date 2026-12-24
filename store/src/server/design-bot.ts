@@ -437,6 +437,9 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
     for (const [src, view] of srcs) if (src) extras.push(await keep(src, [colour, view].filter(Boolean).join("-")));
   }
   images.push(...extras);
+  // Keep the sharp artwork close-ups (they don't come from Printful).
+  const [current] = await db.select({ images: schema.products.images }).from(schema.products).where(eq(schema.products.id, d.productId));
+  images.push(...(current?.images ?? []).filter((u) => u.includes("-detail")));
   await db.batch([
     db.update(schema.products).set({ images, updatedAt: new Date() }).where(eq(schema.products.id, d.productId)),
     ...[...byColour].map(([colour, url]) =>
@@ -449,6 +452,51 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
     ...(inPhotoQueue(d) ? [db.update(schema.designDrafts).set({ error: null }).where(eq(schema.designDrafts.id, d.id))] : []),
   ]);
   return true;
+}
+
+// ---- Artwork close-ups --------------------------------------------------------
+
+/**
+ * A square close-up of the artwork on the garment colour, drawn straight from the vector design, so the
+ * small lines (the meaning, the serial) are readable even when Printful's photo is soft.
+ */
+export function closeupSvg(d: Pick<Draft, "phraseId" | "layout" | "category" | "serial">, shade: "dark" | "light") {
+  const phrase = findPhrase(d.phraseId);
+  const cat = findCategory(d.category);
+  if (!phrase || !cat) return null;
+  const ink: Ink = shade === "dark" ? cat.onDark : cat.onLight;
+  const art = designSvg({ phrase, layout: d.layout as Parameters<typeof designSvg>[0]["layout"], ink, category: cat.label, serial: d.serial });
+  const size = Math.round(Math.max(art.width, art.height) * 1.12);
+  const inner = art.svg.replace("<svg ", `<svg x="${Math.round((size - art.width) / 2)}" y="${Math.round((size - art.height) / 2)}" `);
+  const bg = shade === "dark" ? "#141414" : "#F4F1EA";
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" fill="${bg}"/>${inner}</svg>`;
+}
+
+/** Adds artwork close-ups to designs whose product doesn't have them yet (a few per run). */
+async function addCloseups(limit: number) {
+  const rows = await db
+    .select({ d: schema.designDrafts, images: schema.products.images })
+    .from(schema.designDrafts)
+    .innerJoin(schema.products, eq(schema.products.id, schema.designDrafts.productId))
+    .where(inArray(schema.designDrafts.status, ["ready", "emailed", "approved"]))
+    .orderBy(desc(schema.designDrafts.createdAt));
+  // Live designs first.
+  const todo = rows.filter(({ images }) => !images.some((u) => u.includes("-detail"))).sort((a, b) => Number(b.d.status === "approved") - Number(a.d.status === "approved"));
+  let added = 0;
+  for (const { d, images } of todo.slice(0, limit)) {
+    const urls: string[] = [];
+    for (const shade of ["dark", "light"] as const) {
+      if (!d.files[shade]) continue;
+      const svg = closeupSvg(d, shade);
+      if (!svg) continue;
+      const url = await renderToR2(svg, 1600, `designs/${d.day}/${d.phraseId}-${shade}-detail.png`);
+      urls.push(url.replace(appUrl(""), ""));
+    }
+    if (!urls.length) continue;
+    await db.update(schema.products).set({ images: [...images, ...urls], updatedAt: new Date() }).where(eq(schema.products.id, d.productId!));
+    added++;
+  }
+  return added;
 }
 
 // ---- Mockup styles ----------------------------------------------------------
@@ -784,6 +832,12 @@ export async function runDesignBot(now = new Date()) {
     }
   }
   summary.mockups = collected;
+  try {
+    const closeups = await addCloseups(Number(process.env.DESIGN_BOT_CLOSEUPS_PER_RUN) || 12);
+    if (closeups) summary.closeups = closeups;
+  } catch (e) {
+    console.error("closeups", e);
+  }
 
   // Printful's cost for designs that don't have one yet (a few per run).
   const noCost = (
