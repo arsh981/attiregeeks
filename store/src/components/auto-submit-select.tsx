@@ -4,12 +4,12 @@
 export function AutoSubmitSelect(props: { name: string; defaultValue: string; label: string; options: [string, string][] }) {
   return (
     <label className="flex items-center gap-3">
-      <span className="font-display text-xs font-bold tracking-wider text-white/80 uppercase">{props.label}</span>
+      <span className="text-sm font-medium text-bark">{props.label}</span>
       <select
         name={props.name}
         defaultValue={props.defaultValue}
         onChange={(e) => e.currentTarget.form?.requestSubmit()}
-        className="cursor-pointer rounded-md border border-transparent bg-transparent py-1 pr-1 text-sm text-white hover:border-white/15 [&>option]:bg-night-900"
+        className="cursor-pointer rounded-md border border-transparent bg-transparent py-1 pr-1 text-sm text-bark hover:border-line"
       >
         {props.options.map(([value, text]) => (
           <option key={value} value={value}>

@@ -1,14 +1,20 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { COLLECTIONS } from "@/lib/collections";
-import { listProducts } from "@/server/catalog";
+import { colourPhotos, listProducts } from "@/server/catalog";
 import { mediaBucket } from "@/server/media";
 import { DEFAULT_THEME, getTheme } from "@/server/theme";
 import { ActionForm } from "../ui";
 import { inputClass } from "../input-class";
 import { resetThemeAction, saveThemeAction } from "./actions";
+import { RailPicker } from "./rail-picker";
 import { UploadField } from "./upload-field";
 
 export const metadata = { title: "Theme", robots: { index: false } };
+
+const LOOKS = [
+  { style: "stone", name: "Soft Stone", about: "Light, warm and calm.", colours: ["#f3f1ed", "#d6d0c5", "#2c2a27"] },
+  { style: "night", name: "Original dark", about: "Navy night sky with stars and neon buttons.", colours: ["#060918", "#4fb8ff", "#9b7cf6"] },
+];
 
 const VIDEO = "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v";
 const IMAGE = "image/jpeg,image/png,image/webp,image/gif,image/avif";
@@ -40,6 +46,8 @@ export default async function AdminTheme() {
   // Ticked products first (in their order), then the rest.
   const productList = [...products].sort((a, b) => (picked.get(a.handle) ?? 999) - (picked.get(b.handle) ?? 999));
   const tiles = [...theme.collections.tiles, ...Array.from({ length: Math.max(0, 6 - theme.collections.tiles.length) }, () => ({ slug: "", title: "", image: "" }))];
+  const photos = await colourPhotos(products);
+  const railChoices = products.flatMap((p) => (photos.has(p.id) ? [{ handle: p.handle, title: p.title, colours: photos.get(p.id)! }] : []));
   const d = DEFAULT_THEME;
 
   return (
@@ -55,7 +63,41 @@ export default async function AdminTheme() {
       )}
 
       <ActionForm action={saveThemeAction} submit="Save theme" pendingText="Saving…" className="mt-6 space-y-6">
-        <Section title="Hero video" open>
+        <Section title="Store look" open>
+          <fieldset className="grid gap-3 sm:grid-cols-2">
+            <legend className="sr-only">Store look</legend>
+            {LOOKS.map((l) => (
+              <label key={l.style} className="flex cursor-pointer items-start gap-3 rounded-xl border border-black/10 p-4 has-checked:border-black">
+                <input type="radio" name="look.style" value={l.style} defaultChecked={theme.look.style === l.style} className="mt-1 h-4 w-4 accent-black" />
+                <span>
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    {l.name}
+                    <span className="flex" aria-hidden="true">
+                      {l.colours.map((c) => (
+                        <span key={c} className="-ml-1 h-4 w-4 rounded-full border border-black/15 first:ml-0" style={{ background: c }} />
+                      ))}
+                    </span>
+                  </span>
+                  <span className="mt-1 block text-xs text-neutral-500">{l.about}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-xs text-neutral-500">Changes every page of the shop and the emails customers get. Your products, orders and other settings stay the same.</p>
+        </Section>
+
+        <Section title="Top of the homepage" open>
+          <Field label="What to show" hint="For Soft Stone. The original dark look always shows the video.">
+            <select name="hero.style" defaultValue={theme.hero.style} className={inputClass}>
+              <option value="wardrobe">Clothes on the wardrobe rail</option>
+              <option value="video">Video</option>
+            </select>
+          </Field>
+          <div>
+            <p className="text-sm font-semibold">Clothes on the rail</p>
+            <p className="text-xs text-neutral-500">The first ones show without sliding: about five on a computer, one or two on a phone. Tees and hoodies photographed on white look best.</p>
+            <RailPicker name="hero.rail" saved={theme.hero.rail} original={d.hero.rail} choices={railChoices} />
+          </div>
           <Field label="Desktop video (wide, 16:9)" hint="MP4 works everywhere. Keep it under about 40 MB so it loads fast.">
             <UploadField name="hero.desktopVideo" defaultValue={theme.hero.desktopVideo} accept={VIDEO} kind="video" placeholder={d.hero.desktopVideo} />
           </Field>
@@ -66,10 +108,10 @@ export default async function AdminTheme() {
             <UploadField name="hero.poster" defaultValue={theme.hero.poster} accept={IMAGE} kind="image" placeholder="No picture" />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Button text" hint="Leave empty to use the default.">
+            <Field label="Video button text" hint="Leave empty to use the default.">
               <input name="hero.buttonText" defaultValue={theme.hero.buttonText} placeholder={d.hero.buttonText} className={inputClass} />
             </Field>
-            <Field label="Button link" hint="e.g. /collections/love-hoodies or /products/rose-hoodie-attiregeeks">
+            <Field label="Video button link" hint="e.g. /collections/love-hoodies or /products/rose-hoodie-attiregeeks">
               <input name="hero.buttonLink" defaultValue={theme.hero.buttonLink} placeholder={d.hero.buttonLink} className={inputClass} />
             </Field>
           </div>
@@ -144,7 +186,7 @@ export default async function AdminTheme() {
             <Field label="Announcement link">
               <input name="announcement.link" defaultValue={theme.announcement.link} placeholder={d.announcement.link} className={inputClass} />
             </Field>
-            <Field label="Small gold line">
+            <Field label="Small line">
               <input name="strip.eyebrow" defaultValue={theme.strip.eyebrow} placeholder={d.strip.eyebrow} className={inputClass} />
             </Field>
             <Field label="Big line">
@@ -163,7 +205,7 @@ export default async function AdminTheme() {
               <input name="strip.secondaryLink" defaultValue={theme.strip.secondaryLink} placeholder={d.strip.secondaryLink} className={inputClass} />
             </Field>
           </div>
-          <Field label="Selling points (✦)" hint="Empty boxes are hidden.">
+          <Field label="Selling points" hint="Empty boxes are hidden.">
             <div className="grid gap-2 sm:grid-cols-3">
               {[0, 1, 2].map((i) => (
                 <input key={i} name={`strip.point${i}`} defaultValue={theme.strip.points[i] ?? ""} className={inputClass} aria-label={`Selling point ${i + 1}`} />

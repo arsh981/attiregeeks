@@ -30,9 +30,9 @@ export async function generateMetadata({ params }: PageProps<"/products/[handle]
 
 function Stars({ value }: { value: number }) {
   return (
-    <span className="text-gold" aria-label={`${value.toFixed(1)} out of 5`}>
+    <span className="text-bark" aria-label={`${value.toFixed(1)} out of 5`}>
       {"★★★★★".slice(0, Math.round(value))}
-      <span className="text-white/25">{"★★★★★".slice(Math.round(value))}</span>
+      <span className="text-bark/25">{"★★★★★".slice(Math.round(value))}</span>
     </span>
   );
 }
@@ -83,7 +83,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         description={
           product.descriptionHtml.trim() && (
             <section aria-labelledby="description" className="min-w-0 md:col-start-1">
-              <h2 id="description" className="font-display text-lg font-bold text-white">
+              <h2 id="description" className="text-lg font-medium text-bark">
                 Description
               </h2>
               <div className="prose-store mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
@@ -101,7 +101,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         }))}
       >
         {reviews.rows.length > 0 && (
-          <a href="#reviews" className="mt-5 flex items-center gap-2 text-sm text-white/80">
+          <a href="#reviews" className="mt-5 flex items-center gap-2 text-sm text-bark">
             <Stars value={reviews.average} /> {reviews.average.toFixed(1)} ({reviews.rows.length} reviews)
           </a>
         )}
@@ -109,25 +109,25 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
 
       {reviews.rows.length > 0 && (
         <section id="reviews" className="mt-16">
-          <h2 className="heading-neon text-2xl">Customer Reviews</h2>
-          <div className="mt-3 flex items-center gap-3 text-white/80">
+          <h2 className="shop-heading text-2xl">Customer Reviews</h2>
+          <div className="mt-3 flex items-center gap-3 text-bark">
             <Stars value={reviews.average} /> {reviews.average.toFixed(2)} out of 5 · Based on {reviews.rows.length} review{reviews.rows.length === 1 ? "" : "s"}
           </div>
           <ul className="mt-6 grid gap-4 md:grid-cols-2">
             {reviews.rows.slice(0, 50).map((r) => (
-              <li key={r.id} className="card-neon p-5">
+              <li key={r.id} className="shop-card p-5">
                 <Stars value={r.rating} />
-                {r.title && <div className="mt-2 font-semibold text-white">{r.title}</div>}
-                <p className="mt-1 text-sm text-white/80">{r.body}</p>
-                <div className="mt-3 text-xs text-white/50">
+                {r.title && <div className="mt-2 font-semibold text-bark">{r.title}</div>}
+                <p className="mt-1 text-sm text-mute">{r.body}</p>
+                <div className="mt-3 text-xs text-mute">
                   {r.reviewerName}
-                  {r.verified && <span className="text-neon-sky"> · Verified buyer</span>}
+                  {r.verified && <span className="text-bark"> · Verified buyer</span>}
                   {r.reviewedAt ? ` · ${r.reviewedAt.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" })}` : ""}
                 </div>
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-xs text-white/50">Bought this? Review it from the link in your shipping email.</p>
+          <p className="mt-4 text-xs text-mute">Bought this? Review it from the link in your shipping email.</p>
         </section>
       )}
     </div>

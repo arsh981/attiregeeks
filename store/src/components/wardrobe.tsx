@@ -1,5 +1,7 @@
 "use client";
 
+import { Hanger, neckFor, PLAIN_LIFT, type Neck } from "./hanger";
+import { cutout, type Cutout } from "./cutout";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type WardrobeItem = { colour: string; front: string; back: string | null };
@@ -20,7 +22,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
   const els = useRef<(HTMLButtonElement | null)[]>([]);
   const prev = useRef<number | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [cut, setCut] = useState<Record<string, string | false>>({});
+  const [cut, setCut] = useState<Record<string, Cutout | false>>({});
   const [back, setBack] = useState(false);
   const [turning, setTurning] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
@@ -55,9 +57,8 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
     els.current.forEach((el, i) => {
       if (!el) return;
       el.style.width = `${g.iw}px`;
-      el.style.height = `${g.iw * 1.04}px`;
-      el.style.top = `${g.rod - g.iw * 0.012}px`;
-      el.querySelectorAll<HTMLElement>(".wd-img").forEach((img) => (img.style.top = `${g.iw * -0.035}px`));
+      el.style.height = `${g.iw * 1.12}px`;
+      el.style.top = `${g.rod}px`;
       el.style.zIndex = String(pos(i, sel, g).z);
       if (animate) {
         const a = pos(i, from, g);
@@ -86,7 +87,17 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
   }, [sel, size, items.length]);
 
   const loading = !size.w || (!timedOut && items.some((i) => cut[i.front] === undefined));
-  const srcFor = (src: string) => (cut[src] ? (cut[src] as string) : src);
+  const srcFor = (src: string) => (cut[src] ? cut[src].url : src);
+  // All in photo coordinates (0 to 100). Each photo leaves a different gap above the garment, so its place
+  // is worked out from where the garment itself starts.
+  const place = (src: string, neck?: Neck) => {
+    const rail = (cut[src] ? cut[src].top : 0) - (neck?.lift ?? PLAIN_LIFT);
+    return { rail, top: size.w ? (-rail * geom(size.w, size.h).iw) / 100 : 0 };
+  };
+  const neckOf = (item: WardrobeItem) => {
+    const c = cut[item.front];
+    return c ? neckFor(c.top, c.span) : undefined;
+  };
   const hasBack = !!current?.back;
 
   // Swipe the rail left/right to move through the colours (as well as tapping a garment).
@@ -128,7 +139,15 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
       className={`wd-stage${loading ? " wd-loading" : ""}${back && hasBack ? " wd-back" : ""}${turning ? " wd-turning" : ""}`} role="group" aria-label="Wardrobe">
       <span className="wd-rod" />
       <span className="wd-shelf" />
-      {items.map((item, i) => (
+      {items.map((item, i) => {
+        const neck = neckOf(item);
+        const front = place(item.front, neck);
+        const rear = item.back ? place(item.back, neck) : front;
+        const turned = back && i === sel && !!item.back;
+        const behind = turned ? rear : front;
+        const shape = cut[turned ? item.back! : item.front];
+        const plainX = shape ? shape.x : 50;
+        return (
         <button
           key={item.colour}
           ref={(el) => {
@@ -149,16 +168,26 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
           className={`wd-g${i === sel ? " wd-on" : ""}${cut[item.front] === false ? " wd-raw" : ""}${item.back ? " wd-hasb" : ""}`}
         >
           <span className="wd-sw">
-            <Hanger />
+            {(!neck || turned) && (
+              <span className="wd-hanger" style={{ top: behind.top }}>
+                <Hanger rail={behind.rail} x={plainX} />
+              </span>
+            )}
             {/* eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs) */}
-            <img src={srcFor(item.front)} alt="" className="wd-img" draggable={false} />
+            <img src={srcFor(item.front)} alt="" className="wd-img" style={{ top: front.top }} draggable={false} />
             {item.back && (
               // eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs)
-              <img src={srcFor(item.back)} alt="" className="wd-img wd-bk" draggable={false} />
+              <img src={srcFor(item.back)} alt="" className="wd-img wd-bk" style={{ top: rear.top }} draggable={false} />
+            )}
+            {neck && !turned && (
+              <span className="wd-hanger wd-inside" style={{ top: front.top }}>
+                <Hanger rail={front.rail} x={neck.x} neck={neck} />
+              </span>
             )}
           </span>
         </button>
-      ))}
+        );
+      })}
       <span className="wd-hud">
         Wardrobe · <b>{current?.colour}</b>
       </span>
@@ -175,7 +204,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
 type Geom = { cw: number; ch: number; iw: number; rod: number };
 
 function geom(cw: number, ch: number): Geom {
-  return { cw, ch, iw: Math.min(cw * 0.54, ch * 0.78), rod: ch * 0.085 };
+  return { cw, ch, iw: Math.min(cw * 0.54, ch * 0.75), rod: ch * 0.085 };
 }
 
 function pos(i: number, s: number, g: Geom) {
@@ -187,113 +216,4 @@ function pos(i: number, s: number, g: Geom) {
   const near = g.iw / 2 + g.iw * SX * 0.25 + 4;
   const step = g.iw * SX * 0.36;
   return { x: c + sg * (near + k * step), t: `scale(${SX},${SY})`, z: 50 - Math.abs(d) };
-}
-
-function Hanger() {
-  return (
-    <svg className="wd-hanger" viewBox="0 0 100 60" aria-hidden="true">
-      <path d="M50 22V15c0-2.6 2.3-3.4 4.3-4.8A6 6 0 1 0 44.6 5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-      <path d="M50 22 5 52h90Z" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-const cache = new Map<string, Promise<string | false>>();
-
-/** A smaller copy from the Shopify CDN, so cutting out is quick. */
-function sized(src: string) {
-  try {
-    const u = new URL(src);
-    if (u.hostname === "cdn.shopify.com" || u.pathname.includes("/cdn/shop/")) u.searchParams.set("width", "900");
-    return u.toString();
-  } catch {
-    return src;
-  }
-}
-
-/**
- * Cut the white studio background out of a mockup (flood fill from the edges, like the theme does)
- * and return a transparent PNG, or false if the image can't be read.
- */
-function cutout(src: string): Promise<string | false> {
-  if (cache.has(src)) return cache.get(src)!;
-  const job = new Promise<string | false>((resolve) => {
-    const im = new Image();
-    im.crossOrigin = "anonymous";
-    im.onload = () => {
-      try {
-        const w = im.naturalWidth;
-        const h = im.naturalHeight;
-        const cv = document.createElement("canvas");
-        cv.width = w;
-        cv.height = h;
-        const x = cv.getContext("2d", { willReadFrequently: true })!;
-        x.drawImage(im, 0, 0);
-        const d = x.getImageData(0, 0, w, h);
-        const p = d.data;
-        const n = w * h;
-        const bg = new Uint8Array(n);
-        const q = new Int32Array(n);
-        let T = 232;
-        const white = (i: number) => {
-          const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2];
-          const mn = Math.min(r, g, b), mx = Math.max(r, g, b);
-          return mn > T && mx - mn < 16;
-        };
-        const fill = () => {
-          let qh = 0, qt = 0;
-          const push = (i: number) => {
-            if (!bg[i] && white(i)) {
-              bg[i] = 1;
-              q[qt++] = i;
-            }
-          };
-          for (let i = 0; i < w; i++) {
-            push(i);
-            push(n - 1 - i);
-          }
-          for (let j = 0; j < h; j++) {
-            push(j * w);
-            push(j * w + w - 1);
-          }
-          while (qh < qt) {
-            const k = q[qh++], cx = k % w;
-            if (cx > 0) push(k - 1);
-            if (cx < w - 1) push(k + 1);
-            if (k >= w) push(k - w);
-            if (k < n - w) push(k + w);
-          }
-        };
-        fill();
-        let filled = 0;
-        for (let z = 0; z < n; z++) filled += bg[z];
-        if (filled > n * 0.9) {
-          // Probably a white garment: only remove pure white.
-          T = 252;
-          bg.fill(0);
-          fill();
-        }
-        for (let m = 0; m < n; m++) {
-          if (bg[m]) {
-            p[m * 4 + 3] = 0;
-            continue;
-          }
-          const cx = m % w;
-          const edge = (cx > 0 && bg[m - 1]) || (cx < w - 1 && bg[m + 1]) || (m >= w && bg[m - w]) || (m < n - w && bg[m + w]);
-          if (edge) {
-            const mn = Math.min(p[m * 4], p[m * 4 + 1], p[m * 4 + 2]);
-            if (mn > 180) p[m * 4 + 3] = Math.round(255 * Math.min(1, (255 - mn) / 75));
-          }
-        }
-        x.putImageData(d, 0, 0);
-        resolve(cv.toDataURL("image/png"));
-      } catch {
-        resolve(false);
-      }
-    };
-    im.onerror = () => resolve(false);
-    im.src = sized(src);
-  });
-  cache.set(src, job);
-  return job;
 }

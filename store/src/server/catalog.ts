@@ -1,7 +1,8 @@
 import "server-only";
-import { and, asc, eq, inArray, notLike, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, notLike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Brand } from "@/lib/brand";
+import { isColourOption } from "@/lib/storefront";
 import { inferProductType, mapShopifyProduct, type PrintfulMatch, type ShopifyProduct } from "./catalog-import";
 import { getSyncProduct, listSyncProducts } from "./printful";
 
@@ -47,6 +48,30 @@ export async function listProducts(brands: Brand[], productType?: string) {
       ),
     )
     .orderBy(asc(schema.products.sortOrder), asc(schema.products.title));
+}
+
+/**
+ * Each product's colours with their photo, in the shop's order. Products without colours get their first photo.
+ * Pass the few products needed, or leave ids out for all of them (the admin's picker).
+ */
+export async function colourPhotos(products: { id: string; optionNames: string[]; images: string[] }[], ids?: string[]) {
+  const rows = await db
+    .select({ productId: schema.variants.productId, options: sql<string>`min(${schema.variants.options})`, photo: schema.variants.imageUrl })
+    .from(schema.variants)
+    .where(and(isNotNull(schema.variants.imageUrl), ids ? inArray(schema.variants.productId, ids) : undefined))
+    .groupBy(schema.variants.productId, schema.variants.imageUrl)
+    .orderBy(sql`min(${schema.variants.position})`);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const out = new Map<string, { colour: string; photo: string }[]>();
+  for (const r of rows) {
+    const index = byId.get(r.productId)?.optionNames.findIndex(isColourOption) ?? -1;
+    if (index < 0 || !r.photo) continue;
+    const list = out.get(r.productId) ?? [];
+    const colour = (JSON.parse(r.options) as string[])[index];
+    if (colour && !list.some((c) => c.colour === colour)) out.set(r.productId, [...list, { colour, photo: r.photo }]);
+  }
+  for (const p of products) if (!out.has(p.id) && p.images[0]) out.set(p.id, [{ colour: "", photo: p.images[0] }]);
+  return out;
 }
 
 /**

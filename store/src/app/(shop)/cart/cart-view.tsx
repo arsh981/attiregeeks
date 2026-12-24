@@ -17,12 +17,12 @@ export function CartView({ currency, countries }: { currency: string; countries:
   const subtotal = items.reduce((s, i) => s + i.priceCents * i.quantity, 0);
   const states = STATES[country];
 
-  if (!ready) return <p className="py-16 text-center text-white/60">Loading your cart…</p>;
+  if (!ready) return <p className="py-16 text-center text-mute">Loading your cart…</p>;
   if (!items.length)
     return (
       <div className="py-16 text-center">
-        <p className="text-white/60">Your cart is empty.</p>
-        <Link href="/collections/all" className="btn-neon mt-6">
+        <p className="text-mute">Your cart is empty.</p>
+        <Link href="/collections/all" className="btn-shop mt-6">
           Start shopping
         </Link>
       </div>
@@ -30,20 +30,20 @@ export function CartView({ currency, countries }: { currency: string; countries:
 
   return (
     <div className="grid gap-10 md:grid-cols-[1fr_360px]">
-      <ul className="divide-y divide-white/10">
+      <ul className="divide-y divide-line">
         {items.map((i) => (
           <li key={i.variantId} className="flex gap-4 py-5">
-            <Link href={`/products/${i.handle}`} className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-[#dfe6ff]">
+            <Link href={`/products/${i.handle}`} className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-tile">
               {/* eslint-disable-next-line @next/next/no-img-element -- CDN images */}
               {i.imageUrl && <img src={i.imageUrl} alt="" className="h-full w-full object-cover" />}
             </Link>
             <div className="min-w-0 flex-1">
-              <Link href={`/products/${i.handle}`} className="font-medium text-white">
+              <Link href={`/products/${i.handle}`} className="font-medium text-bark">
                 {i.title}
               </Link>
-              {i.variantTitle !== "Default Title" && <div className="text-sm text-white/60">{i.variantTitle}</div>}
+              {i.variantTitle !== "Default Title" && <div className="text-sm text-mute">{i.variantTitle}</div>}
               <div className="mt-3 flex items-center gap-3">
-                <div className="flex items-center rounded-full border border-white/25">
+                <div className="flex items-center rounded-full border border-line">
                   <button type="button" aria-label="One fewer" className="px-3 py-1" onClick={() => setQuantity(i.variantId, i.quantity - 1)}>
                     −
                   </button>
@@ -52,7 +52,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
                     +
                   </button>
                 </div>
-                <button type="button" className="text-sm text-white/60 underline" onClick={() => setQuantity(i.variantId, 0)}>
+                <button type="button" className="text-sm text-mute underline" onClick={() => setQuantity(i.variantId, 0)}>
                   Remove
                 </button>
               </div>
@@ -63,7 +63,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
       </ul>
 
       <form
-        className="panel-neon h-fit space-y-4 p-6"
+        className="shop-panel h-fit space-y-4 p-6"
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
@@ -79,7 +79,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
           });
         }}
       >
-        <div className="flex justify-between font-semibold text-white">
+        <div className="flex justify-between font-semibold text-bark">
           <span>Subtotal</span>
           <span>{formatMoney(subtotal, currency)}</span>
         </div>
@@ -91,7 +91,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
               setCountry(e.target.value);
               setState("");
             }}
-            className="field-dark"
+            className="shop-field"
           >
             {countries.map((c) => (
               <option key={c.code} value={c.code}>
@@ -103,7 +103,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
         {states && (
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{country === "CA" ? "Province" : "State"}</span>
-            <select required value={state} onChange={(e) => setState(e.target.value)} className="field-dark">
+            <select required value={state} onChange={(e) => setState(e.target.value)} className="shop-field">
               <option value="">Choose…</option>
               {states.map(([code, name]) => (
                 <option key={code} value={code}>
@@ -113,13 +113,13 @@ export function CartView({ currency, countries }: { currency: string; countries:
             </select>
           </label>
         )}
-        <label className="flex items-start gap-2 text-xs text-white/75">
-          <input type="checkbox" checked={remindMe} onChange={(e) => setRemindMe(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#4fc3ff]" />
+        <label className="flex items-start gap-2 text-xs text-mute">
+          <input type="checkbox" checked={remindMe} onChange={(e) => setRemindMe(e.target.checked)} className="mt-0.5 h-4 w-4 accent-bark" />
           <span>Email me a reminder if I don&apos;t finish checking out, plus new drops and offers. Unsubscribe any time.</span>
         </label>
-        <p className="text-xs text-white/60">Shipping is worked out for your country on the next page, where you can also pay in your own currency.</p>
-        {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
-        <button disabled={pending} className="btn-neon w-full py-4">
+        <p className="text-xs text-mute">Shipping is worked out for your country on the next page, where you can also pay in your own currency.</p>
+        {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
+        <button disabled={pending} className="btn-shop w-full py-4">
           {pending ? "Getting shipping prices…" : "Check out"}
         </button>
       </form>

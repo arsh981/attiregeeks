@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 
 /**
  * The homepage look, edited by the owner in /admin/theme and stored in the settings table.
- * Anything left blank falls back to the defaults below (what the site looked like when it moved off Shopify).
+ * Anything left blank falls back to the defaults below.
  * HERO_VIDEO_URL / HERO_VIDEO_MOBILE_URL / ANNOUNCEMENT_TEXT in Cloudflare still work, but a value saved here wins.
  */
 const link = z.string().trim().max(500);
@@ -14,9 +14,14 @@ const short = z.string().trim().max(200);
 
 export const tileSchema = z.object({ slug: short, title: short, image: link });
 
+/** One garment on the homepage rail. An empty colour means the product's first one. */
+export const railItemSchema = z.object({ handle: short, colour: short });
+
 export const themeSchema = z.object({
+  /** "stone" = Soft Stone (Dec 2026), "night" = the original dark neon look. The store emails follow it too. */
+  look: z.object({ style: z.enum(["stone", "night"]) }),
   announcement: z.object({ text: short, link }),
-  hero: z.object({ desktopVideo: link, mobileVideo: link, poster: link, buttonText: short, buttonLink: link }),
+  hero: z.object({ style: z.enum(["wardrobe", "video"]), rail: z.array(railItemSchema).max(16), desktopVideo: link, mobileVideo: link, poster: link, buttonText: short, buttonLink: link }),
   strip: z.object({
     eyebrow: short,
     title: short,
@@ -39,9 +44,24 @@ export const themeSchema = z.object({
 export type Theme = z.infer<typeof themeSchema>;
 export type ThemeTile = z.infer<typeof tileSchema>;
 
+/** The Essentials hoodies first, then graphic pieces. Their cut-out pictures are ready-made in wardrobe-hero.tsx. */
+const DEFAULT_RAIL = [
+  { handle: "attiregeeks-originals-hoodie", colour: "Charcoal Melange" },
+  { handle: "attiregeeks-i-am-the-danger-edition", colour: "Burgundy" },
+  { handle: "attiregeeks-original-never-stop-trying-edition", colour: "Bottle green" },
+  { handle: "attiregeeks-originals", colour: "White" },
+  { handle: "attiregeeks-x-champion-tie-dye-hoodie", colour: "Navy" },
+  { handle: "attiregeeks-stay-weird-edition", colour: "Black" },
+  { handle: "heart-t-shirt-1", colour: "Sage" },
+  { handle: "urban-dreamscape-hoodie", colour: "Bone" },
+  { handle: "black-heart-t-shirt", colour: "Heather Natural" },
+  { handle: "push-your-limits-hoodie", colour: "Carbon Grey" },
+];
+
 export const DEFAULT_THEME: Theme = {
+  look: { style: "stone" },
   announcement: { text: "Made to order · Ships worldwide · 14-day returns", link: "/collections/all" },
-  hero: { desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
+  hero: { style: "wardrobe", rail: DEFAULT_RAIL, desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
   strip: {
     eyebrow: "Believe in God",
     title: "Faith-inspired streetwear",
