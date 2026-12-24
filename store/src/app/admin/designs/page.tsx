@@ -7,7 +7,7 @@ import { botSettings, designBotEnabled, draftsForAdmin, PER_DAY_CHOICES, perDay,
 import { storeCurrency } from "@/server/config";
 import { formatMoney } from "@/lib/money";
 import { ActionForm } from "../ui";
-import { approveAllAction, checkDesignsAction, checkStyleSamplesAction, redoPhotosAction, setMockupViewAction, startStyleSamplesAction, decideDesignAction, makeDesignsNowAction, remakeWaitingAction, retryFailedAction, setDesignPriceAction, setDesignPricesAction, setPerDayAction } from "./actions";
+import { setPausedAction, approveAllAction, checkDesignsAction, checkStyleSamplesAction, redoPhotosAction, setMockupViewAction, startStyleSamplesAction, decideDesignAction, makeDesignsNowAction, remakeWaitingAction, retryFailedAction, setDesignPriceAction, setDesignPricesAction, setPerDayAction } from "./actions";
 
 export const metadata = { title: "Designs", robots: { index: false } };
 
@@ -52,6 +52,12 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
         Approve puts a design live; Skip deletes it from Printful and the shop.
         {designBotEnabled() ? "" : " The bot is currently off (DESIGN_BOT=0 or Printful not connected)."}
       </p>
+
+      <form action={setPausedAction} className={`mt-4 flex flex-wrap items-center gap-3 rounded-xl p-4 text-sm ${settings.paused ? "bg-amber-50 text-amber-900" : "bg-white ring-1 ring-black/5"}`}>
+        <input type="hidden" name="paused" value={settings.paused ? "0" : "1"} />
+        <p className="font-semibold">{settings.paused ? "The bot is paused: no new designs are made. Photos of the existing designs still get finished." : "The bot is making new designs every day."}</p>
+        <button className="rounded-full bg-ink px-4 py-2 font-semibold text-white hover:bg-black/80">{settings.paused ? "Resume the bot" : "Pause the bot"}</button>
+      </form>
 
       <div className="mt-4 flex flex-wrap items-start gap-3">
         <ActionForm action={approveAllAction} submit={`Approve all ${waitingCount} waiting${cat ? ` ${category(cat)!.label}` : ""}`} pendingText="Approving…" className="space-y-2">

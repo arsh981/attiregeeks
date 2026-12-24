@@ -22,6 +22,14 @@ export function printfulEnabled() {
   return !!process.env.PRINTFUL_API_TOKEN;
 }
 
+/** Printful calls made by this Worker instance; the design bot reads it to stay under Printful's limit (120 a minute). */
+export const printfulCalls = { count: 0 };
+
+/** True for Printful's "too many requests" answer, whether it came as a 429 or inside a failed task. */
+export function isRateLimited(e: unknown) {
+  return (e instanceof PrintfulError && e.status === 429) || (e instanceof Error && /too many requests|rate limit/i.test(e.message));
+}
+
 export async function printful<T>(
   path: string,
   init: { method?: string; body?: unknown; storeId?: string | null } = {},
@@ -29,6 +37,7 @@ export async function printful<T>(
   const token = process.env.PRINTFUL_API_TOKEN;
   if (!token) throw new PrintfulError("Printful isn't set up yet (PRINTFUL_API_TOKEN)", 0);
   const storeId = init.storeId === undefined ? process.env.PRINTFUL_STORE_ID : init.storeId;
+  printfulCalls.count++;
   const res = await fetch(`${BASE}${path}`, {
     method: init.method ?? "GET",
     headers: {
