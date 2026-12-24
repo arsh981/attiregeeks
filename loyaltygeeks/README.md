@@ -25,7 +25,7 @@ Next.js 16 (App Router, server actions) · TypeScript · Tailwind CSS 4 · Postg
 ```bash
 cp .env.example .env          # set DATABASE_URL (Postgres 14+)
 npm install
-npm run db:migrate
+npm run db:migrate   # applies every migration not yet run, whatever its date
 npm run db:seed               # demo café: owner@demo.test / demo1234, franchisee kits@demo.test / demo1234
 npm run dev                   # http://localhost:3000
 ```
@@ -53,9 +53,9 @@ The app runs as its own Cloudflare Worker named `loyaltygeeks` (built with OpenN
 
 1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Import a repository**. Pick this repo and set:
    - **Root directory**: `loyaltygeeks`
-   - **Build command**: `npx drizzle-kit migrate && npx opennextjs-cloudflare build`
+   - **Build command**: `npx opennextjs-cloudflare build` (its `npm run build` runs `scripts/migrate.mjs` first, so code never goes live before its database changes)
    - **Deploy command**: `npx opennextjs-cloudflare deploy`
-   - **Build variables**: `DATABASE_URL` (for migrations) and `BASE_PATH=/loyalty`, `ALLOWED_ORIGINS=hub.attiregeeks.com` (read at build time).
+   - **Build variables**: `DATABASE_URL` (required for migrations; without it the build skips them) and `BASE_PATH=/loyalty`, `ALLOWED_ORIGINS=hub.attiregeeks.com` (read at build time).
 2. Worker **Settings > Variables and Secrets** (type *Secret*): `DATABASE_URL`, `CRON_SECRET`, and any keys from `.env.example` you use. Plain settings (`BASE_PATH`, `APP_URL`, `ALLOWED_ORIGINS`, `HUB_URL`) are in `wrangler.jsonc`.
 3. The daily automations run from the cron trigger in `wrangler.jsonc` (17:00 UTC), which calls `/api/cron/automations` inside the Worker with `CRON_SECRET`.
 4. In the hub Worker (repo `arsh981/signage`, `cloudflare/worker.js`), point the `/loyalty` proxy at this Worker's `*.workers.dev` address.
