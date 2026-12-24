@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { db, schema } from "@/db";
 import { CATEGORIES } from "@/lib/design/categories";
@@ -88,7 +88,7 @@ describe("design bot", () => {
     await resetDb();
     await db.delete(schema.designDrafts);
     await db.delete(schema.settings);
-    await bot.saveBotSettings({ pauseAppliedAt: "2026-12-01T00:00:00Z" }); // not paused unless a test says so
+    await bot.saveBotSettings({ pauseAppliedAt: "2026-12-01T00:00:00Z", removeBots: { mode: "delete", at: "2026-12-01T00:00:00Z", done: "2026-12-01T00:00:00Z" } }); // not paused unless a test says so
     r2.clear();
     sent.length = 0;
     calls.length = 0;
@@ -399,12 +399,46 @@ describe("design bot", () => {
 
   it("pauses new designs once (Arsh, Dec 24) and resumes from the admin setting", async () => {
     await db.delete(schema.settings);
-    await bot.saveBotSettings({ perDay: 5 });
+    await bot.saveBotSettings({ perDay: 5, removeBots: { mode: "delete", at: "x", done: "x" } });
     expect(await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"))).toMatchObject({ paused: true });
     expect(await db.select().from(schema.designDrafts)).toHaveLength(0);
     await bot.saveBotSettings({ paused: false });
     await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
     expect(await db.select().from(schema.designDrafts)).toHaveLength(5);
+  });
+
+  it("removes all bot products: hide keeps them in Printful, delete removes them everywhere", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.approveAllWaiting();
+    const productIds = (await db.select().from(schema.designDrafts)).map((d) => d.productId!);
+    expect(await bot.removeBotProducts("hide")).toEqual({ left: 0, kept: [] });
+    const hidden = await db.select().from(schema.products).where(inArray(schema.products.id, productIds));
+    expect(hidden).toHaveLength(5);
+    expect(hidden.every((p) => !p.visible)).toBe(true);
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    await db.update(schema.designDrafts).set({ status: "approved" });
+    calls.length = 0;
+    expect((await bot.removeBotProducts("delete", 3)).left).toBe(2);
+    expect((await bot.removeBotProducts("delete", 3)).left).toBe(0);
+    expect(await db.select().from(schema.products).where(inArray(schema.products.id, productIds))).toHaveLength(0);
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(5);
+  });
+
+  it("deletes every bot product once (Arsh chose delete, Dec 24) and stays paused", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.approveAllWaiting();
+    await db.delete(schema.settings);
+    await bot.saveBotSettings({ pauseAppliedAt: "x" });
+    expect(await bot.runDesignBot(new Date("2026-12-24T07:00:00Z"))).toMatchObject({ removed: { mode: "delete", left: 0, kept: 0 } });
+    expect((await db.select().from(schema.designDrafts)).every((d) => d.status === "skipped" && !d.productId)).toBe(true);
+    expect((await bot.botSettings()).paused).toBe(true);
+    expect((await bot.botSettings()).removeBots?.done).toBeTruthy();
+    // Later runs don't delete again or make new designs.
+    expect(await bot.runDesignBot(new Date("2026-12-24T07:20:00Z"))).toMatchObject({ paused: true });
+    expect((await db.select().from(schema.designDrafts)).filter((d) => d.status !== "skipped")).toHaveLength(0);
   });
 
   it("is off with DESIGN_BOT=0", async () => {

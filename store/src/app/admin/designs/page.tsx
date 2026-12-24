@@ -53,6 +53,25 @@ export default async function AdminDesigns({ searchParams }: PageProps<"/admin/d
         {designBotEnabled() ? "" : " The bot is currently off (DESIGN_BOT=0 or Printful not connected)."}
       </p>
 
+      {settings.removeBots && (
+        <div className="mt-4 rounded-xl bg-white p-4 text-sm ring-1 ring-black/5">
+          <p className="font-semibold">
+            {settings.removeBots.done
+              ? "All bot products were deleted from the shop and Printful."
+              : "Deleting all bot products from the shop and Printful, about 40 every 20 minutes…"}
+          </p>
+          {!!settings.removeBots.kept?.length && (
+            <>
+              <p className="mt-2 text-black/60">Kept because an open order still needs them (delete them in Products once the order ships):</p>
+              <ul className="mt-1 list-disc pl-5 text-black/60">
+                {settings.removeBots.kept.map((k) => (
+                  <li key={k}>{k}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
       <form action={setPausedAction} className={`mt-4 flex flex-wrap items-center gap-3 rounded-xl p-4 text-sm ${settings.paused ? "bg-amber-50 text-amber-900" : "bg-white ring-1 ring-black/5"}`}>
         <input type="hidden" name="paused" value={settings.paused ? "0" : "1"} />
         <p className="font-semibold">{settings.paused ? "The bot is paused: no new designs are made. Photos of the existing designs still get finished." : "The bot is making new designs every day."}</p>
