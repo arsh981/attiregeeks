@@ -1,6 +1,6 @@
 import "server-only";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { CATEGORIES, category as findCategory, type Category } from "@/lib/design/categories";
 import { designSvg, pickLayout, type Ink, type Phrase } from "@/lib/design/layouts";
@@ -100,6 +100,9 @@ type Blank = {
   /** The neck label placement that goes with a DTG front ("label_inside"), or null when the blank has none. */
   labelType: string | null;
   printfile: { width: number; height: number; dpi: number };
+  /** Printful's mockup styles and views for this blank (from the printfiles call). */
+  optionGroups: string[];
+  mockupOptions: string[];
   variants: { id: number; color: string; size: string; dark: boolean }[];
 };
 
@@ -121,7 +124,7 @@ export async function loadBlank(garment: Garment): Promise<Blank> {
   const placement = ["front_large", "front", "default"].find((t) => types.includes(t)) ?? "front";
   // Printful refuses the DTF label ("label_inside_dtf") next to a DTG front, so use the DTG inside label.
   const labelType = types.includes("label_inside") ? "label_inside" : null;
-  const pf = await printful<{ printfiles: { printfile_id: number; width: number; height: number; dpi: number }[]; variant_printfiles: { variant_id: number; placements: Record<string, number> }[] }>(
+  const pf = await printful<{ printfiles: { printfile_id: number; width: number; height: number; dpi: number }[]; variant_printfiles: { variant_id: number; placements: Record<string, number> }[]; option_groups?: string[]; options?: string[] }>(
     `/mockup-generator/printfiles/${productId}`,
   );
   const pfId = pf.variant_printfiles.find((v) => v.placements[placement])?.placements[placement];
@@ -139,7 +142,7 @@ export async function loadBlank(garment: Garment): Promise<Blank> {
     .sort((a, b) => chosen.indexOf(a.color!) - chosen.indexOf(b.color!))
     .map((v) => ({ id: v.id, color: v.color!, size: v.size!, dark: luminanceDark(v.color_code) ?? isDarkGarment(v.color) }));
   if (!variants.length) throw new Error(`No colours to use on Printful product ${productId}`);
-  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", placement, labelType, printfile, variants };
+  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", placement, labelType, printfile, optionGroups: pf.option_groups ?? [], mockupOptions: pf.options ?? [], variants };
 }
 
 /** Same price the shop already charges for that exact blank, size and colour; else a sensible default. */
@@ -200,9 +203,10 @@ export function descriptionHtml(p: Phrase, cat: Category, blankDescription: stri
  * starts a little lower (chest height) and fills more of the width; the hoodie's art
  * stays clear of the front pocket.
  */
-export const PLACEMENT: Record<Garment, { maxWidth: number; top: number; bottom: number }> = {
+export const PLACEMENT: Record<Garment, { maxWidth: number; top: number; bottom: number; valign?: number }> = {
   tee: { maxWidth: 0.8, top: 0.09, bottom: 0.62 },
-  hoodie: { maxWidth: 0.82, top: 0.12, bottom: 0.62 },
+  // Hoodies: as wide as the print area allows, and short designs sit lower on the chest instead of under the hood.
+  hoodie: { maxWidth: 0.98, top: 0.08, bottom: 0.8, valign: 0.45 },
 };
 
 /** A variant's files: the design on the front, plus the logo neck label when the blank takes one. */
@@ -311,23 +315,54 @@ async function addHiddenProduct(input: { phrase: Phrase; cat: Category; garment:
 
 // ---- Mockups ----------------------------------------------------------------
 
+/** The files a mockup shows: the front design, plus our logo on the inside neck label so the label photo shows it. */
+function mockupFiles(blank: Blank, url: string, dark: boolean, withLabel: boolean) {
+  const { width, height } = blank.printfile;
+  const files: Record<string, unknown>[] = [{ placement: blank.placement, image_url: url, position: { area_width: width, area_height: height, width, height, top: 0, left: 0 } }];
+  if (withLabel && blank.labelType) files.push({ placement: blank.labelType, image_url: appUrl(`/media/design/logo-${dark ? "white" : "black"}.png`) });
+  return files;
+}
+
+/** Creates a Printful mockup task; if Printful refuses the label picture, tries again without it. */
+async function createMockupTask(blank: Blank, body: Record<string, unknown>, url: string, dark: boolean) {
+  const send = (withLabel: boolean) =>
+    printful<{ task_key: string }>(`/mockup-generator/create-task/${blank.productId}`, { method: "POST", body: { format: "jpg", width: 2000, ...body, files: mockupFiles(blank, url, dark, withLabel) } });
+  try {
+    return await send(true);
+  } catch (e) {
+    if (!(e instanceof PrintfulError) || e.status === 429 || !blank.labelType) throw e;
+    return send(false);
+  }
+}
+
+// With no style picked: a model / flat photo of the front, plus the back and the inside label.
+const PREFERRED_GROUPS = [/^men'?s$/i, /lifestyle/i, /flat/i, /ghost/i];
+const DEFAULT_VIEW = /^(front|back)$|label/i;
+
+function defaultParams(blank: Pick<Blank, "optionGroups" | "mockupOptions">) {
+  const groups = PREFERRED_GROUPS.flatMap((re) => blank.optionGroups.filter((g) => re.test(g))).slice(0, 2);
+  const options = blank.mockupOptions.filter((o) => DEFAULT_VIEW.test(o));
+  return { ...(groups.length ? { option_groups: groups } : {}), ...(options.length ? { options } : {}) };
+}
+
+/** Option groups and options to ask Printful for, from the chosen views. */
+function viewParams(views: MockupStyle[] | undefined) {
+  if (!views?.length) return {};
+  const groups = [...new Set(views.map((v) => v.group))];
+  const options = [...new Set(views.map((v) => v.option).filter((o): o is string => !!o))];
+  return { option_groups: groups, ...(options.length ? { options } : {}) };
+}
+
 /** One Printful mockup task per ink (one variant per colour). Returns "task1,task2". */
 async function startMockups(blank: Blank, files: { dark?: string; light?: string }) {
   const keys: string[] = [];
-  const { width, height } = blank.printfile;
+  const views = (await botSettings()).mockupViews?.[blank.garment];
   for (const shade of ["dark", "light"] as const) {
     const url = files[shade];
     if (!url) continue;
     const perColour = new Map<string, number>();
     for (const v of blank.variants) if (v.dark === (shade === "dark") && !perColour.has(v.color)) perColour.set(v.color, v.id);
-    const task = await printful<{ task_key: string }>(`/mockup-generator/create-task/${blank.productId}`, {
-      method: "POST",
-      body: {
-        variant_ids: [...perColour.values()],
-        format: "jpg",
-        files: [{ placement: blank.placement, image_url: url, position: { area_width: width, area_height: height, width, height, top: 0, left: 0 } }],
-      },
-    });
+    const task = await createMockupTask(blank, { variant_ids: [...perColour.values()], ...(views?.length ? viewParams(views) : defaultParams(blank)) }, url, shade === "dark");
     keys.push(task.task_key);
   }
   return keys.join(",") || null;
@@ -341,36 +376,58 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
     if (budget.starts <= 0) return false;
     budget.starts--;
     const mockupTask = await startMockups(await blanks(d.garment), d.files);
-    await db.update(schema.designDrafts).set({ mockupTask, error: null }).where(eq(schema.designDrafts.id, d.id));
+    await db.update(schema.designDrafts).set({ mockupTask, error: d.error === REDO_PHOTOS ? REDO_PHOTOS : null }).where(eq(schema.designDrafts.id, d.id));
     return false;
   }
-  const results = [];
+  const results: MockupResult[] = [];
+  const firstOfTask: MockupResult[] = []; // one per ink (dark / light), for the extra views
   for (const key of d.mockupTask.split(",")) {
-    const t = await printful<{ status: string; error?: string; mockups?: { variant_ids: number[]; mockup_url: string }[] }>(`/mockup-generator/task?task_key=${encodeURIComponent(key)}`);
+    const t = await printful<{ status: string; error?: string; mockups?: MockupResult[] }>(`/mockup-generator/task?task_key=${encodeURIComponent(key)}`);
     if (t.status === "pending") return false;
     if (t.status !== "completed") throw new Error(`Mockups failed: ${t.error ?? t.status}`);
+    if (t.mockups?.[0]) firstOfTask.push(t.mockups[0]);
     results.push(...(t.mockups ?? []));
   }
   const bucket = mediaBucket();
   const variants = await db.select().from(schema.variants).where(eq(schema.variants.productId, d.productId));
   const images: string[] = [];
   const byColour = new Map<string, string>();
-  for (const [i, m] of results.entries()) {
-    let url = m.mockup_url;
-    if (bucket) {
-      const res = await fetch(m.mockup_url);
-      if (res.ok) {
-        const key = `designs/${d.day}/${d.phraseId}-mockup-${i + 1}.jpg`;
-        await bucket.put(key, await res.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
-        url = `/uploads/${key}`;
-      }
-    }
+  const views = (await botSettings()).mockupViews?.[d.garment] ?? [];
+  const stamp = Date.now().toString(36);
+  let n = 0;
+  // The file name says the colour and side ("…-black-back.jpg") so the product page can label the photo.
+  const colourOf = (m: MockupResult) => variants.find((v) => v.printfulVariantId != null && m.variant_ids.includes(v.printfulVariantId))?.options[0];
+  const keep = async (src: string, tag = "") => {
+    if (!bucket) return src;
+    const res = await fetch(src);
+    if (!res.ok) return src;
+    const key = `designs/${d.day}/${d.phraseId}-mockup-${stamp}-${++n}${tag ? `-${tag}` : ""}.jpg`;
+    await bucket.put(key, await res.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
+    return `/uploads/${key}`;
+  };
+  const pick = (m: MockupResult, v: MockupStyle) => m.extra?.find((x) => x.option_group === v.group && (!v.option || x.option === v.option))?.url;
+  // No style picked: the front in the most modern group Printful gave us, then the back and the label.
+  const rank = (g = "") => {
+    const i = PREFERRED_GROUPS.findIndex((re) => re.test(g));
+    return i < 0 ? 99 : i;
+  };
+  const auto = (m: MockupResult, re: RegExp) => [...(m.extra ?? [])].filter((x) => re.test(x.option ?? x.title ?? "")).sort((a, b) => rank(a.option_group) - rank(b.option_group))[0]?.url;
+  // One main photo per colour first, then the extra views (back, label…) of each ink once.
+  const extras: string[] = [];
+  for (const m of results) {
+    const url = await keep((views[0] ? pick(m, views[0]) : auto(m, /^front$/i)) ?? m.mockup_url, [slugify(colourOf(m) ?? ""), "front"].filter(Boolean).join("-"));
     images.push(url);
     for (const vid of m.variant_ids) {
       const colour = variants.find((v) => v.printfulVariantId === vid)?.options[0];
       if (colour) byColour.set(colour, url);
     }
   }
+  for (const m of firstOfTask) {
+    const srcs = views.length ? views.slice(1).map((v) => [pick(m, v), /back/i.test(v.option ?? "") ? "back" : /label/i.test(v.option ?? "") ? "label" : ""]) : [[auto(m, /^back$/i), "back"], [auto(m, /label/i), "label"]];
+    const colour = slugify(colourOf(m) ?? "");
+    for (const [src, view] of srcs) if (src) extras.push(await keep(src, [colour, view].filter(Boolean).join("-")));
+  }
+  images.push(...extras);
   await db.batch([
     db.update(schema.products).set({ images, updatedAt: new Date() }).where(eq(schema.products.id, d.productId)),
     ...[...byColour].map(([colour, url]) =>
@@ -380,8 +437,125 @@ async function collectMockups(d: Draft, blanks: BlankCache, budget: { starts: nu
         .where(and(eq(schema.variants.productId, d.productId!), inArray(schema.variants.id, variants.filter((v) => v.options[0] === colour).map((v) => v.id)))),
     ),
     ...(d.status === "draft" ? [db.update(schema.designDrafts).set({ status: "ready" }).where(eq(schema.designDrafts.id, d.id))] : []),
+    ...(d.error === REDO_PHOTOS ? [db.update(schema.designDrafts).set({ error: null }).where(eq(schema.designDrafts.id, d.id))] : []),
   ]);
   return true;
+}
+
+// ---- Mockup styles ----------------------------------------------------------
+
+type MockupResult = { variant_ids: number[]; mockup_url: string; extra?: { title?: string; url: string; option?: string; option_group?: string }[] };
+
+/** Starts one Printful task per garment that photographs a recent design in every mockup style Printful has. */
+export async function startStyleSamples() {
+  const settings = await botSettings();
+  const samples = { ...settings.styleSamples };
+  const blanks = blankCache();
+  for (const garment of ["tee", "hoodie"] as const) {
+    const [d] = await db
+      .select()
+      .from(schema.designDrafts)
+      .where(and(eq(schema.designDrafts.garment, garment), inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved"])))
+      .orderBy(desc(schema.designDrafts.createdAt))
+      .limit(1);
+    const url = d?.files.dark ?? d?.files.light;
+    if (!url) {
+      samples[garment] = { at: new Date().toISOString(), error: `No ${GARMENT_LABEL[garment].toLowerCase()} design to photograph yet.` };
+      continue;
+    }
+    const blank = await blanks(garment);
+    const pf = await printful<{ option_groups?: string[] }>(`/mockup-generator/printfiles/${blank.productId}`);
+    const variant = blank.variants.find((v) => v.dark === !!d.files.dark) ?? blank.variants[0];
+    const task = await createMockupTask(blank, { variant_ids: [variant.id], option_groups: pf.option_groups ?? [] }, url, variant.dark);
+    samples[garment] = { task: task.task_key, at: new Date().toISOString() };
+  }
+  await saveBotSettings({ styleSamples: samples });
+  return samples;
+}
+
+/** Collects finished style samples into R2. Returns true while some are still being made. */
+export async function collectStyleSamples() {
+  const settings = await botSettings();
+  const samples = { ...settings.styleSamples };
+  let pending = false;
+  let changed = false;
+  for (const garment of ["tee", "hoodie"] as const) {
+    const s = samples[garment];
+    if (!s?.task || s.images) continue;
+    const t = await printful<{ status: string; error?: string; mockups?: MockupResult[] }>(`/mockup-generator/task?task_key=${encodeURIComponent(s.task)}`);
+    if (t.status === "pending") {
+      pending = true;
+      continue;
+    }
+    changed = true;
+    if (t.status !== "completed") {
+      samples[garment] = { ...s, error: t.error ?? t.status };
+      continue;
+    }
+    const found: StyleSample[] = [];
+    const seen = new Set<string>();
+    for (const m of t.mockups ?? []) {
+      // The main picture repeats one of the styles below, so only the labelled extras are kept.
+      seen.add(m.mockup_url);
+      for (const x of m.extra ?? []) {
+        if (seen.has(x.url) || !x.option_group) continue;
+        seen.add(x.url);
+        found.push({ group: x.option_group, option: x.option ?? x.title ?? "", url: x.url });
+      }
+    }
+    const bucket = mediaBucket();
+    const stamp = Date.now();
+    const images: StyleSample[] = [];
+    for (const [i, img] of found.entries()) {
+      let url = img.url;
+      if (bucket) {
+        const res = await fetch(img.url);
+        if (res.ok) {
+          const key = `designs/styles/${garment}-${stamp}-${i + 1}.jpg`;
+          await bucket.put(key, await res.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
+          url = `/uploads/${key}`;
+        }
+      }
+      images.push({ ...img, url });
+    }
+    samples[garment] = { at: s.at, images };
+  }
+  if (changed) await saveBotSettings({ styleSamples: samples });
+  return pending;
+}
+
+/**
+ * Sets the photo views for one garment: "main" makes a view the main photo (one per colour), "add"/"remove"
+ * toggle it as an extra gallery photo (back, label…), "reset" goes back to Printful's default photo.
+ */
+export async function setMockupView(garment: Garment, op: "main" | "add" | "remove" | "reset", view?: MockupStyle) {
+  const all = { ...(await botSettings()).mockupViews };
+  const same = (a: MockupStyle) => !!view && a.group === view.group && (a.option ?? "") === (view.option ?? "");
+  let list = all[garment] ?? [];
+  if (op === "reset") list = [];
+  else if (op === "main" && view) list = [view, ...list.slice(1).filter((v) => !same(v))];
+  else if (op === "add" && view) {
+    if (!list.length) throw new Error("Pick a main photo first, then add extra views.");
+    if (!list.some(same)) list = [...list, view];
+  } else if (op === "remove") list = [list[0], ...list.slice(1).filter((v) => !same(v))].filter(Boolean);
+  if (list.length) all[garment] = list;
+  else delete all[garment];
+  await saveBotSettings({ mockupViews: all });
+}
+
+const REDO_PHOTOS = "Redoing photos in the new style";
+
+/** Queues waiting and live designs to be re-photographed in the chosen style. */
+export async function redoPhotos(garment?: Garment) {
+  const rows = (await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, ["ready", "emailed", "approved"]))).filter(
+    (d) => d.productId && (!garment || d.garment === garment),
+  );
+  // The old photos stay up until the new ones replace them; the marker puts the design back in the cron's queue.
+  for (let i = 0; i < rows.length; i += 50) {
+    const ids = rows.slice(i, i + 50).map((d) => d.id);
+    await db.update(schema.designDrafts).set({ mockupTask: null, error: REDO_PHOTOS }).where(inArray(schema.designDrafts.id, ids));
+  }
+  return rows.length;
 }
 
 // ---- The email --------------------------------------------------------------
@@ -441,7 +615,21 @@ async function draftCount() {
 }
 
 // How many drafts a day (Arsh chose 50 on Dec 19: 10 per category). Saved in settings from /admin/designs.
-type BotSettings = { perDay?: number; libraryDoneEmailedAt?: string; failNoticeDay?: string; teePrice?: number; hoodiePrice?: number };
+type MockupStyle = { group: string; option?: string };
+type StyleSample = { group: string; option: string; url: string };
+type BotSettings = {
+  perDay?: number;
+  libraryDoneEmailedAt?: string;
+  failNoticeDay?: string;
+  teePrice?: number;
+  hoodiePrice?: number;
+  /** Printful mockup views per garment: the first is the main photo (one per colour), the rest are added to the gallery (back, label…). None = Printful's default photo. */
+  mockupViews?: Partial<Record<Garment, MockupStyle[]>>;
+  /** Set once every design was queued for the sharper photos with back and label views (Dec 23). */
+  photosV2At?: string;
+  /** Sample photos of one design in every Printful style, so Arsh can pick one. */
+  styleSamples?: Partial<Record<Garment, { task?: string; at: string; images?: StyleSample[]; error?: string }>>;
+};
 export const PER_DAY_CHOICES = [5, 10, 25, 50];
 
 export async function botSettings(): Promise<BotSettings> {
@@ -533,22 +721,39 @@ export async function runDesignBot(now = new Date()) {
 
   // Mockups for every recent design that still has no pictures, whatever its status: emailed or
   // approved before the mockups came back still needs them. Oldest first, a few new tasks per run.
+  // One-off: re-photograph every design at 2000px with the back and label views (old photos stay meanwhile).
+  if (!(await botSettings()).photosV2At) {
+    const n = await redoPhotos();
+    await saveBotSettings({ photosV2At: now.toISOString() });
+    if (n) summary.redoPhotos = n;
+  }
   const since = dayOf(new Date(now.getTime() - 7 * 86_400_000));
   const waiting = (
     await db
       .select({ d: schema.designDrafts, images: schema.products.images })
       .from(schema.designDrafts)
       .leftJoin(schema.products, eq(schema.products.id, schema.designDrafts.productId))
-      .where(and(inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved"]), gte(schema.designDrafts.day, since)))
+      // Older designs only when "Redo photos" queued them.
+      .where(and(inArray(schema.designDrafts.status, ["draft", "ready", "emailed", "approved"]), or(gte(schema.designDrafts.day, since), eq(schema.designDrafts.error, REDO_PHOTOS))))
       .orderBy(schema.designDrafts.createdAt)
   )
-    .filter(({ d, images }) => d.productId && (d.status === "draft" || !images?.length || images.every((u) => u.endsWith(".png"))))
-    .map(({ d }) => d)
-    .slice(0, 60);
+    .filter(({ d, images }) => d.productId && (d.status === "draft" || d.error === REDO_PHOTOS || !images?.length || images.every((u) => u.endsWith(".png"))))
+    // Live designs being re-photographed first (shoppers see them), then new drafts, oldest first within each.
+    .map((w, i) => ({ ...w, rank: (w.d.status === "approved" ? 0 : w.d.status === "draft" ? 1 : 2) * 10_000 + i }))
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 120);
+  // Designs that already have real photos (being redone in a new style) keep them if Printful fails.
+  const hasPhotos = new Set(waiting.filter(({ images }) => images?.some((u) => !u.endsWith(".png"))).map(({ d }) => d.id));
+  try {
+    await collectStyleSamples();
+  } catch (e) {
+    console.error("style samples", e);
+  }
   const blanks = blankCache();
-  const budget = { starts: MOCKUP_STARTS() };
+  // Twice the usual starts while old photos are being redone (a 429 from Printful just stops the run).
+  const budget = { starts: MOCKUP_STARTS() * (waiting.some(({ d }) => d.error === REDO_PHOTOS) ? 2 : 1) };
   let collected = 0;
-  for (const d of waiting) {
+  for (const { d } of waiting) {
     try {
       if (await collectMockups(d, blanks, budget)) collected++;
     } catch (e) {
@@ -556,8 +761,11 @@ export async function runDesignBot(now = new Date()) {
       const slowDown = e instanceof PrintfulError && e.status === 429;
       if (slowDown) budget.starts = 0; // Printful's rate limit: try again next run, it isn't a real failure
       // Give up on mockups after a few days of real errors and fall back to the flat artwork.
-      if (!slowDown && now.getTime() - d.createdAt.getTime() > 3 * 86_400_000) await fallBackToArtwork(d, e);
-      else await db.update(schema.designDrafts).set({ mockupTask: null, error: slowDown ? null : e instanceof Error ? e.message : String(e) }).where(eq(schema.designDrafts.id, d.id));
+      if (!slowDown && !hasPhotos.has(d.id) && now.getTime() - d.createdAt.getTime() > 3 * 86_400_000) await fallBackToArtwork(d, e);
+      else {
+        const error = slowDown ? (hasPhotos.has(d.id) ? REDO_PHOTOS : null) : e instanceof Error ? e.message : String(e);
+        await db.update(schema.designDrafts).set({ mockupTask: null, error }).where(eq(schema.designDrafts.id, d.id));
+      }
     }
   }
   summary.mockups = collected;
@@ -716,8 +924,8 @@ export async function draftsForAdmin(filter: { status?: "waiting" | "decided"; c
  * Forgets failed drafts so their phrases go back into the library (and today's count),
  * then makes them again straight away. Returns what the new batch did.
  */
-export async function retryFailedDrafts(now = new Date(), limit = BATCH(), statuses: Draft["status"][] = ["failed"]) {
-  const failed = await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, statuses));
+export async function retryFailedDrafts(now = new Date(), limit = BATCH(), statuses: Draft["status"][] = ["failed"], garment?: Garment) {
+  const failed = (await db.select().from(schema.designDrafts).where(inArray(schema.designDrafts.status, statuses))).filter((d) => !garment || d.garment === garment);
   for (const d of failed) {
     if (d.printfulProductId) await printful(`/store/products/${d.printfulProductId}`, { method: "DELETE" }).catch(() => {});
     if (d.productId) await db.delete(schema.products).where(eq(schema.products.id, d.productId));

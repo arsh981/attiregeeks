@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin-auth";
-import { approveAllWaiting, decideDraft, designBotEnabled, draftsByIds, makeNextBatch, PER_DAY_CHOICES, retryFailedDrafts, runDesignBot, saveBotSettings, setDesignPrices, setDraftPrice } from "@/server/design-bot";
+import { approveAllWaiting, collectStyleSamples, decideDraft, designBotEnabled, draftsByIds, makeNextBatch, PER_DAY_CHOICES, redoPhotos, retryFailedDrafts, runDesignBot, saveBotSettings, setDesignPrices, setDraftPrice, setMockupView, startStyleSamples } from "@/server/design-bot";
 import type { ActionState } from "../actions";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -59,11 +59,12 @@ export async function retryFailedAction(_: ActionState): Promise<ActionState> {
 }
 
 /** Deletes the designs still waiting (Printful too) and makes them again with the current layout and placement. */
-export async function remakeWaitingAction(_: ActionState): Promise<ActionState> {
+export async function remakeWaitingAction(_: ActionState, form?: FormData): Promise<ActionState> {
   await requireAdmin();
   if (!designBotEnabled()) return { error: "The design bot is off (DESIGN_BOT=0) or Printful isn't connected." };
   try {
-    const r = await retryFailedDrafts(new Date(), undefined, ["draft", "ready", "emailed", "failed"]);
+    const garment = form?.get("garment") === "hoodie" ? "hoodie" : form?.get("garment") === "tee" ? "tee" : undefined;
+    const r = await retryFailedDrafts(new Date(), undefined, ["draft", "ready", "emailed", "failed"], garment);
     revalidatePath("/admin", "layout");
     if (!r.cleared) return { ok: "Nothing was waiting." };
     if (r.failed.length) return { error: `Removed ${r.cleared}. Made ${r.made} again. Problems: ${r.failed.slice(0, 3).join(" | ")}` };
@@ -118,4 +119,57 @@ export async function setPerDayAction(form: FormData) {
   const n = Number(form.get("perDay"));
   if (PER_DAY_CHOICES.includes(n)) await saveBotSettings({ perDay: n });
   revalidatePath("/admin/designs");
+}
+
+const garmentOf = (v: FormDataEntryValue | null) => (v === "hoodie" ? "hoodie" : v === "tee" ? "tee" : undefined);
+
+/** Photographs one recent tee and hoodie in every Printful mockup style. */
+export async function startStyleSamplesAction(_: ActionState): Promise<ActionState> {
+  await requireAdmin();
+  if (!designBotEnabled()) return { error: "The design bot is off (DESIGN_BOT=0) or Printful isn't connected." };
+  try {
+    await startStyleSamples();
+    revalidatePath("/admin/designs");
+    return { ok: "Printful is making the samples. Press Check samples in about a minute." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+export async function checkStyleSamplesAction(_: ActionState): Promise<ActionState> {
+  await requireAdmin();
+  try {
+    const pending = await collectStyleSamples();
+    revalidatePath("/admin/designs");
+    return pending ? { ok: "Still being made. Try again in a minute." } : { ok: "Samples are below." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+/** Main photo / extra gallery views for new tee or hoodie mockups. */
+export async function setMockupViewAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const garment = garmentOf(form.get("garment"));
+  const op = z.enum(["main", "add", "remove", "reset"]).safeParse(form.get("op"));
+  if (!garment || !op.success) return { error: "Unknown choice." };
+  try {
+    await setMockupView(garment, op.data, { group: String(form.get("group") ?? ""), option: String(form.get("option") ?? "") || undefined });
+    revalidatePath("/admin/designs");
+    return { ok: "Saved. New designs use it; press Redo photos to update the ones you have." };
+  } catch (e) {
+    return { error: msg(e) };
+  }
+}
+
+/** Re-photographs waiting and live designs in the chosen style (old photos stay until the new ones are in). */
+export async function redoPhotosAction(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  try {
+    const n = await redoPhotos(garmentOf(form.get("garment")));
+    revalidatePath("/admin/designs");
+    return { ok: `${n} designs queued. About 24 get new photos every hour.` };
+  } catch (e) {
+    return { error: msg(e) };
+  }
 }

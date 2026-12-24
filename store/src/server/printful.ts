@@ -275,6 +275,13 @@ export async function createStoreProduct(body: PrintfulNewSyncProduct) {
   return printful<{ id: number; external_id: string; name: string }>("/store/products", { method: "POST", body });
 }
 
+/** Delete a product from the Manual order / API store. Fine if it's already gone. */
+export async function deleteStoreProduct(id: string) {
+  await printful(`/store/products/${id}`, { method: "DELETE" }).catch((e) => {
+    if (!(e instanceof PrintfulError && (e.status === 404 || /not found/i.test(e.message)))) throw e;
+  });
+}
+
 /** Catalog info (type and description) for a blank product, e.g. "Unisex Hoodie". */
 export async function getCatalogProduct(productId: number) {
   return printful<{ product: { id: number; type_name?: string; type?: string; description?: string } }>(`/products/${productId}`);
