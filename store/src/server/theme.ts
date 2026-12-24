@@ -15,6 +15,8 @@ const short = z.string().trim().max(200);
 export const tileSchema = z.object({ slug: short, title: short, image: link });
 
 export const themeSchema = z.object({
+  /** "stone" = Soft Stone (Dec 2026), "night" = the original dark neon look. The store emails follow it too. */
+  look: z.object({ style: z.enum(["stone", "night"]) }),
   announcement: z.object({ text: short, link }),
   hero: z.object({ style: z.enum(["wardrobe", "video"]), desktopVideo: link, mobileVideo: link, poster: link, buttonText: short, buttonLink: link }),
   strip: z.object({
@@ -40,6 +42,7 @@ export type Theme = z.infer<typeof themeSchema>;
 export type ThemeTile = z.infer<typeof tileSchema>;
 
 export const DEFAULT_THEME: Theme = {
+  look: { style: "stone" },
   announcement: { text: "Made to order · Ships worldwide · 14-day returns", link: "/collections/all" },
   hero: { style: "wardrobe", desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
   strip: {

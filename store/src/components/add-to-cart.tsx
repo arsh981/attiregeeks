@@ -69,7 +69,7 @@ export function AddToCart(props: {
   return (
     <div className="space-y-5">
       <div>
-        <div className="flex items-baseline gap-3 text-xl text-bark">
+        <div className="flex items-baseline gap-3 price text-xl">
           {variant ? formatPrice(variant.priceCents, props.currency) : "Unavailable"}
           {variant?.compareAtCents && variant.compareAtCents > variant.priceCents ? (
             <span className="text-base font-normal text-mute line-through">{formatPrice(variant.compareAtCents, props.currency)}</span>
@@ -84,7 +84,7 @@ export function AddToCart(props: {
         return (
           <fieldset key={name} aria-label={name} className="min-w-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-medium text-bark">
+              <div className="shop-label">
                 {name}
                 {isColourOption(name) ? `: ${picked[i]}` : ""}
               </div>
@@ -102,7 +102,7 @@ export function AddToCart(props: {
                       aria-label={value}
                       aria-pressed={selected}
                       onClick={() => choose(i, value)}
-                      className={`h-10 w-10 rounded-full border border-line transition ${selected ? "ring-2 ring-bark ring-offset-2 ring-offset-paper" : "hover:scale-105"} ${dim}`}
+                      className={`swatch h-10 w-10 rounded-full border border-line transition ${selected ? "ring-2 ring-bark ring-offset-2 ring-offset-paper" : "hover:scale-105"} ${dim}`}
                       style={{ background: swatchFor(value) ?? "repeating-linear-gradient(45deg,#777 0 2px,#999 2px 4px)" }}
                     />
                   );
@@ -112,7 +112,7 @@ export function AddToCart(props: {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => choose(i, value)}
-                    className={`min-w-12 rounded-full border px-3.5 py-2 text-sm transition ${
+                    className={`size-option min-w-12 rounded-full border px-3.5 py-2 text-sm transition ${
                       selected
                         ? "border-bark bg-bark text-paper"
                         : "border-line text-bark hover:border-bark"
@@ -138,8 +138,8 @@ export function AddToCart(props: {
         );
       })}
       <div>
-        <div className="mb-2 text-sm font-medium text-bark">Quantity</div>
-        <div className="inline-flex items-center rounded-full border border-line text-bark">
+        <div className="shop-label mb-2">Quantity</div>
+        <div className="quantity inline-flex items-center rounded-full border border-line text-bark">
           <button type="button" aria-label="One fewer" className="px-4 py-2.5" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
             −
           </button>

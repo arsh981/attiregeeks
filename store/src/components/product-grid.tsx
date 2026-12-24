@@ -10,7 +10,7 @@ export async function ProductGrid({ products, layout = "grid" }: { products: (ty
   const cls =
     layout === "row"
       ? "grid auto-cols-[minmax(220px,340px)] grid-flow-col gap-3 md:auto-cols-[340px]"
-      : "grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-5 md:gap-y-11 lg:grid-cols-4";
+      : "product-grid grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-5 md:gap-y-11 lg:grid-cols-4";
   return (
     <ul className={cls}>
       {products.map((p) => {

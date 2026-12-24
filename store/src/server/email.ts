@@ -2,6 +2,7 @@ import "server-only";
 import { Resend } from "resend";
 import type { Brand } from "@/lib/brand";
 import { renderEmailHtml } from "./email-layout";
+import { getTheme } from "./theme";
 
 let client: Resend | null = null;
 
@@ -21,7 +22,7 @@ export async function sendEmail(email: Email): Promise<boolean> {
     to,
     subject: email.subject,
     text: email.unsubscribeUrl ? `${email.text}\n\n---\nDon't want these reminders? Unsubscribe: ${email.unsubscribeUrl}` : email.text,
-    html: renderEmailHtml(email),
+    html: renderEmailHtml({ ...email, look: (await getTheme()).look.style }),
     ...(email.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } } : {}),
     replyTo: email.replyTo ?? process.env.EMAIL_REPLY_TO ?? undefined,
   });

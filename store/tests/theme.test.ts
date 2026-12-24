@@ -17,6 +17,7 @@ describe("theme settings", () => {
     const t = mergeTheme({ hero: { desktopVideo: "/uploads/theme/1-x.mp4", buttonText: "  ", bogus: 1 }, featured: { handles: ["a", "b"] }, nope: {} });
     expect(t.hero.desktopVideo).toBe("/uploads/theme/1-x.mp4");
     expect(t.hero.buttonText).toBe(DEFAULT_THEME.hero.buttonText);
+    expect(t.look.style).toBe("stone");
     expect(t.hero.style).toBe("wardrobe"); // themes saved before this setting existed
     expect(t.featured.handles).toEqual(["a", "b"]);
   });
@@ -24,6 +25,7 @@ describe("theme settings", () => {
   it("reads the admin form: ticked products in number order, empty tiles dropped", async () => {
     const f = new FormData();
     f.set("hero.desktopVideo", "/uploads/theme/1-new.mp4");
+    f.set("look.style", "night");
     f.set("hero.style", "video");
     f.append("featured", "tee");
     f.append("featured", "hoodie");
@@ -44,6 +46,7 @@ describe("theme settings", () => {
 
     await saveTheme(theme);
     const saved = await getTheme();
+    expect(saved.look.style).toBe("night");
     expect(saved.hero.style).toBe("video");
     expect(saved.hero.desktopVideo).toBe("/uploads/theme/1-new.mp4");
     expect(saved.hero.mobileVideo).toBe(DEFAULT_THEME.hero.mobileVideo); // blank box = original

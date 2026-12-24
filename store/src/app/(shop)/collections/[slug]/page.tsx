@@ -85,15 +85,15 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
   }
 
   return (
-    <div className="mx-auto max-w-[1360px] px-4 py-12">
+    <div className="mx-auto shop-wide px-4 py-12">
       <h1 className="shop-heading text-4xl md:text-5xl">{heading}</h1>
       {collection?.description && <p className="mt-6 max-w-2xl text-lg leading-relaxed text-mute">{collection.description}</p>}
-      <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 border-y border-line py-3">
+      <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className="filter-bar mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 border-y border-line py-3">
         {q && <input type="hidden" name="q" value={q} />}
         {brandFilter && <input type="hidden" name="brand" value={brandFilter} />}
         {collection && (
           <div className="flex items-center gap-3">
-            <span className="text-sm font-medium text-bark">{collection.group}:</span>
+            <span className="shop-label">{collection.group}:</span>
             <span className="flex flex-wrap gap-1.5">
               {(SHOP_MENU.find((g) => g.title === collection.group)?.collections ?? []).map((c) => (
                 <Link
@@ -109,7 +109,7 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
         )}
         {!collection && types.length > 1 && (
           <div className="flex items-center gap-3">
-            <span className="text-sm font-medium text-bark">Filter:</span>
+            <span className="shop-label">Filter:</span>
             <TypeLinks types={types} current={type} />
           </div>
         )}

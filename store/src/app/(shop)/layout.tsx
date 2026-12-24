@@ -7,6 +7,7 @@ import { SupportChat } from "@/components/support-chat";
 import { Newsletter } from "@/components/newsletter";
 import { SiteHeader } from "@/components/site-header";
 import { Analytics } from "@/components/analytics";
+import { Starfield } from "@/components/starfield";
 import { SocialIcon } from "@/components/icons";
 import { SHOP_MENU } from "@/lib/collections";
 import { storeCurrency } from "@/server/config";
@@ -43,7 +44,7 @@ function ShopMenu() {
         <div className="shop-pop grid w-max grid-cols-4 gap-8 px-7 py-5 text-sm">
           {SHOP_MENU.map((g) => (
             <div key={g.title}>
-              <div className="mb-2 text-sm font-medium text-bark">{g.title}</div>
+              <div className="shop-label mb-2">{g.title}</div>
               <ul>
                 {g.collections.map((c) => (
                   <li key={c.slug}>
@@ -111,15 +112,16 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
   return (
     <CartProvider>
       <Analytics />
-      <div className="shop flex min-h-full flex-1 flex-col">
+      <div className="shop flex min-h-full flex-1 flex-col" data-look={theme.look.style}>
+        {theme.look.style === "night" && <Starfield />}
         {/* Announcement */}
-        <Link href={bar.link || "/collections/all"} className="block bg-[#dcd7ce] px-4 py-2.5 text-center text-[13px] text-bark hover:underline">
+        <Link href={bar.link || "/collections/all"} className="announce block bg-[#dcd7ce] px-4 py-2.5 text-center text-[13px] text-bark hover:underline">
           {bar.text} <span aria-hidden="true">→</span>
         </Link>
 
         {/* Header */}
         <SiteHeader>
-          <div className="mx-auto grid max-w-[1360px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-2.5 md:py-4">
+          <div className="mx-auto grid shop-wide grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-2.5 md:py-4">
             <div>
               <ul className="hidden items-center gap-6 text-[15px] text-bark md:flex">
                 <li>
@@ -155,7 +157,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
                       ))}
                     </details>
                   ))}
-                  <div className="mt-2 px-3 text-xs font-bold text-bark">Help</div>
+                  <div className="shop-label mt-2 px-3">Help</div>
                   {HELP_LINKS.map((l) => (
                     <Link key={l.href} href={l.href} className="block rounded px-3 py-2 hover:bg-tile">
                       {l.label}
@@ -205,8 +207,8 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
 
         {/* Footer */}
-        <footer className="mt-28 bg-sand">
-          <div className="mx-auto grid max-w-[1360px] gap-10 px-4 py-12 md:grid-cols-2">
+        <footer className="shop-footer mt-28 bg-sand">
+          <div className="mx-auto grid shop-wide gap-10 px-4 py-12 md:grid-cols-2">
             <div>
               <p className="max-w-md text-sm leading-relaxed text-mute">{FOOTER_ABOUT[site.brand]}</p>
               <ul className="mt-5 flex gap-4">
@@ -222,7 +224,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
             <Newsletter brandName={site.name} />
           </div>
           <div className="border-t border-[#d0c9be]">
-            <div className="mx-auto flex max-w-[1360px] flex-col gap-4 px-4 py-6 text-xs text-mute md:flex-row md:items-center md:justify-between">
+            <div className="mx-auto flex shop-wide flex-col gap-4 px-4 py-6 text-xs text-mute md:flex-row md:items-center md:justify-between">
               <ul className="flex flex-wrap gap-2" aria-label="Payment methods">
                 {PAYMENT_METHODS.map((m) => (
                   <li key={m} className="rounded border border-[#c8c1b5] px-2 py-1 text-[10px] font-semibold text-mute">

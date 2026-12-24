@@ -70,8 +70,8 @@ export function ProductView(props: {
           </div>
         )}
       </div>
-      <div className="min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
-        <p className="text-sm text-mute">{props.brandName}</p>
+      <div className="buy-panel min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
+        <p className="brand-name text-sm text-mute">{props.brandName}</p>
         <h1 className="shop-heading mt-1 text-3xl break-words">{props.title}</h1>
         <div className="mt-4">
           <AddToCart
@@ -85,7 +85,7 @@ export function ProductView(props: {
             onChoose={choose}
           />
         </div>
-        <ul className="mt-6 space-y-2.5 border-t border-line pt-5 text-sm text-mute">
+        <ul className="perks mt-6 space-y-2.5 border-t border-line pt-5 text-sm text-mute">
           {props.perks.map((p) => (
             <li key={p}>
               {p}

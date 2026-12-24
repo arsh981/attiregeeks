@@ -10,6 +10,11 @@ import { UploadField } from "./upload-field";
 
 export const metadata = { title: "Theme", robots: { index: false } };
 
+const LOOKS = [
+  { style: "stone", name: "Soft Stone", about: "Light, warm and calm.", colours: ["#f3f1ed", "#d6d0c5", "#2c2a27"] },
+  { style: "night", name: "Original dark", about: "Navy night sky with stars and neon buttons.", colours: ["#060918", "#4fb8ff", "#9b7cf6"] },
+];
+
 const VIDEO = "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v";
 const IMAGE = "image/jpeg,image/png,image/webp,image/gif,image/avif";
 
@@ -55,8 +60,31 @@ export default async function AdminTheme() {
       )}
 
       <ActionForm action={saveThemeAction} submit="Save theme" pendingText="Saving…" className="mt-6 space-y-6">
+        <Section title="Store look" open>
+          <fieldset className="grid gap-3 sm:grid-cols-2">
+            <legend className="sr-only">Store look</legend>
+            {LOOKS.map((l) => (
+              <label key={l.style} className="flex cursor-pointer items-start gap-3 rounded-xl border border-black/10 p-4 has-checked:border-black">
+                <input type="radio" name="look.style" value={l.style} defaultChecked={theme.look.style === l.style} className="mt-1 h-4 w-4 accent-black" />
+                <span>
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    {l.name}
+                    <span className="flex" aria-hidden="true">
+                      {l.colours.map((c) => (
+                        <span key={c} className="-ml-1 h-4 w-4 rounded-full border border-black/15 first:ml-0" style={{ background: c }} />
+                      ))}
+                    </span>
+                  </span>
+                  <span className="mt-1 block text-xs text-neutral-500">{l.about}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-xs text-neutral-500">Changes every page of the shop and the emails customers get. Your products, orders and other settings stay the same.</p>
+        </Section>
+
         <Section title="Top of the homepage" open>
-          <Field label="What to show" hint="The video boxes below are only used when Video is picked.">
+          <Field label="What to show" hint="For Soft Stone. The original dark look always shows the video.">
             <select name="hero.style" defaultValue={theme.hero.style} className={inputClass}>
               <option value="wardrobe">Clothes on the wardrobe rail</option>
               <option value="video">Video</option>

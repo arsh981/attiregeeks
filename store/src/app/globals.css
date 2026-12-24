@@ -66,6 +66,9 @@ body:has(> .shop) { background: var(--color-paper); }
 
 /* In a layer, so utility classes (px-4, text-xs…) can still adjust these. */
 @layer components {
+  .shop-wide { max-width: 1360px; }
+  .shop-label { font-size: 14px; font-weight: 500; color: var(--color-bark); }
+  .price { color: var(--color-bark); }
   .shop-heading { font-family: var(--font-title); line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
 
   .btn-shop, .btn-shop-outline {
@@ -113,13 +116,14 @@ body:has(> .shop) { background: var(--color-paper); }
   isolation: isolate; position: relative; width: 100%; aspect-ratio: 10 / 9; border-radius: 18px; overflow: hidden; user-select: none;
   background: linear-gradient(#dfdad1, #d6d0c5);
 }
-.wd-stage .wd-rod { position: absolute; left: 0; right: 0; height: 4px; z-index: 1; background: #8f887d; }
+.wd-stage .wd-rod { position: absolute; left: 0; right: 0; height: 7px; z-index: 1; background: linear-gradient(#c9c2b6, #8f877b 45%, #6d665b); box-shadow: rgb(60 50 35 / 0.22) 0 4px 6px; }
 .wd-stage .wd-shelf { position: absolute; left: 0; right: 0; bottom: 0; height: 9%; z-index: 0; background: #c9c2b6; }
 .wd-stage .wd-g { position: absolute; top: 0; left: 0; display: block; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 0; will-change: transform; -webkit-tap-highlight-color: transparent; }
 .wd-stage .wd-g:focus-visible { outline: 2px solid var(--color-bark); outline-offset: 2px; }
 .wd-stage .wd-sw { position: relative; display: block; width: 100%; height: 100%; transform-origin: 50% 0; }
-.wd-stage .wd-hanger { position: absolute; left: 22%; top: -4px; width: 56%; height: auto; z-index: 2; color: #8f887d; }
-.wd-stage .wd-img { position: absolute; left: 0; z-index: 3; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; translate: 0 22px; transition: filter 0.45s, opacity 0.3s; filter: brightness(0.9) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
+.wd-stage .wd-hanger { position: absolute; left: 19%; width: 62%; z-index: 2; filter: drop-shadow(rgba(0, 0, 0, 0.28) 1px 3px 2px); }
+.wd-stage .wd-hanger svg { display: block; width: 100%; height: auto; }
+.wd-stage .wd-img { position: absolute; left: 0; z-index: 3; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; transition: filter 0.45s, opacity 0.3s; filter: brightness(0.9) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
 .wd-stage .wd-g.wd-raw .wd-img { border-radius: 10px; }
 .wd-stage .wd-g:hover .wd-img { filter: brightness(0.97) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
 .wd-stage .wd-g.wd-on .wd-img { filter: drop-shadow(rgba(0, 0, 0, 0.28) 0 14px 18px); }
@@ -152,8 +156,6 @@ body:has(> .shop) { background: var(--color-paper); }
 @media (prefers-reduced-motion: reduce) {
   .wd-stage .wd-g, .wd-stage .wd-sw, .wd-stage img { transition: none !important; animation: none !important; }
 }
-.wd-stage .wd-hanger path { stroke-width: 2.6; }
-.wd-stage .wd-hanger path:nth-of-type(2) { display: none; }
 
 /* ---------- Find my size drawer (same styles as the Shopify theme) ---------- */
 .agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; color: var(--color-bark); cursor: pointer; }
@@ -220,16 +222,16 @@ body:has(> .shop) { background: var(--color-paper); }
 }
 
 /* ---------- Homepage: clothes hanging on the wardrobe rail ---------- */
-.hero-rail { position: relative; display: flex; justify-content: center; height: clamp(300px, 33vw, 480px); padding-top: 26px; overflow: hidden; background: linear-gradient(#e0dbd2, #d5cfc4 88%, #c8c1b5 88%); }
-.hero-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 32px; height: 5px; background: #8f887d; }
-.hero-rail li { flex: none; width: 19%; max-width: 280px; margin: 0 -0.6%; }
-.hero-rail a { position: relative; display: block; padding-top: 30px; transform-origin: 50% 8px; }
-.hero-rail svg { position: absolute; top: 0; left: 34%; width: 32%; color: #6f685e; }
-.hero-rail img { position: relative; display: block; width: 100%; height: auto; filter: drop-shadow(0 18px 16px rgb(60 50 35 / 0.2)); }
+.hero-rail { --g: min(18vw, 270px); position: relative; display: flex; justify-content: center; height: clamp(300px, 33vw, 480px); padding-top: 26px; overflow: hidden; background: linear-gradient(#e0dbd2, #d5cfc4 88%, #c8c1b5 88%); }
+.hero-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 32px; height: 8px; background: linear-gradient(#c9c2b6, #8f877b 45%, #6d665b); box-shadow: rgb(60 50 35 / 0.22) 0 5px 8px; }
+.hero-rail li { flex: none; width: var(--g); margin: 0 -0.3%; }
+.hero-rail a { position: relative; display: flow-root; transform-origin: 50% 10px; }
+/* The hanger is 60% of a garment's width: its rail line (7 of 60) sits on the rail, its neck (28 of 60) on the collar. */
+.hero-rail svg { position: absolute; left: 20%; width: 60%; top: calc(10px - var(--g) * 0.042); filter: drop-shadow(rgb(60 50 35 / 0.3) 1px 3px 2px); }
+.hero-rail img { position: relative; display: block; width: 100%; height: auto; margin-top: calc(10px + var(--g) * (0.126 - var(--dip))); filter: drop-shadow(0 18px 16px rgb(60 50 35 / 0.2)); }
 .hero-rail a:hover { animation: wd-sway 1.25s ease-out; }
 @media (max-width: 749px) {
-  .hero-rail { height: 350px; }
-  .hero-rail li { width: 58%; }
+  .hero-rail { --g: 54vw; height: 350px; }
   /* Room for one garment and half of each neighbour. */
   .hero-rail li:first-child, .hero-rail li:last-child { display: none; }
 }
@@ -238,3 +240,106 @@ body:has(> .shop) { background: var(--color-paper); }
 /* Ask Ayra launcher */
 .ayra-orb { background: var(--color-bark); color: var(--color-paper); box-shadow: 0 6px 20px rgb(60 50 35 / 0.22); transition: background-color 0.2s; }
 .ayra-orb:hover { background: #47433d; }
+
+/* ---------- The original dark look, picked in /admin/theme ----------
+ * Same markup as Soft Stone. The colour names are re-pointed here (so "paper" is dark and "bark" is
+ * white), and the parts that differ in more than colour are restyled below.
+ */
+.shop[data-look="night"] {
+  --color-paper: #060918;
+  --color-tile: rgb(255 255 255 / 0.08);
+  --color-sand: transparent;
+  --color-line: rgb(255 255 255 / 0.18);
+  --color-mute: rgb(255 255 255 / 0.72);
+  --color-bark: #f4f6ff;
+  --shop-line: rgb(79 140 255 / 0.28);
+  font-family: var(--font-sans);
+  background: transparent;
+}
+body:has(> .shop[data-look="night"]) { background: #060918; }
+.ag-sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(900px 600px at 12% 8%, rgba(79, 195, 255, 0.1), transparent 65%),
+    radial-gradient(900px 700px at 88% 92%, rgba(122, 107, 255, 0.133), transparent 65%),
+    #060918;}
+.ag-sky canvas { width: 100%; height: 100%; display: block; }
+.shop[data-look="night"] .shop-heading { font-family: var(--font-montserrat), var(--font-sans); font-weight: 800; text-transform: uppercase; letter-spacing: 0.01em; color: #eef1ff; text-shadow: 0 0 18px rgb(140 170 255 / 0.25); }
+.shop[data-look="night"] .shop-wide { max-width: 72rem; }
+.shop[data-look="night"] .shop-label { font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-neon-sky); }
+.shop[data-look="night"] .price { font-weight: 700; color: var(--color-gold); }
+.shop[data-look="night"] .btn-shop { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; border-radius: 0.5rem; padding: 0.85rem 1.5rem; font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; color: #06102a; background: linear-gradient(90deg, var(--color-neon-sky), var(--color-neon-purple)); box-shadow: 0 0 22px rgb(90 170 255 / 0.45); transition: box-shadow 0.2s, transform 0.2s, opacity 0.2s; border: 0; }
+.shop[data-look="night"] .btn-shop:hover { box-shadow: 0 0 32px rgb(120 150 255 / 0.7); transform: translateY(-1px); }
+.shop[data-look="night"] .btn-shop:disabled { transform: none; }
+.shop[data-look="night"] .btn-shop-outline { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; border-radius: 0.5rem; padding: 0.8rem 1.4rem; font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-neon-sky); border: 1.5px solid var(--color-neon-sky); box-shadow: 0 0 14px rgb(90 190 255 / 0.3), inset 0 0 12px rgb(90 190 255 / 0.12); transition: box-shadow 0.2s; }
+.shop[data-look="night"] .btn-shop-outline:hover { background: transparent; color: var(--color-neon-sky); box-shadow: 0 0 24px rgb(90 190 255 / 0.55), inset 0 0 14px rgb(90 190 255 / 0.2); }
+.shop[data-look="night"] .shop-card, .shop[data-look="night"] .product-card, .shop[data-look="night"] .collection-tile { overflow: hidden; border-radius: 0.75rem; border: 1px solid var(--shop-line); background: linear-gradient(180deg, var(--color-night-800), var(--color-night-900)); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.02), 0 10px 30px rgb(0 0 0 / 0.35); }
+.shop[data-look="night"] .product-card { box-shadow: inset 0 -3px 0 var(--color-neon-cyan), 0 6px 18px -6px rgb(79 184 255 / 0.55); }
+.shop[data-look="night"] .shop-panel, .shop[data-look="night"] .shop-pop, .shop[data-look="night"] .buy-panel, .shop[data-look="night"] .filter-bar { border-radius: 1rem; border: 1px solid rgb(90 160 255 / 0.4); background: linear-gradient(180deg, rgb(17 26 68 / 0.85), rgb(8 12 36 / 0.9)); box-shadow: 0 0 40px rgb(70 120 255 / 0.18); }
+.shop[data-look="night"] .shop-pop { background: rgb(8 12 36 / 0.96); }
+.shop[data-look="night"] .buy-panel { padding: 1.5rem; }
+.shop[data-look="night"] .filter-bar { border-radius: 0.75rem; padding: 0.75rem 1rem; }
+.shop[data-look="night"] .buy-panel .shop-heading { text-transform: none; font-weight: 700; text-shadow: none; }
+.shop[data-look="night"] .brand-name { text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-neon-sky); }
+.shop[data-look="night"] .perks li::before { content: "✦"; margin-right: 0.6rem; color: var(--color-neon-sky); }
+.shop[data-look="night"] .shop-field { width: 100%; border-radius: 0.5rem; border: 1px solid rgb(120 160 255 / 0.35); background: var(--color-night-950); color: #e8ecff; padding: 0.65rem 0.75rem; }
+.shop[data-look="night"] select option { background: var(--color-night-900); color: #fff; }
+.shop[data-look="night"] .product-photo, .shop[data-look="night"] .product-photo > span, .shop[data-look="night"] .collection-tile > div:first-child { border-radius: 0; background: linear-gradient(#e6ecff, #a9dcff); }
+.shop[data-look="night"] .product-photo img, .shop[data-look="night"] .collection-tile img { padding: 0; }
+.shop[data-look="night"] .product-info { padding: 0.75rem 1rem 1rem; font-weight: 600; }
+.shop[data-look="night"] .collection-tile > div:last-child { padding: 1rem 1.25rem; font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; }
+.shop[data-look="night"] .product-grid { gap: 0.75rem; }
+@media (min-width: 768px) { .shop[data-look="night"] .product-grid { gap: 1.25rem; } }
+.shop[data-look="night"] .swatch { --tw-ring-color: var(--color-neon-sky); }
+.shop[data-look="night"] .size-option, .shop[data-look="night"] .quantity { border-radius: 0.375rem; font-weight: 600; }
+.shop[data-look="night"] .size-option[aria-pressed="true"] { border-color: var(--color-neon-sky); background: rgb(103 212 255 / 0.1); color: #fff; box-shadow: 0 0 14px rgb(79 184 255 / 0.55); }
+.shop[data-look="night"] .text-red-700 { color: #fca5a5; }
+.shop[data-look="night"] .announce { border-bottom: 1px solid var(--shop-line); background: rgb(3 5 15 / 0.6); font-size: 14px; font-weight: 500; }
+.shop[data-look="night"] .shop-footer { margin-top: 5rem; border-top: 1px solid var(--shop-line); }
+.shop[data-look="night"] .shop-footer div { border-color: rgb(255 255 255 / 0.1); }
+.shop[data-look="night"] .site-header { border: 0; background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)) no-repeat; }
+.shop[data-look="night"] .site-header.is-scrolled { background: rgba(6, 9, 24, 0.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 1px 0 #24346f; }
+.shop[data-look="night"] .site-logo { width: 300px; }
+.shop[data-look="night"] .site-logo img { filter: invert(1) brightness(2); }
+.shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 225px; }
+.shop[data-look="night"] .site-header.is-scrolled .site-logo img { filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(79, 195, 255, 0.5)); }
+@media (max-width: 749px) {
+  .shop[data-look="night"] .site-logo { width: 140px; }
+  .shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 105px; }
+}
+/* The video runs up under the whole header; the header (and logo) stay painted on top. */
+.shop[data-look="night"]:has(.home-hero) .site-header { margin-bottom: calc(-1 * var(--hdr-h, 178px)); }
+.hero-pill { display: inline-flex; align-items: center; gap: 8px; padding: 14px 26px; border-radius: 999px; background: linear-gradient(135deg, #7b5cff, #00d4ff); color: #fff; font-family: var(--font-sans); font-size: 15px; font-weight: 800; letter-spacing: 1.8px; text-transform: uppercase; box-shadow: 0 0 24px rgba(79, 195, 255, 0.45); transition: transform 0.2s, box-shadow 0.2s; }
+.hero-pill:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(79, 195, 255, 0.7); }
+@media (max-width: 749px) { .hero-pill { padding: 10px 18px; font-size: 12px; } }
+.shop[data-look="night"] .home-strip { background: linear-gradient(90deg, rgba(13, 19, 48, 0.92), rgba(18, 26, 63, 0.92)); border-bottom: 1px solid var(--shop-line); }
+.shop[data-look="night"] .home-eyebrow { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-gold); }
+.shop[data-look="night"] .wd-stage { isolation: isolate; position: relative; width: 100%; aspect-ratio: 10 / 9; border-radius: 14px; overflow: hidden; user-select: none; background: radial-gradient(60% 50% at 50% 40%, rgba(255, 255, 255, 0.18), transparent 75%), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0, rgba(0, 0, 0, 0.05) 1px, transparent 1px, transparent 58px), linear-gradient(#cdc8bf 0%, #c3bdb3 60%, #b6b0a5 100%); border: 1px solid #a9a397; box-shadow: #d6d2ca 0 0 0 6px inset, rgba(0, 0, 0, 0.12) 0 0 0 7px inset, rgba(0, 0, 0, 0.1) 24px 0 36px inset, rgba(0, 0, 0, 0.1) -24px 0 36px inset, rgba(0, 0, 0, 0.4) 0 8px 26px; }
+.shop[data-look="night"] .wd-stage::before { content: ""; position: absolute; left: 7px; right: 7px; top: 7px; height: 16px; background: linear-gradient(rgba(255, 255, 255, 0.35), transparent); filter: blur(2px); z-index: 0; }
+.shop[data-look="night"] .wd-stage .wd-rod { position: absolute; left: 7px; right: 7px; height: 7px; border-radius: 4px; z-index: 1; background: linear-gradient(#fff, #c9ccd2 45%, #7a7f89); box-shadow: rgba(0, 0, 0, 0.3) 0 3px 6px; }
+.shop[data-look="night"] .wd-stage .wd-rod::before, .shop[data-look="night"] .wd-stage .wd-rod::after { content: ""; position: absolute; top: -6px; width: 10px; height: 18px; border-radius: 3px; background: linear-gradient(90deg, #80858f, #e2e4e8, #80858f); }
+.shop[data-look="night"] .wd-stage .wd-rod::before { left: 4px; }
+.shop[data-look="night"] .wd-stage .wd-rod::after { right: 4px; }
+.shop[data-look="night"] .wd-stage .wd-shelf { position: absolute; left: 7px; right: 7px; bottom: 7px; height: 9%; z-index: 0; background: linear-gradient(#bbb5aa, #a39d91); border-top: 1px solid rgba(255, 255, 255, 0.5); box-shadow: rgba(0, 0, 0, 0.08) 0 -8px 20px; }
+.shop[data-look="night"] .wd-stage .wd-hud { position: absolute; left: 18px; bottom: calc(9% + 14px); z-index: 200; padding: 6px 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.8); border: 1px solid #a9a397; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #5a5f6b; pointer-events: none; }
+.shop[data-look="night"] .wd-stage .wd-hud b { color: #1b1f2e; }
+.shop[data-look="night"] .wd-stage .wd-hint { position: absolute; right: 18px; bottom: calc(9% + 54px); z-index: 200; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(40, 40, 40, 0.6); pointer-events: none; }
+.shop[data-look="night"] .wd-stage .wd-turn { position: absolute; right: 18px; bottom: calc(9% + 12px); z-index: 210; padding: 7px 12px; border-radius: 6px; background: #ffc94d; border: 1px solid #d9a12a; color: #1a1530; box-shadow: rgba(0, 0, 0, 0.25) 0 3px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.2; cursor: pointer; }
+.shop[data-look="night"] .wd-stage .wd-turn[aria-pressed="true"] { background: #1a1530; color: #ffc94d; border-color: #ffc94d; }
+.shop[data-look="night"] .agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; color: rgba(233, 237, 255, 0.75); cursor: pointer; }
+.shop[data-look="night"] .ayra-orb { background: radial-gradient(circle at 30% 25%, #9be4ff 0%, #4fc3ff 35%, #7a6bff 75%, #5a3dd8 100%); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25) inset, 0 6px 24px rgb(79 195 255 / 0.45), 0 0 36px rgb(122 107 255 / 0.45); transition: transform 0.2s ease, box-shadow 0.2s ease; animation: ayra-glow 3.2s ease-in-out infinite; color: #fff; }
+.shop[data-look="night"] .ayra-orb::after { content: ""; position: absolute; inset: -4px; border-radius: 9999px; border: 2px solid rgb(79 195 255 / 0.5); animation: ayra-ring 3.2s ease-out infinite; pointer-events: none; }
+.shop[data-look="night"] .ayra-orb:hover { transform: scale(1.07); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35) inset, 0 8px 30px rgb(79 195 255 / 0.6), 0 0 48px rgb(122 107 255 / 0.6); }
+.shop[data-look="night"] .ayra-orb[aria-expanded="true"] { animation: none; }
+.shop[data-look="night"] .ayra-orb[aria-expanded="true"]::after { display: none; }
+@keyframes ayra-glow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
+@keyframes ayra-ring { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shop[data-look="night"] .ayra-orb, .shop[data-look="night"] .ayra-orb::after { animation: none; } }
+.shop[data-look="night"] .wd-hud b { font-weight: 700; }
+.shop[data-look="night"] section[aria-label="Product photos"] li button.border-bark { border-color: var(--color-neon-sky); border-width: 2px; }
+.shop[data-look="night"] .site-header > div { max-width: 1200px; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 225px; }
+@media (max-width: 749px) {
+  .shop[data-look="night"] .site-header > div { padding-top: 20px; padding-bottom: 20px; }
+  .shop[data-look="night"] .site-header.is-scrolled > div { padding-top: 10px; padding-bottom: 10px; }
+  .shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 105px; }
+}

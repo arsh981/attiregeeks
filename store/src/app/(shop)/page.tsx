@@ -47,7 +47,7 @@ export default async function Home() {
 
   if (site.brand === "wellness") {
     return (
-      <section className="mx-auto max-w-[1360px] px-4 py-14">
+      <section className="mx-auto shop-wide px-4 py-14">
         <p className="text-xs font-semibold tracking-[0.3em] text-bark">WellnessGeeks</p>
         <h1 className="shop-heading mt-2 text-3xl md:text-5xl">Pure Himalayan shilajit</h1>
         <p className="mt-3 max-w-xl text-mute">{site.tagline}</p>
@@ -63,39 +63,80 @@ export default async function Home() {
 
   return (
     <>
-      {theme.hero.style === "video" ? (
-        <section className="relative mx-3 overflow-hidden rounded-[18px] md:mx-6">
-          <HeroVideo desktop={theme.hero.desktopVideo} mobile={theme.hero.mobileVideo} poster={theme.hero.poster || undefined} label="AttireGeeks hero video" />
-          <Link href={theme.hero.buttonLink} className="btn-shop absolute bottom-5 left-5 border-paper bg-paper text-bark hover:bg-white md:bottom-8 md:left-8">
-            {theme.hero.buttonText}
-          </Link>
-        </section>
-      ) : (
-        <WardrobeHero titles={new Map(products.map((p) => [p.handle, p.title]))} />
-      )}
+      {theme.look.style === "night" ? (
+        <>
+          {/* Hero */}
+          <section className="home-hero relative overflow-hidden">
+            <HeroVideo desktop={theme.hero.desktopVideo} mobile={theme.hero.mobileVideo} poster={theme.hero.poster || undefined} label="AttireGeeks hero video" />
+            <div className="absolute bottom-6 left-4 md:bottom-10 md:left-10">
+              <Link href={theme.hero.buttonLink} className="hero-pill">
+                {theme.hero.buttonText} <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          </section>
 
-      {/* Believe in God strip */}
-      <section className="mx-auto flex max-w-[1360px] flex-col items-center px-4 pt-11 text-center md:pt-14">
-        <p className="text-[15px] text-mute">{strip.eyebrow}</p>
-        <h1 className="shop-heading mt-2 text-[clamp(2.4rem,5vw,4.25rem)]">{strip.title}</h1>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link href={strip.primaryLink} className="btn-shop">
-            {strip.primaryText} {primaryFrom !== undefined && <span className="text-[13px] font-normal opacity-80">from {formatPrice(primaryFrom, currency)}</span>}
-          </Link>
-          <Link href={strip.secondaryLink} className="btn-shop-outline">
-            {strip.secondaryText} {secondaryFrom !== undefined && <span className="text-[13px] font-normal opacity-80">from {formatPrice(secondaryFrom, currency)}</span>}
-          </Link>
-        </div>
-        <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-mute">
-          {strip.points.map((point) => (
-            <li key={point}>{point}</li>
-          ))}
-        </ul>
-      </section>
+          {/* Believe in God strip */}
+          <section className="home-strip">
+            <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-5 py-[22px] lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <p className="home-eyebrow">{strip.eyebrow}</p>
+                <h1 className="shop-heading text-lg whitespace-nowrap md:text-xl">{strip.title}</h1>
+              </div>
+              <div className="flex flex-wrap gap-3 xl:flex-nowrap">
+                <Link href={strip.primaryLink} className="btn-shop whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
+                  {strip.primaryText} {primaryFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(primaryFrom, currency)}</span>}
+                </Link>
+                <Link href={strip.secondaryLink} className="btn-shop-outline whitespace-nowrap" style={{ padding: "13px 20px", borderRadius: 6 }}>
+                  {strip.secondaryText} {secondaryFrom !== undefined && <span className="text-xs font-semibold tracking-normal normal-case">from {formatPrice(secondaryFrom, currency)}</span>}
+                </Link>
+              </div>
+              <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm whitespace-nowrap text-[#8f9ad0]">
+                {strip.points.map((point) => (
+                  <li key={point}>
+                    <span className="text-[#67d4ff]">✦</span> {point}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          {theme.hero.style === "video" ? (
+            <section className="relative mx-3 overflow-hidden rounded-[18px] md:mx-6">
+              <HeroVideo desktop={theme.hero.desktopVideo} mobile={theme.hero.mobileVideo} poster={theme.hero.poster || undefined} label="AttireGeeks hero video" />
+              <Link href={theme.hero.buttonLink} className="btn-shop absolute bottom-5 left-5 border-paper bg-paper text-bark hover:bg-white md:bottom-8 md:left-8">
+                {theme.hero.buttonText}
+              </Link>
+            </section>
+          ) : (
+            <WardrobeHero titles={new Map(products.map((p) => [p.handle, p.title]))} />
+          )}
+
+          {/* Believe in God strip */}
+          <section className="mx-auto flex shop-wide flex-col items-center px-4 pt-11 text-center md:pt-14">
+            <p className="text-[15px] text-mute">{strip.eyebrow}</p>
+            <h1 className="shop-heading mt-2 text-[clamp(2.4rem,5vw,4.25rem)]">{strip.title}</h1>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link href={strip.primaryLink} className="btn-shop">
+                {strip.primaryText} {primaryFrom !== undefined && <span className="text-[13px] font-normal opacity-80">from {formatPrice(primaryFrom, currency)}</span>}
+              </Link>
+              <Link href={strip.secondaryLink} className="btn-shop-outline">
+                {strip.secondaryText} {secondaryFrom !== undefined && <span className="text-[13px] font-normal opacity-80">from {formatPrice(secondaryFrom, currency)}</span>}
+              </Link>
+            </div>
+            <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-mute">
+              {strip.points.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
 
       {/* New launches */}
       {launches.length > 0 && (
-        <section className="mx-auto max-w-[1360px] px-4 pt-20 md:pt-28">
+        <section className="mx-auto shop-wide px-4 pt-20 md:pt-28">
           <h2 className="shop-heading text-3xl md:text-[2.75rem]">New Launches</h2>
           <div className="mt-8">
             <ProductGrid products={launches} />
@@ -110,8 +151,8 @@ export default async function Home() {
 
       {/* Wear what you believe */}
       <section className="pt-20 md:pt-28">
-        <h2 className="shop-heading mx-auto max-w-[1360px] px-4 text-3xl md:text-[2.75rem]">{theme.featured.title}</h2>
-        <div className="mx-auto mt-8 max-w-[1360px] px-4">
+        <h2 className="shop-heading mx-auto shop-wide px-4 text-3xl md:text-[2.75rem]">{theme.featured.title}</h2>
+        <div className="mx-auto mt-8 shop-wide px-4">
           <ProductGrid products={featured} />
         </div>
         <div className="mt-10 text-center">
@@ -123,12 +164,12 @@ export default async function Home() {
 
       {/* Collections */}
       {tiles.length > 0 && (
-        <section className="mx-auto max-w-[1360px] px-4 pt-20 md:pt-28">
+        <section className="mx-auto shop-wide px-4 pt-20 md:pt-28">
           <h2 className="shop-heading text-3xl md:text-[2.75rem]">{theme.collections.title}</h2>
           <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {tiles.map((t) => (
               <li key={t.slug}>
-                <Link href={`/collections/${t.slug}`} className="group block">
+                <Link href={`/collections/${t.slug}`} className="collection-tile group block">
                   <div className="aspect-square overflow-hidden rounded-[18px] bg-tile">
                     {/* eslint-disable-next-line @next/next/no-img-element -- CDN image */}
                     <img src={t.image} alt="" loading="lazy" className="h-full w-full object-cover p-[6%] mix-blend-multiply transition duration-500 group-hover:scale-[1.03]" />

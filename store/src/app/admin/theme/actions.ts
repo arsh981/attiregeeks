@@ -25,6 +25,7 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
 
   return themeSchema.parse({
     announcement: { text: str(form, "announcement.text"), link: str(form, "announcement.link") },
+    look: { style: form.get("look.style") === "night" ? "night" : "stone" },
     hero: {
       style: form.get("hero.style") === "video" ? "video" : "wardrobe",
       desktopVideo: str(form, "hero.desktopVideo"),

@@ -1,5 +1,6 @@
 "use client";
 
+import { Hanger, HOOK_Y, NECK_Y } from "./hanger";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type WardrobeItem = { colour: string; front: string; back: string | null };
@@ -8,6 +9,7 @@ export type WardrobeItem = { colour: string; front: string; back: string | null 
 const SX = 0.3; // side garments are squeezed to 30% width…
 const SY = 0.9; // …and 90% height, so they look like they hang edge-on
 const DUR = 750;
+const HANGER = 0.62; // hanger drawing, as a share of the photo's width
 
 /**
  * The "wardrobe" gallery from the Shopify theme: every colour hangs on a rail, the chosen one
@@ -20,7 +22,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
   const els = useRef<(HTMLButtonElement | null)[]>([]);
   const prev = useRef<number | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [cut, setCut] = useState<Record<string, string | false>>({});
+  const [cut, setCut] = useState<Record<string, Cutout | false>>({});
   const [back, setBack] = useState(false);
   const [turning, setTurning] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
@@ -55,9 +57,8 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
     els.current.forEach((el, i) => {
       if (!el) return;
       el.style.width = `${g.iw}px`;
-      el.style.height = `${g.iw * 1.04}px`;
-      el.style.top = `${g.rod - g.iw * 0.012}px`;
-      el.querySelectorAll<HTMLElement>(".wd-img").forEach((img) => (img.style.top = `${g.iw * -0.035}px`));
+      el.style.height = `${g.iw * 1.12}px`;
+      el.style.top = `${g.rod}px`;
       el.style.zIndex = String(pos(i, sel, g).z);
       if (animate) {
         const a = pos(i, from, g);
@@ -86,7 +87,10 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
   }, [sel, size, items.length]);
 
   const loading = !size.w || (!timedOut && items.some((i) => cut[i.front] === undefined));
-  const srcFor = (src: string) => (cut[src] ? (cut[src] as string) : src);
+  const srcFor = (src: string) => (cut[src] ? cut[src].url : src);
+  // Each photo leaves a different gap above the garment: lift it so the garment itself starts at the hanger's neck.
+  const unit = (size.w ? geom(size.w, size.h).iw : 0) * (HANGER / 100);
+  const topFor = (src: string) => (NECK_Y - HOOK_Y) * unit - (cut[src] ? cut[src].top : 0) * (unit / (HANGER / 100));
   const hasBack = !!current?.back;
 
   // Swipe the rail left/right to move through the colours (as well as tapping a garment).
@@ -149,12 +153,14 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
           className={`wd-g${i === sel ? " wd-on" : ""}${cut[item.front] === false ? " wd-raw" : ""}${item.back ? " wd-hasb" : ""}`}
         >
           <span className="wd-sw">
-            <Hanger />
+            <span className="wd-hanger" style={{ top: -HOOK_Y * unit }}>
+              <Hanger wood={!!cut[item.front] && (cut[item.front] as Cutout).collar} />
+            </span>
             {/* eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs) */}
-            <img src={srcFor(item.front)} alt="" className="wd-img" draggable={false} />
+            <img src={srcFor(item.front)} alt="" className="wd-img" style={{ top: topFor(item.front) }} draggable={false} />
             {item.back && (
               // eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs)
-              <img src={srcFor(item.back)} alt="" className="wd-img wd-bk" draggable={false} />
+              <img src={srcFor(item.back)} alt="" className="wd-img wd-bk" style={{ top: topFor(item.back) }} draggable={false} />
             )}
           </span>
         </button>
@@ -175,7 +181,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
 type Geom = { cw: number; ch: number; iw: number; rod: number };
 
 function geom(cw: number, ch: number): Geom {
-  return { cw, ch, iw: Math.min(cw * 0.54, ch * 0.78), rod: ch * 0.085 };
+  return { cw, ch, iw: Math.min(cw * 0.54, ch * 0.75), rod: ch * 0.085 };
 }
 
 function pos(i: number, s: number, g: Geom) {
@@ -189,16 +195,21 @@ function pos(i: number, s: number, g: Geom) {
   return { x: c + sg * (near + k * step), t: `scale(${SX},${SY})`, z: 50 - Math.abs(d) };
 }
 
-function Hanger() {
-  return (
-    <svg className="wd-hanger" viewBox="0 0 100 60" aria-hidden="true">
-      <path d="M50 22V15c0-2.6 2.3-3.4 4.3-4.8A6 6 0 1 0 44.6 5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
-      <path d="M50 22 5 52h90Z" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinejoin="round" />
-    </svg>
-  );
-}
+const cache = new Map<string, Promise<Cutout | false>>();
 
-const cache = new Map<string, Promise<string | false>>();
+/** A photo without its background, where the garment starts (share of the height) and whether it has a collar rather than a hood up. */
+type Cutout = { url: string; top: number; collar: boolean };
+
+/** Finds the garment's top at the middle of the picture, and tells wide shoulders from a narrow hood just below it. */
+function neckOf(bg: Uint8Array, w: number, h: number) {
+  const mid = w >> 1;
+  let y = 0;
+  while (y < h - 1 && bg[y * w + mid]) y++;
+  const row = Math.min(h - 1, y + Math.round(h * 0.12));
+  let solid = 0;
+  for (let x = 0; x < w; x++) if (!bg[row * w + x]) solid++;
+  return { top: y / h, collar: solid > w * 0.45 };
+}
 
 /** A smaller copy from the Shopify CDN, so cutting out is quick. */
 function sized(src: string) {
@@ -213,11 +224,11 @@ function sized(src: string) {
 
 /**
  * Cut the white studio background out of a mockup (flood fill from the edges, like the theme does)
- * and return a transparent PNG, or false if the image can't be read.
+ * and return it with where it hangs from, or false if the image can't be read.
  */
-function cutout(src: string): Promise<string | false> {
+function cutout(src: string): Promise<Cutout | false> {
   if (cache.has(src)) return cache.get(src)!;
-  const job = new Promise<string | false>((resolve) => {
+  const job = new Promise<Cutout | false>((resolve) => {
     const im = new Image();
     im.crossOrigin = "anonymous";
     im.onload = () => {
@@ -286,7 +297,7 @@ function cutout(src: string): Promise<string | false> {
           }
         }
         x.putImageData(d, 0, 0);
-        resolve(cv.toDataURL("image/png"));
+        resolve({ url: cv.toDataURL("image/png"), ...neckOf(bg, w, h) });
       } catch {
         resolve(false);
       }

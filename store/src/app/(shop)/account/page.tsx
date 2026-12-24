@@ -103,7 +103,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             <ul className="space-y-4">
               {addresses.map((a, i) => (
                 <li key={i} className="shop-panel p-4 text-sm leading-6 text-bark">
-                  {i === 0 && <div className="mb-1 text-xs font-bold text-bark">Most recent</div>}
+                  {i === 0 && <div className="shop-label mb-1">Most recent</div>}
                   {a.name && <div className="font-semibold text-bark">{a.name}</div>}
                   <div>{a.line1}</div>
                   {a.line2 && <div>{a.line2}</div>}
