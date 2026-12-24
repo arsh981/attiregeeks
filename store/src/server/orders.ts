@@ -6,6 +6,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Address } from "@/db/schema";
 import { BRANDS } from "@/lib/brand";
+import { cartDiscountCents } from "@/lib/discount";
 import { formatMoney } from "@/lib/money";
 import { appUrl, orderAlertEmails, ownerEmails } from "./config";
 import { sendWhatsApp } from "./whatsapp";
@@ -95,6 +96,7 @@ async function afterPaid(orderNumber: number) {
         "",
         ...items.map((i) => `${i.quantity} × ${i.productTitle}${variantSuffix(i.variantTitle)}`),
         "",
+        ...(order.discountCents ? [`Discount (${order.discountCode}): −${formatMoney(order.discountCents, order.currency)}`] : []),
         `Total: ${formatMoney(order.totalCents, order.currency)}`,
         "",
         "We'll email you tracking as soon as it ships.",
@@ -172,6 +174,7 @@ export async function submitToPrintful(fulfillmentId: string) {
           email: order.email,
           currency: order.currency,
           shippingCents: pfShipping,
+          discountCents: cartDiscountCents(pfItems.map((i) => ({ priceCents: i.unitPriceCents, quantity: i.quantity })), order.discountPercent),
           items: pfItems.map((i) => {
             const v = i.variantId ? byId.get(i.variantId) : undefined;
             if (!v?.printfulVariantId) throw new Error(`${i.productTitle} (${i.variantTitle}) isn't linked to a Printful product`);

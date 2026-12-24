@@ -51,6 +51,10 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
       points: [0, 1, 2].map((i) => str(form, `strip.point${i}`)).filter(Boolean),
     },
     launches: { show: form.get("launches.show") !== "hide" },
+    offer: {
+      show: form.get("offer.show") !== "hide",
+      percent: Math.min(50, Math.max(1, Math.round(Number(form.get("offer.percent"))) || DEFAULT_THEME.offer.percent)),
+    },
     featured: {
       title: str(form, "featured.title"),
       handles,

@@ -364,3 +364,8 @@ body:has(> .shop[data-look="night"]) { background: #060918; }
   .shop[data-look="night"] .site-header.is-scrolled > div { padding-top: 10px; padding-bottom: 10px; }
   .shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 105px; }
 }
+
+/* The new visitor offer (offer-bar.tsx) slides up from the bottom. */
+.offer-bar { animation: offer-in 0.45s ease-out; }
+@keyframes offer-in { from { opacity: 0; transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .offer-bar { animation: none; } }

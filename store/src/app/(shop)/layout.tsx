@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { CartLink, CartProvider } from "@/components/cart";
 import { LiveChat } from "@/components/live-chat";
 import { SupportChat } from "@/components/support-chat";
+import { OfferBar } from "@/components/offer-bar";
 import { Newsletter } from "@/components/newsletter";
 import { SiteHeader } from "@/components/site-header";
 import { Analytics } from "@/components/analytics";
@@ -11,6 +12,8 @@ import { Starfield } from "@/components/starfield";
 import { SocialIcon } from "@/components/icons";
 import { SHOP_MENU } from "@/lib/collections";
 import { storeCurrency } from "@/server/config";
+import { currentCustomer } from "@/lib/customer-auth";
+import { hasOrdered } from "@/server/discounts";
 import { getSite } from "@/server/site";
 import { getTheme } from "@/server/theme";
 import {
@@ -91,6 +94,9 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
   const theme = await getTheme();
   // The announcement bar is set in /admin/theme (WellnessGeeks keeps the default text).
   const bar = site.brand === "attire" ? theme.announcement : { text: announcement(), link: "/collections/all" };
+  // The new visitor offer isn't shown to a signed-in customer who has already ordered.
+  const customer = site.brand === "attire" && theme.offer.show ? await currentCustomer() : null;
+  const offer = site.brand === "attire" && theme.offer.show && !(customer && (await hasOrdered({ email: customer.email, customerId: customer.id })));
   const [footerPages] = await Promise.all([
     db.select({ slug: schema.pages.slug, title: schema.pages.title }).from(schema.pages).where(eq(schema.pages.inFooter, true)).orderBy(asc(schema.pages.title)),
   ]);
@@ -252,6 +258,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
           </div>
         </footer>
 
+        {site.brand === "attire" && <OfferBar percent={theme.offer.percent} show={offer} />}
         {aiChat && <SupportChat brandName={site.name} whatsapp={whatsapp} />}
         {!aiChat && whatsapp && (
           <a

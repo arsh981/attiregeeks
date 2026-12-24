@@ -127,6 +127,20 @@ export default async function AdminTheme() {
           </Field>
         </Section>
 
+        <Section title="New visitor offer" open>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Pop-up bar" hint="Shows after 5 seconds. New visitors leave their email and get their own code, for their first order only.">
+              <select key={String(theme.offer.show)} name="offer.show" defaultValue={theme.offer.show ? "show" : "hide"} className={inputClass}>
+                <option value="show">Show</option>
+                <option value="hide">Hide</option>
+              </select>
+            </Field>
+            <Field label="Percent off" hint="From 1 to 50. Codes already sent keep the percent they were sent with.">
+              <input name="offer.percent" type="number" min={1} max={50} defaultValue={theme.offer.percent} className={`${inputClass} max-w-24`} />
+            </Field>
+          </div>
+        </Section>
+
         <Section title="Featured items">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Heading">

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useCart } from "@/components/cart";
+import { cartDiscountCents, CODE_KEY } from "@/lib/discount";
 import { formatMoney } from "@/lib/money";
 import { STATES } from "@/lib/regions";
-import { checkoutAction } from "./actions";
+import { checkCodeAction, checkoutAction } from "./actions";
 
 export function CartView({ currency, countries }: { currency: string; countries: { code: string; name: string }[] }) {
   const { items, ready, setQuantity } = useCart();
@@ -16,6 +17,41 @@ export function CartView({ currency, countries }: { currency: string; countries:
   const [pending, start] = useTransition();
   const subtotal = items.reduce((s, i) => s + i.priceCents * i.quantity, 0);
   const states = STATES[country];
+  const [codeText, setCodeText] = useState("");
+  const [discount, setDiscount] = useState<{ code: string; percent: number } | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [checking, startCheck] = useTransition();
+  const off = discount ? cartDiscountCents(items, discount.percent) : 0;
+
+  function saveCode(code: string | null) {
+    try {
+      if (code) localStorage.setItem(CODE_KEY, code);
+      else localStorage.removeItem(CODE_KEY);
+    } catch {}
+  }
+  function applyCode(code: string) {
+    setCodeError(null);
+    startCheck(async () => {
+      const res = await checkCodeAction(code);
+      if ("error" in res) return setCodeError(res.error);
+      setDiscount(res);
+      setCodeText("");
+      saveCode(res.code);
+    });
+  }
+  // The code from the email's link or the pop-up bar.
+  useEffect(() => {
+    let code: string | null = null;
+    try {
+      code = localStorage.getItem(CODE_KEY);
+    } catch {}
+    if (!code) return;
+    checkCodeAction(code).then((res) => {
+      if (!("error" in res)) return setDiscount(res);
+      setCodeText(code);
+      setCodeError(res.error);
+    }, () => {});
+  }, []);
 
   if (!ready) return <p className="py-16 text-center text-mute">Loading your cart…</p>;
   if (!items.length)
@@ -73,9 +109,16 @@ export function CartView({ currency, countries }: { currency: string; countries:
               country,
               state: states ? state : null,
               remindMe,
+              discountCode: discount?.code ?? null,
             });
             if ("url" in res && res.url) window.location.href = res.url;
-            else setError(res.error ?? "Something went wrong.");
+            else {
+              setError(res.error ?? "Something went wrong.");
+              if ("badCode" in res) {
+                setDiscount(null);
+                saveCode(null);
+              }
+            }
           });
         }}
       >
@@ -83,6 +126,64 @@ export function CartView({ currency, countries }: { currency: string; countries:
           <span>Subtotal</span>
           <span>{formatMoney(subtotal, currency)}</span>
         </div>
+        {discount ? (
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between gap-3">
+              <span>
+                {discount.percent}% off
+                <span className="block text-xs text-mute">
+                  {discount.code}{" "}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => {
+                      setDiscount(null);
+                      saveCode(null);
+                    }}
+                  >
+                    Remove
+                  </button>
+                </span>
+              </span>
+              <span>−{formatMoney(off, currency)}</span>
+            </div>
+            <div className="flex justify-between text-base font-semibold text-bark">
+              <span>Total before shipping</span>
+              <span>{formatMoney(subtotal - off, currency)}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="text-sm">
+            <label htmlFor="discount-code" className="mb-1 block font-medium">
+              Discount code
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="discount-code"
+                value={codeText}
+                onChange={(e) => setCodeText(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter applies the code; it must not start the checkout.
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  if (codeText.trim()) applyCode(codeText);
+                }}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                className="shop-field min-w-0"
+              />
+              <button type="button" disabled={checking || !codeText.trim()} onClick={() => applyCode(codeText)} className="btn-shop-outline shrink-0 px-5 py-2 disabled:opacity-50">
+                {checking ? "Checking…" : "Apply"}
+              </button>
+            </div>
+            {codeError && (
+              <p role="alert" className="mt-2 text-sm text-red-700">
+                {codeError}
+              </p>
+            )}
+          </div>
+        )}
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Shipping to</span>
           <select

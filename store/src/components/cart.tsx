@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { CODE_KEY } from "@/lib/discount";
 
 /** A cart line as kept in the browser. Prices are re-checked on the server at checkout. */
 export type CartItem = {
@@ -117,7 +118,11 @@ export function CartLink() {
 export function ClearCart() {
   const { clear, ready } = useCart();
   useEffect(() => {
-    if (ready) clear();
+    if (!ready) return;
+    clear();
+    try {
+      localStorage.removeItem(CODE_KEY); // the discount code works once
+    } catch {}
   }, [ready, clear]);
   return null;
 }

@@ -33,6 +33,8 @@ export const themeSchema = z.object({
   }),
   /** The homepage's New Launches section (the newest products). */
   launches: z.object({ show: z.boolean() }),
+  /** The new visitor offer: the bar that pops up and the percentage new codes take off. */
+  offer: z.object({ show: z.boolean(), percent: z.number().int().min(1).max(50) }),
   featured: z.object({ title: short, handles: z.array(short).max(24), count: z.number().int().min(1).max(24), buttonText: short, buttonLink: link }),
   collections: z.object({ title: short, tiles: z.array(tileSchema).max(9) }),
   // Tracking IDs go into an inline script, so only their exact shapes are accepted. "off" turns one off.
@@ -74,6 +76,7 @@ export const DEFAULT_THEME: Theme = {
     points: ["Made to order", "Ships Worldwide", "14-day returns"],
   },
   launches: { show: true },
+  offer: { show: true, percent: 10 },
   // No handles picked = the first few products of the button's collection (Essential Hoodies), like before.
   featured: { title: "Wear What You Believe", handles: [], count: 4, buttonText: "View all", buttonLink: "/collections/essential-hoodies" },
   collections: {
