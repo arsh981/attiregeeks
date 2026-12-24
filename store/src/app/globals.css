@@ -222,18 +222,28 @@ body:has(> .shop) { background: var(--color-paper); }
 }
 
 /* ---------- Homepage: clothes hanging on the wardrobe rail ---------- */
-.hero-rail { --g: min(18vw, 270px); position: relative; display: flex; justify-content: center; height: clamp(300px, 33vw, 480px); padding-top: 26px; overflow: hidden; background: linear-gradient(#e0dbd2, #d5cfc4 88%, #c8c1b5 88%); }
+.hero-rail { --g: min(18vw, 270px); position: relative; background: linear-gradient(#e0dbd2, #d5cfc4 88%, #c8c1b5 88%); }
 .hero-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 32px; height: 8px; background: linear-gradient(#c9c2b6, #8f877b 45%, #6d665b); box-shadow: rgb(60 50 35 / 0.22) 0 5px 8px; }
-.hero-rail li { flex: none; width: var(--g); margin: 0 -0.3%; }
+.hero-rail ul { position: relative; display: flex; height: clamp(300px, 33vw, 480px); padding: 26px 1.5vw 0; overflow: auto hidden; scroll-snap-type: x proximity; scroll-padding: 0 1.5vw; scrollbar-width: none; }
+.hero-rail ul::-webkit-scrollbar { display: none; }
+.hero-rail li { flex: none; width: var(--g); scroll-snap-align: start; }
+/* Centred when a very wide screen fits them all. */
+.hero-rail li:first-child { margin-left: auto; }
+.hero-rail li:last-child { margin-right: auto; }
+.hero-rail button { position: absolute; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; translate: 0 -50%; border-radius: 999px; background: var(--color-paper); color: var(--color-bark); box-shadow: 0 4px 14px rgb(60 50 35 / 0.18); cursor: pointer; transition: opacity 0.2s, background-color 0.2s; }
+.hero-rail button:hover { background: #fff; }
+.hero-rail button:disabled { opacity: 0; pointer-events: none; }
+.hero-rail-prev { left: 16px; }
+.hero-rail-next { right: 16px; }
 .hero-rail a { position: relative; display: flow-root; transform-origin: 50% 10px; }
 /* The hanger is 60% of a garment's width: its rail line (7 of 60) sits on the rail, its neck (28 of 60) on the collar. */
-.hero-rail svg { position: absolute; left: 20%; width: 60%; top: calc(10px - var(--g) * 0.042); filter: drop-shadow(rgb(60 50 35 / 0.3) 1px 3px 2px); }
+.hero-rail a svg { position: absolute; left: 20%; width: 60%; top: calc(10px - var(--g) * 0.042); filter: drop-shadow(rgb(60 50 35 / 0.3) 1px 3px 2px); }
 .hero-rail img { position: relative; display: block; width: 100%; height: auto; margin-top: calc(10px + var(--g) * (0.126 - var(--dip))); filter: drop-shadow(0 18px 16px rgb(60 50 35 / 0.2)); }
 .hero-rail a:hover { animation: wd-sway 1.25s ease-out; }
 @media (max-width: 749px) {
-  .hero-rail { --g: 54vw; height: 350px; }
-  /* Room for one garment and half of each neighbour. */
-  .hero-rail li:first-child, .hero-rail li:last-child { display: none; }
+  .hero-rail { --g: 56vw; }
+  .hero-rail ul { height: 350px; }
+  .hero-rail button { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .hero-rail a:hover { animation: none; } }
 
