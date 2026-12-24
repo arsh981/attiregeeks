@@ -31,6 +31,8 @@ export const themeSchema = z.object({
     secondaryLink: link,
     points: z.array(short).max(5),
   }),
+  /** The homepage's New Launches section (the newest products). */
+  launches: z.object({ show: z.boolean() }),
   featured: z.object({ title: short, handles: z.array(short).max(24), count: z.number().int().min(1).max(24), buttonText: short, buttonLink: link }),
   collections: z.object({ title: short, tiles: z.array(tileSchema).max(9) }),
   // Tracking IDs go into an inline script, so only their exact shapes are accepted. "off" turns one off.
@@ -71,6 +73,7 @@ export const DEFAULT_THEME: Theme = {
     secondaryLink: "/collections/men-t-shirts-attiregeeks",
     points: ["Made to order", "Ships Worldwide", "14-day returns"],
   },
+  launches: { show: true },
   // No handles picked = the first few products of the button's collection (Essential Hoodies), like before.
   featured: { title: "Wear What You Believe", handles: [], count: 4, buttonText: "View all", buttonLink: "/collections/essential-hoodies" },
   collections: {
