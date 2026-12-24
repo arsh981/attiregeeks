@@ -55,7 +55,13 @@ export default async function AdminTheme() {
       )}
 
       <ActionForm action={saveThemeAction} submit="Save theme" pendingText="Saving…" className="mt-6 space-y-6">
-        <Section title="Hero video" open>
+        <Section title="Top of the homepage" open>
+          <Field label="What to show" hint="The video boxes below are only used when Video is picked.">
+            <select name="hero.style" defaultValue={theme.hero.style} className={inputClass}>
+              <option value="wardrobe">Clothes on the wardrobe rail</option>
+              <option value="video">Video</option>
+            </select>
+          </Field>
           <Field label="Desktop video (wide, 16:9)" hint="MP4 works everywhere. Keep it under about 40 MB so it loads fast.">
             <UploadField name="hero.desktopVideo" defaultValue={theme.hero.desktopVideo} accept={VIDEO} kind="video" placeholder={d.hero.desktopVideo} />
           </Field>
@@ -66,10 +72,10 @@ export default async function AdminTheme() {
             <UploadField name="hero.poster" defaultValue={theme.hero.poster} accept={IMAGE} kind="image" placeholder="No picture" />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Button text" hint="Leave empty to use the default.">
+            <Field label="Video button text" hint="Leave empty to use the default.">
               <input name="hero.buttonText" defaultValue={theme.hero.buttonText} placeholder={d.hero.buttonText} className={inputClass} />
             </Field>
-            <Field label="Button link" hint="e.g. /collections/love-hoodies or /products/rose-hoodie-attiregeeks">
+            <Field label="Video button link" hint="e.g. /collections/love-hoodies or /products/rose-hoodie-attiregeeks">
               <input name="hero.buttonLink" defaultValue={theme.hero.buttonLink} placeholder={d.hero.buttonLink} className={inputClass} />
             </Field>
           </div>
@@ -144,7 +150,7 @@ export default async function AdminTheme() {
             <Field label="Announcement link">
               <input name="announcement.link" defaultValue={theme.announcement.link} placeholder={d.announcement.link} className={inputClass} />
             </Field>
-            <Field label="Small gold line">
+            <Field label="Small line">
               <input name="strip.eyebrow" defaultValue={theme.strip.eyebrow} placeholder={d.strip.eyebrow} className={inputClass} />
             </Field>
             <Field label="Big line">
@@ -163,7 +169,7 @@ export default async function AdminTheme() {
               <input name="strip.secondaryLink" defaultValue={theme.strip.secondaryLink} placeholder={d.strip.secondaryLink} className={inputClass} />
             </Field>
           </div>
-          <Field label="Selling points (✦)" hint="Empty boxes are hidden.">
+          <Field label="Selling points" hint="Empty boxes are hidden.">
             <div className="grid gap-2 sm:grid-cols-3">
               {[0, 1, 2].map((i) => (
                 <input key={i} name={`strip.point${i}`} defaultValue={theme.strip.points[i] ?? ""} className={inputClass} aria-label={`Selling point ${i + 1}`} />

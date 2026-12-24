@@ -17,8 +17,8 @@ export default async function ContentPage({ params }: PageProps<"/pages/[slug]">
   if (!page) notFound();
   return (
     <article className="mx-auto max-w-2xl px-4 py-12">
-      <h1 className="heading-neon text-3xl">{page.title}</h1>
-      <div className="mt-6 space-y-4 leading-relaxed text-white/80">
+      <h1 className="shop-heading text-3xl">{page.title}</h1>
+      <div className="mt-6 space-y-4 leading-relaxed text-bark">
         {page.body
           .split(/\n\s*\n/)
           .map((p) => p.trim())

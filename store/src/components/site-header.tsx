@@ -34,8 +34,8 @@ function reopenMenu(e: React.SyntheticEvent<HTMLElement>) {
 }
 
 /**
- * Sticky header like the live theme: see-through with a big logo at the top of the page,
- * then a dark frosted bar with a smaller logo once you scroll past it.
+ * Sticky header: a big logo at the top of the page, then a slimmer frosted bar with a smaller
+ * logo once you scroll past it.
  */
 export function SiteHeader({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
@@ -61,13 +61,7 @@ export function SiteHeader({ children }: { children: React.ReactNode }) {
     };
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
-    // Its live height lets the homepage video slide up under the whole header (see globals.css).
-    const ro = new ResizeObserver(() => el.style.setProperty("--hdr-h", `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      ro.disconnect();
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
   return (
     <header ref={ref} onClick={closeMenus} onPointerOut={reopenMenu} onPointerDown={reopenMenu} onFocus={reopenMenu} className={`site-header${scrolled ? " is-scrolled" : ""}`}>

@@ -52,7 +52,12 @@ export function AddToCart(props: {
     () => props.variants.find((v) => v.options.every((o, i) => o === picked[i])) ?? null,
     [props.variants, picked],
   );
-  const valuesFor = (i: number) => [...new Set(props.variants.map((v) => v.options[i]).filter(Boolean))];
+  const valuesFor = (i: number) => {
+    const values = [...new Set(props.variants.map((v) => v.options[i]).filter(Boolean))];
+    // XS, S, M… rather than the order Printful lists them in (unless some sizes aren't letters).
+    const sizes = /^size$/i.test(props.optionNames[i]) ? letterSizes(values) : null;
+    return sizes?.length === values.length ? sizes : values;
+  };
   const possible = (i: number, value: string) =>
     props.variants.some((v) => v.available && v.options[i] === value && v.options.every((o, j) => j === i || j > i || o === picked[j]));
 
@@ -64,13 +69,13 @@ export function AddToCart(props: {
   return (
     <div className="space-y-5">
       <div>
-        <div className="flex items-baseline gap-3 text-xl font-bold text-gold">
+        <div className="flex items-baseline gap-3 text-xl text-bark">
           {variant ? formatPrice(variant.priceCents, props.currency) : "Unavailable"}
           {variant?.compareAtCents && variant.compareAtCents > variant.priceCents ? (
-            <span className="text-base font-normal text-white/40 line-through">{formatPrice(variant.compareAtCents, props.currency)}</span>
+            <span className="text-base font-normal text-mute line-through">{formatPrice(variant.compareAtCents, props.currency)}</span>
           ) : null}
         </div>
-        <p className="mt-1 text-sm text-white/75">Shipping calculated at checkout.</p>
+        <p className="mt-1 text-sm text-mute">Shipping calculated at checkout.</p>
       </div>
       {props.optionNames.map((name, i) => {
         const values = valuesFor(i);
@@ -79,7 +84,7 @@ export function AddToCart(props: {
         return (
           <fieldset key={name} aria-label={name} className="min-w-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="font-display text-sm font-bold tracking-wider text-neon-sky uppercase">
+              <div className="text-sm font-medium text-bark">
                 {name}
                 {isColourOption(name) ? `: ${picked[i]}` : ""}
               </div>
@@ -97,7 +102,7 @@ export function AddToCart(props: {
                       aria-label={value}
                       aria-pressed={selected}
                       onClick={() => choose(i, value)}
-                      className={`h-10 w-10 rounded-full border border-white/30 transition ${selected ? "ring-2 ring-neon-sky ring-offset-2 ring-offset-night-800" : "hover:scale-105"} ${dim}`}
+                      className={`h-10 w-10 rounded-full border border-line transition ${selected ? "ring-2 ring-bark ring-offset-2 ring-offset-paper" : "hover:scale-105"} ${dim}`}
                       style={{ background: swatchFor(value) ?? "repeating-linear-gradient(45deg,#777 0 2px,#999 2px 4px)" }}
                     />
                   );
@@ -107,10 +112,10 @@ export function AddToCart(props: {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => choose(i, value)}
-                    className={`min-w-12 rounded-md border px-3.5 py-2 text-sm font-semibold transition ${
+                    className={`min-w-12 rounded-full border px-3.5 py-2 text-sm transition ${
                       selected
-                        ? "border-neon-sky bg-neon-sky/10 text-white shadow-[0_0_14px_rgb(79_184_255/0.55)]"
-                        : "border-white/20 text-white/90 hover:border-white/50"
+                        ? "border-bark bg-bark text-paper"
+                        : "border-line text-bark hover:border-bark"
                     } ${dim ? "line-through opacity-40" : ""}`}
                   >
                     {value}
@@ -133,8 +138,8 @@ export function AddToCart(props: {
         );
       })}
       <div>
-        <div className="mb-2 font-display text-sm font-bold tracking-wider text-neon-sky uppercase">Quantity</div>
-        <div className="inline-flex items-center rounded-md border border-white/25 text-white">
+        <div className="mb-2 text-sm font-medium text-bark">Quantity</div>
+        <div className="inline-flex items-center rounded-full border border-line text-bark">
           <button type="button" aria-label="One fewer" className="px-4 py-2.5" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
             −
           </button>
@@ -164,12 +169,12 @@ export function AddToCart(props: {
           );
           setAdded(true);
         }}
-        className="btn-neon w-full py-4"
+        className="btn-shop w-full py-4"
       >
         {variant?.available ? (added ? "Added ✓ Add another?" : "Add to cart") : "Sold out"}
       </button>
       {added && (
-        <Link href="/cart" className="btn-outline-neon w-full">
+        <Link href="/cart" className="btn-shop-outline w-full">
           Go to cart and check out
         </Link>
       )}

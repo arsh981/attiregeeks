@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 
 /**
  * The homepage look, edited by the owner in /admin/theme and stored in the settings table.
- * Anything left blank falls back to the defaults below (what the site looked like when it moved off Shopify).
+ * Anything left blank falls back to the defaults below.
  * HERO_VIDEO_URL / HERO_VIDEO_MOBILE_URL / ANNOUNCEMENT_TEXT in Cloudflare still work, but a value saved here wins.
  */
 const link = z.string().trim().max(500);
@@ -16,7 +16,7 @@ export const tileSchema = z.object({ slug: short, title: short, image: link });
 
 export const themeSchema = z.object({
   announcement: z.object({ text: short, link }),
-  hero: z.object({ desktopVideo: link, mobileVideo: link, poster: link, buttonText: short, buttonLink: link }),
+  hero: z.object({ style: z.enum(["wardrobe", "video"]), desktopVideo: link, mobileVideo: link, poster: link, buttonText: short, buttonLink: link }),
   strip: z.object({
     eyebrow: short,
     title: short,
@@ -41,7 +41,7 @@ export type ThemeTile = z.infer<typeof tileSchema>;
 
 export const DEFAULT_THEME: Theme = {
   announcement: { text: "Made to order · Ships worldwide · 14-day returns", link: "/collections/all" },
-  hero: { desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
+  hero: { style: "wardrobe", desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
   strip: {
     eyebrow: "Believe in God",
     title: "Faith-inspired streetwear",

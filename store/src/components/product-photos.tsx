@@ -32,8 +32,8 @@ export function ProductPhotos({ photos, active, title }: { photos: ProductPhoto[
   return (
     <section aria-label="Product photos" className="mt-6">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-display text-lg font-bold text-white">
-          Photos <span className="text-sm font-medium text-white/60">({photos.length})</span>
+        <h2 className="text-lg font-medium text-bark">
+          Photos <span className="text-sm font-normal text-mute">({photos.length})</span>
         </h2>
         {photos.length > 2 && (
           <div className="hidden gap-2 md:flex">
@@ -52,12 +52,12 @@ export function ProductPhotos({ photos, active, title }: { photos: ProductPhoto[
                 dialog.current?.showModal();
               }}
               aria-label={`Enlarge photo ${i + 1}${label(p) ? `: ${label(p)}` : ""}`}
-              className={`block aspect-square w-full cursor-zoom-in overflow-hidden rounded-xl border-2 bg-white ${p.colour === active ? "border-neon-sky" : "border-white/20"}`}
+              className={`block aspect-square w-full cursor-zoom-in overflow-hidden rounded-[18px] border bg-white ${p.colour === active ? "border-bark" : "border-transparent"}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- CDN images */}
-              <img src={p.src} alt="" loading="lazy" className="h-full w-full object-contain" />
+              <img src={p.src} alt="" loading="lazy" className="h-full w-full object-contain p-[4%]" />
             </button>
-            {label(p) && <p className="mt-1.5 text-sm text-white/70 first-letter:uppercase">{label(p)}</p>}
+            {label(p) && <p className="mt-1.5 text-sm text-mute first-letter:uppercase">{label(p)}</p>}
           </li>
         ))}
       </ul>
@@ -70,11 +70,11 @@ export function ProductPhotos({ photos, active, title }: { photos: ProductPhoto[
           if (e.key === "ArrowRight") step(1);
           if (e.key === "ArrowLeft") step(-1);
         }}
-        className="m-auto w-[min(94vw,86dvh)] max-w-none overflow-visible bg-transparent p-0 backdrop:bg-black/85"
+        className="m-auto w-[min(94vw,86dvh)] max-w-none overflow-visible bg-transparent p-0 backdrop:bg-paper/95"
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- CDN images */}
-        <img src={current.src} alt={[title, label(current)].filter(Boolean).join(", ")} loading="lazy" className="aspect-square w-full rounded-xl bg-white object-contain" />
-        <div className="mt-3 flex items-center justify-between gap-3 text-sm text-white">
+        <img src={current.src} alt={[title, label(current)].filter(Boolean).join(", ")} loading="lazy" className="aspect-square w-full rounded-[18px] bg-white object-contain" />
+        <div className="mt-3 flex items-center justify-between gap-3 text-sm text-bark">
           <span className="first-letter:uppercase" aria-live="polite">
             {label(current) || title} · {open + 1} of {photos.length}
           </span>
@@ -85,7 +85,7 @@ export function ProductPhotos({ photos, active, title }: { photos: ProductPhoto[
                 <Arrow dir={1} label="Next photo" onClick={() => step(1)} />
               </>
             )}
-            <button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-full border border-white/30 bg-black/40 px-4 font-semibold hover:border-neon-sky">
+            <button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-full border border-line px-4 font-semibold hover:border-bark">
               Close
             </button>
           </span>
@@ -97,7 +97,7 @@ export function ProductPhotos({ photos, active, title }: { photos: ProductPhoto[
 
 function Arrow({ dir, label, onClick }: { dir: 1 | -1; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label} className="grid h-10 w-10 place-items-center rounded-full border border-white/30 bg-black/40 text-white hover:border-neon-sky">
+    <button type="button" onClick={onClick} aria-label={label} className="grid h-10 w-10 place-items-center rounded-full border border-line text-bark hover:border-bark">
       <span aria-hidden="true">{dir < 0 ? "←" : "→"}</span>
     </button>
   );

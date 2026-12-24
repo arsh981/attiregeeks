@@ -26,10 +26,10 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
     <div className="mx-auto max-w-2xl px-4 py-12">
       {justPaid && <ClearCart />}
       {justPaid && order.paymentStatus === "paid" && <PurchaseEvent orderNumber={order.number} value={order.totalCents / 100} currency={order.currency.toUpperCase()} />}
-      <h1 className="heading-neon text-3xl">
+      <h1 className="shop-heading text-3xl">
         {order.paymentStatus === "paid" ? "Thank you!" : justPaid ? "Confirming your payment…" : `Order #${order.number}`}
       </h1>
-      <p className="mt-2 text-white/70">
+      <p className="mt-2 text-mute">
         {order.paymentStatus === "paid"
           ? `Order #${order.number} is confirmed. We've emailed a receipt${order.email ? ` to ${order.email}` : ""}.`
           : order.paymentStatus === "pending"
@@ -44,8 +44,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
       {fulfillments.length > 0 && (
         <ul className="mt-8 space-y-3">
           {fulfillments.map((f) => (
-            <li key={f.id} className="card-neon p-4">
-              <div className="text-sm text-white/60">{fulfillments.length > 1 ? (f.kind === "manual" ? "Shipped by our team" : "Made to order") : "Status"}</div>
+            <li key={f.id} className="shop-card p-4">
+              <div className="text-sm text-mute">{fulfillments.length > 1 ? (f.kind === "manual" ? "Shipped by our team" : "Made to order") : "Status"}</div>
               <div className="font-semibold">{customerStatus(f)}</div>
               <Tracking f={f} />
             </li>
@@ -53,16 +53,16 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
         </ul>
       )}
 
-      <ul className="mt-8 divide-y divide-white/10 border-y border-white/10">
+      <ul className="mt-8 divide-y divide-line border-y border-line">
         {items.map((i) => (
           <li key={i.id} className="flex items-center gap-4 py-4">
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#dfe6ff]">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-tile">
               {/* eslint-disable-next-line @next/next/no-img-element -- CDN images */}
               {i.imageUrl && <img src={i.imageUrl} alt="" className="h-full w-full object-cover" />}
             </div>
             <div className="flex-1 text-sm">
-              <div className="font-medium text-white">{i.productTitle}</div>
-              {i.variantTitle !== "Default Title" && <div className="text-white/60">{i.variantTitle}</div>}
+              <div className="font-medium text-bark">{i.productTitle}</div>
+              {i.variantTitle !== "Default Title" && <div className="text-mute">{i.variantTitle}</div>}
             </div>
             <div className="text-sm">
               {i.quantity} × {formatMoney(i.unitPriceCents, order.currency)}
@@ -75,12 +75,12 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
           <dt>Shipping</dt>
           <dd>{formatMoney(order.shippingCents, order.currency)}</dd>
         </div>
-        <div className="flex justify-between font-semibold text-white">
+        <div className="flex justify-between font-semibold text-bark">
           <dt>Total</dt>
           <dd>{formatMoney(order.totalCents, order.currency)}</dd>
         </div>
         {order.paidCurrency && order.paidAmount && order.paidCurrency !== order.currency && (
-          <div className="flex justify-between text-white/60">
+          <div className="flex justify-between text-mute">
             <dt>You paid</dt>
             <dd>{formatMoney(order.paidAmount, order.paidCurrency)}</dd>
           </div>
@@ -89,14 +89,14 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
 
       {toReview.length > 0 && (
         <section id="review" className="mt-12">
-          <h2 className="heading-neon text-2xl">Review your order</h2>
-          <p className="mt-1 text-sm text-white/60">Your review shows on the product page with a &ldquo;Verified buyer&rdquo; badge.</p>
+          <h2 className="shop-heading text-2xl">Review your order</h2>
+          <p className="mt-1 text-sm text-mute">Your review shows on the product page with a &ldquo;Verified buyer&rdquo; badge.</p>
           <ul className="mt-6 space-y-4">
             {toReview.map((p) => (
-              <li key={p.handle} className="card-neon p-5">
-                <div className="mb-3 font-semibold text-white">{p.title}</div>
+              <li key={p.handle} className="shop-card p-5">
+                <div className="mb-3 font-semibold text-bark">{p.title}</div>
                 {p.review ? (
-                  <p className="text-sm text-white/60">
+                  <p className="text-sm text-mute">
                     You gave it {"★".repeat(p.review.rating)}. {p.review.published ? "Thanks for your review!" : "Thanks! It'll appear once we've checked it."}
                   </p>
                 ) : (

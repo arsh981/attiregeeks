@@ -2,13 +2,13 @@
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-montserrat), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-figtree: var(--font-figtree-face), ui-sans-serif, system-ui, sans-serif;
+  --font-title: var(--font-marcellus), Georgia, serif;
 }
 
 /*
- * ink/accent are used by the admin (light). The night/neon colours are the
- * storefront look, matched to the AttireGeeks Shopify theme: near-black navy,
- * cyan to purple gradients and gold prices.
+ * ink/accent and night/neon/gold are used by the admin.
+ * paper, tile, bark, mute and line are the storefront: warm stone, clean and calm.
  */
 @theme {
   --color-ink: #0b0b0c;
@@ -28,6 +28,13 @@
   --color-neon-purple: #9b7cf6;
   --color-gold: #f5c443;
   --color-whatsapp: #25d366;
+
+  --color-paper: #f3f1ed;
+  --color-tile: #e9e5df;
+  --color-sand: #e4dfd7;
+  --color-line: #d3cdc4;
+  --color-mute: #696259;
+  --color-bark: #2c2a27;
 }
 
 ::selection { background: var(--color-accent-100); }
@@ -42,116 +49,53 @@
 .prose-store { overflow-wrap: anywhere; }
 .prose-store img, .prose-store video, .prose-store iframe { max-width: 100%; height: auto; }
 .prose-store pre { white-space: pre-wrap; }
-.prose-store td, .prose-store th { border: 1px solid rgb(255 255 255 / 0.12); padding: 0.35em 0.7em; text-align: center; }
+.prose-store td, .prose-store th { border: 1px solid var(--color-line); padding: 0.35em 0.7em; text-align: center; }
 
-/* ---------- Storefront (dark neon) ---------- */
+/* ---------- Storefront (soft stone) ---------- */
 
+body:has(> .shop) { background: var(--color-paper); }
 .shop {
   overflow-x: clip;
-  --shop-line: rgb(79 140 255 / 0.28);
-  color: #e8ecff;
-  /* The animated star sky (components/starfield.tsx) shows through from behind. */
-  background: transparent;
   isolation: isolate;
+  font-family: var(--font-figtree);
+  color: var(--color-bark);
+  background: var(--color-paper);
 }
+.shop .prose-store { color: var(--color-mute); }
+.shop .prose-store strong, .shop .prose-store h2, .shop .prose-store h3 { color: var(--color-bark); }
 
-/* Live theme's ag_starfield section: fixed sky with two soft neon glows. */
-.ag-sky {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(900px 600px at 12% 8%, rgba(79, 195, 255, 0.1), transparent 65%),
-    radial-gradient(900px 700px at 88% 92%, rgba(122, 107, 255, 0.133), transparent 65%),
-    #060918;
+/* In a layer, so utility classes (px-4, text-xs…) can still adjust these. */
+@layer components {
+  .shop-heading { font-family: var(--font-title); line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
+
+  .btn-shop, .btn-shop-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-bark);
+    padding: 0.85rem 1.75rem;
+    font-weight: 500;
+    font-size: 0.95rem;
+    line-height: 1.3;
+    transition: background-color 0.2s, color 0.2s, opacity 0.2s;
+  }
+  .btn-shop { background: var(--color-bark); color: var(--color-paper); }
+  .btn-shop:hover { background: #47433d; }
+  .btn-shop:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-shop-outline { color: var(--color-bark); }
+  .btn-shop-outline:hover { background: var(--color-bark); color: var(--color-paper); }
+
+  /* A quiet box: reviews, order status, checkout, forms. */
+  .shop-card, .shop-panel { border-radius: 18px; background: var(--color-tile); }
+  /* Things that open over the page: header menus, search, chat. */
+  .shop-pop { border-radius: 18px; border: 1px solid var(--color-line); background: var(--color-paper); box-shadow: 0 18px 40px -16px rgb(60 50 35 / 0.28); }
+
+  .shop-field { width: 100%; border-radius: 12px; border: 1px solid #a59d91; background: var(--color-paper); color: var(--color-bark); padding: 0.65rem 0.9rem; }
+  .shop-field::placeholder { color: var(--color-mute); }
 }
-.ag-sky canvas { width: 100%; height: 100%; display: block; }
-
-.shop .prose-store { color: rgb(220 226 255 / 0.85); }
-
-.font-display { font-family: var(--font-display); }
-
-.heading-neon {
-  font-family: var(--font-display);
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
-  color: #eef1ff;
-  text-shadow: 0 0 18px rgb(140 170 255 / 0.25);
-}
-
-.text-gradient {
-  background: linear-gradient(90deg, var(--color-neon-cyan), var(--color-neon-purple));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.btn-neon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  border-radius: 0.5rem;
-  padding: 0.85rem 1.5rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #06102a;
-  background: linear-gradient(90deg, var(--color-neon-sky), var(--color-neon-purple));
-  box-shadow: 0 0 22px rgb(90 170 255 / 0.45);
-  transition: box-shadow 0.2s, transform 0.2s, opacity 0.2s;
-}
-.btn-neon:hover { box-shadow: 0 0 32px rgb(120 150 255 / 0.7); transform: translateY(-1px); }
-.btn-neon:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-
-.btn-outline-neon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  border-radius: 0.5rem;
-  padding: 0.8rem 1.4rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-neon-sky);
-  border: 1.5px solid var(--color-neon-sky);
-  box-shadow: 0 0 14px rgb(90 190 255 / 0.3), inset 0 0 12px rgb(90 190 255 / 0.12);
-  transition: box-shadow 0.2s;
-}
-.btn-outline-neon:hover { box-shadow: 0 0 24px rgb(90 190 255 / 0.55), inset 0 0 14px rgb(90 190 255 / 0.2); }
-
-.card-neon {
-  overflow: hidden;
-  border-radius: 0.75rem;
-  border: 1px solid var(--shop-line);
-  background: linear-gradient(180deg, var(--color-night-800), var(--color-night-900));
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.02), 0 10px 30px rgb(0 0 0 / 0.35);
-}
-.card-glow { box-shadow: inset 0 -3px 0 var(--color-neon-cyan), 0 6px 18px -6px rgb(79 184 255 / 0.55); }
-
-.panel-neon {
-  border-radius: 1rem;
-  border: 1px solid rgb(90 160 255 / 0.4);
-  background: linear-gradient(180deg, rgb(17 26 68 / 0.85), rgb(8 12 36 / 0.9));
-  box-shadow: 0 0 40px rgb(70 120 255 / 0.18);
-}
-
-.field-dark {
-  width: 100%;
-  border-radius: 0.5rem;
-  border: 1px solid rgb(120 160 255 / 0.35);
-  background: var(--color-night-950);
-  color: #e8ecff;
-  padding: 0.65rem 0.75rem;
-}
-
-.logo-glow { filter: drop-shadow(0 0 10px rgb(170 210 255 / 0.55)); }
-/* The logo files are black; the live theme shows them white the same way. */
-.logo-white { filter: invert(1) brightness(2) drop-shadow(0 0 8px rgb(170 210 255 / 0.6)); }
+.shop :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--color-bark); outline-offset: 2px; }
 
 /* Show/hide the header menus on hover and keyboard focus. */
 .menu-pop { display: none; opacity: 0; pointer-events: none; transition: opacity 0.2s ease-out, display 0.2s allow-discrete; }
@@ -164,25 +108,17 @@
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* ---------- Wardrobe gallery (same look and motion as the Shopify theme) ---------- */
+/* ---------- Wardrobe gallery (same motion as the old Shopify theme) ---------- */
 .wd-stage {
-  isolation: isolate; position: relative; width: 100%; aspect-ratio: 10 / 9; border-radius: 14px; overflow: hidden; user-select: none;
-  background: radial-gradient(60% 50% at 50% 40%, rgba(255, 255, 255, 0.18), transparent 75%),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0, rgba(0, 0, 0, 0.05) 1px, transparent 1px, transparent 58px),
-    linear-gradient(#cdc8bf 0%, #c3bdb3 60%, #b6b0a5 100%);
-  border: 1px solid #a9a397;
-  box-shadow: #d6d2ca 0 0 0 6px inset, rgba(0, 0, 0, 0.12) 0 0 0 7px inset, rgba(0, 0, 0, 0.1) 24px 0 36px inset, rgba(0, 0, 0, 0.1) -24px 0 36px inset, rgba(0, 0, 0, 0.4) 0 8px 26px;
+  isolation: isolate; position: relative; width: 100%; aspect-ratio: 10 / 9; border-radius: 18px; overflow: hidden; user-select: none;
+  background: linear-gradient(#dfdad1, #d6d0c5);
 }
-.wd-stage::before { content: ""; position: absolute; left: 7px; right: 7px; top: 7px; height: 16px; background: linear-gradient(rgba(255, 255, 255, 0.35), transparent); filter: blur(2px); z-index: 0; }
-.wd-stage .wd-rod { position: absolute; left: 7px; right: 7px; height: 7px; border-radius: 4px; z-index: 1; background: linear-gradient(#fff, #c9ccd2 45%, #7a7f89); box-shadow: rgba(0, 0, 0, 0.3) 0 3px 6px; }
-.wd-stage .wd-rod::before, .wd-stage .wd-rod::after { content: ""; position: absolute; top: -6px; width: 10px; height: 18px; border-radius: 3px; background: linear-gradient(90deg, #80858f, #e2e4e8, #80858f); }
-.wd-stage .wd-rod::before { left: 4px; }
-.wd-stage .wd-rod::after { right: 4px; }
-.wd-stage .wd-shelf { position: absolute; left: 7px; right: 7px; bottom: 7px; height: 9%; z-index: 0; background: linear-gradient(#bbb5aa, #a39d91); border-top: 1px solid rgba(255, 255, 255, 0.5); box-shadow: rgba(0, 0, 0, 0.08) 0 -8px 20px; }
+.wd-stage .wd-rod { position: absolute; left: 0; right: 0; height: 4px; z-index: 1; background: #8f887d; }
+.wd-stage .wd-shelf { position: absolute; left: 0; right: 0; bottom: 0; height: 9%; z-index: 0; background: #c9c2b6; }
 .wd-stage .wd-g { position: absolute; top: 0; left: 0; display: block; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 0; will-change: transform; -webkit-tap-highlight-color: transparent; }
-.wd-stage .wd-g:focus-visible { outline: 2px solid #ffc94d; outline-offset: 2px; }
+.wd-stage .wd-g:focus-visible { outline: 2px solid var(--color-bark); outline-offset: 2px; }
 .wd-stage .wd-sw { position: relative; display: block; width: 100%; height: 100%; transform-origin: 50% 0; }
-.wd-stage .wd-hanger { position: absolute; left: 22%; top: -4px; width: 56%; height: auto; z-index: 2; color: #eef0f3; filter: drop-shadow(rgba(0, 0, 0, 0.5) 0 1px 1px); }
+.wd-stage .wd-hanger { position: absolute; left: 22%; top: -4px; width: 56%; height: auto; z-index: 2; color: #8f887d; }
 .wd-stage .wd-img { position: absolute; left: 0; z-index: 3; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; translate: 0 22px; transition: filter 0.45s, opacity 0.3s; filter: brightness(0.9) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
 .wd-stage .wd-g.wd-raw .wd-img { border-radius: 10px; }
 .wd-stage .wd-g:hover .wd-img { filter: brightness(0.97) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
@@ -192,12 +128,12 @@
 .wd-stage.wd-back .wd-g.wd-on.wd-hasb .wd-bk { opacity: 1; }
 .wd-stage.wd-turning .wd-on .wd-sw img { animation: wd-turn 0.5s ease-in-out; }
 .wd-stage.wd-loading .wd-g { opacity: 0; }
-.wd-stage .wd-hud { position: absolute; left: 18px; bottom: calc(9% + 14px); z-index: 200; padding: 6px 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.8); border: 1px solid #a9a397; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #5a5f6b; pointer-events: none; }
-.wd-stage .wd-hud b { color: #1b1f2e; }
-.wd-stage .wd-hint { position: absolute; right: 18px; bottom: calc(9% + 54px); z-index: 200; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(40, 40, 40, 0.6); pointer-events: none; }
-.wd-stage .wd-turn { position: absolute; right: 18px; bottom: calc(9% + 12px); z-index: 210; padding: 7px 12px; border-radius: 6px; background: #ffc94d; border: 1px solid #d9a12a; color: #1a1530; box-shadow: rgba(0, 0, 0, 0.25) 0 3px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.2; cursor: pointer; }
-.wd-stage .wd-turn:hover { filter: brightness(1.08); }
-.wd-stage .wd-turn[aria-pressed="true"] { background: #1a1530; color: #ffc94d; border-color: #ffc94d; }
+.wd-stage .wd-hud { position: absolute; left: 24px; bottom: calc(9% + 14px); z-index: 200; font-size: 14px; color: #5f584f; pointer-events: none; }
+.wd-stage .wd-hud b { font-weight: 500; color: var(--color-bark); }
+.wd-stage .wd-hint { position: absolute; right: 24px; bottom: calc(9% + 60px); z-index: 200; font-size: 14px; color: #5f584f; pointer-events: none; }
+.wd-stage .wd-turn { position: absolute; right: 20px; bottom: calc(9% + 10px); z-index: 210; padding: 8px 16px; border-radius: 999px; background: var(--color-paper); border: 1px solid transparent; color: var(--color-bark); font-size: 14px; font-weight: 500; line-height: 1.3; cursor: pointer; }
+.wd-stage .wd-turn:hover { border-color: var(--color-bark); }
+.wd-stage .wd-turn[aria-pressed="true"] { background: var(--color-bark); color: var(--color-paper); }
 @keyframes wd-sway {
   0% { transform: rotate(0deg); }
   20% { transform: rotate(calc(var(--dir, 1) * 6deg)); }
@@ -208,10 +144,10 @@
 }
 @keyframes wd-turn { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.04); } }
 @media (max-width: 749px) {
-  .wd-stage { aspect-ratio: 1 / 1; border-radius: 10px; }
+  .wd-stage { aspect-ratio: 1 / 1; }
   .wd-stage .wd-hint { display: none; }
-  .wd-stage .wd-hud { left: 12px; font-size: 12px; }
-  .wd-stage .wd-turn { right: 12px; font-size: 12px; }
+  .wd-stage .wd-hud { left: 16px; }
+  .wd-stage .wd-turn { right: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .wd-stage .wd-g, .wd-stage .wd-sw, .wd-stage img { transition: none !important; animation: none !important; }
@@ -220,10 +156,9 @@
 .wd-stage .wd-hanger path:nth-of-type(2) { display: none; }
 
 /* ---------- Find my size drawer (same styles as the Shopify theme) ---------- */
-.agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; color: rgba(233, 237, 255, 0.75); cursor: pointer; }
-.agsf-trigger:hover { color: #fff; }
+.agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; color: var(--color-bark); cursor: pointer; }
 .agsf-trigger svg { width: 18px; height: 18px; }
-.agsf-trigger em { font-style: normal; text-decoration: none; margin-left: 2px; padding: 1px 6px; border-radius: 4px; background: rgb(79 184 255 / 0.18); color: var(--color-neon-sky); font-size: 12px; }
+.agsf-trigger em { font-style: normal; text-decoration: none; margin-left: 2px; padding: 1px 6px; border-radius: 4px; background: var(--color-tile); color: var(--color-bark); font-size: 12px; }
 .agsf-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 2147483000; display: flex; justify-content: flex-end; font-family: var(--font-sans, Inter, sans-serif); -webkit-font-smoothing: antialiased; }
 .agsf-panel { --ink: #111; --mute: #8a8a8a; --line: #e6e6e6; --soft: #f3f3f3; background: #fff; color: var(--ink); width: min(440px, 100%); height: 100%; overflow-y: auto; padding: 22px 24px 28px; box-sizing: border-box; animation: agsfIn 0.28s ease; text-align: left; line-height: 1.4; }
 @keyframes agsfIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -273,47 +208,33 @@
 .agsf-result .agsf-big { font-size: 72px; margin: 8px 0; }
 .agsf-why { font-size: 13px; line-height: 1.5; margin: 10px 0 0; color: #333; }
 
-/* ---------- Header: see-through at the top, frosted once scrolled (like the live theme) ---------- */
-.site-header { position: sticky; top: 0; z-index: 20; background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)) no-repeat; transition: background-color 0.3s, box-shadow 0.3s; }
-.site-header.is-scrolled { background: rgba(6, 9, 24, 0.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 1px 0 #24346f; }
-.site-logo { display: block; width: 300px; max-width: 42vw; transition: width 0.3s cubic-bezier(0.52, 0, 0.61, 0.99); }
-.site-logo img { display: block; width: 100%; height: auto; filter: invert(1) brightness(2); }
-.site-header.is-scrolled .site-logo { width: 225px; }
-.site-header.is-scrolled .site-logo img { filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(79, 195, 255, 0.5)); }
+/* ---------- Header: big logo at the top, a slimmer frosted bar once scrolled ---------- */
+.site-header { position: sticky; top: 0; z-index: 20; background: var(--color-paper); border-bottom: 1px solid transparent; transition: background-color 0.3s, border-color 0.3s; }
+.site-header.is-scrolled { background: rgb(243 241 237 / 0.92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-color: var(--color-line); }
+.site-logo { display: block; width: 190px; max-width: 42vw; transition: width 0.3s cubic-bezier(0.52, 0, 0.61, 0.99); }
+.site-logo img { display: block; width: 100%; height: auto; }
+.site-header.is-scrolled .site-logo { width: 130px; }
 @media (max-width: 749px) {
-  .site-logo { width: 140px; }
-  .site-header > div { padding-top: 20px; padding-bottom: 20px; }
+  .site-logo { width: 128px; }
   .site-header.is-scrolled .site-logo { width: 105px; }
-  .site-header.is-scrolled > div { padding-top: 10px; padding-bottom: 10px; }
 }
-/* On the homepage the header floats over the top of the video, like the live site. */
-/* The video runs up under the whole header; the header (and logo) stay painted on top. */
-.shop:has(.home-hero) .site-header { margin-bottom: calc(-1 * var(--hdr-h, 178px)); }
-.hero-pill { display: inline-flex; align-items: center; gap: 8px; padding: 14px 26px; border-radius: 999px; background: linear-gradient(135deg, #7b5cff, #00d4ff); color: #fff; font-family: var(--font-sans); font-size: 15px; font-weight: 800; letter-spacing: 1.8px; text-transform: uppercase; box-shadow: 0 0 24px rgba(79, 195, 255, 0.45); transition: transform 0.2s, box-shadow 0.2s; }
-.hero-pill:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(79, 195, 255, 0.7); }
-@media (max-width: 749px) { .hero-pill { padding: 10px 18px; font-size: 12px; } }
-.home-strip { background: linear-gradient(90deg, rgba(13, 19, 48, 0.92), rgba(18, 26, 63, 0.92)); }
 
-/* Ask Ayra launcher: round AI orb */
-.ayra-orb {
-  background: radial-gradient(circle at 30% 25%, #9be4ff 0%, #4fc3ff 35%, #7a6bff 75%, #5a3dd8 100%);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25) inset, 0 6px 24px rgb(79 195 255 / 0.45), 0 0 36px rgb(122 107 255 / 0.45);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  animation: ayra-glow 3.2s ease-in-out infinite;
+/* ---------- Homepage: clothes hanging on the wardrobe rail ---------- */
+.hero-rail { position: relative; display: flex; justify-content: center; height: clamp(300px, 33vw, 480px); padding-top: 26px; overflow: hidden; background: linear-gradient(#e0dbd2, #d5cfc4 88%, #c8c1b5 88%); }
+.hero-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 32px; height: 5px; background: #8f887d; }
+.hero-rail li { flex: none; width: 19%; max-width: 280px; margin: 0 -0.6%; }
+.hero-rail a { position: relative; display: block; padding-top: 30px; transform-origin: 50% 8px; }
+.hero-rail svg { position: absolute; top: 0; left: 34%; width: 32%; color: #6f685e; }
+.hero-rail img { position: relative; display: block; width: 100%; height: auto; filter: drop-shadow(0 18px 16px rgb(60 50 35 / 0.2)); }
+.hero-rail a:hover { animation: wd-sway 1.25s ease-out; }
+@media (max-width: 749px) {
+  .hero-rail { height: 350px; }
+  .hero-rail li { width: 58%; }
+  /* Room for one garment and half of each neighbour. */
+  .hero-rail li:first-child, .hero-rail li:last-child { display: none; }
 }
-.ayra-orb::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: 9999px;
-  border: 2px solid rgb(79 195 255 / 0.5);
-  animation: ayra-ring 3.2s ease-out infinite;
-  pointer-events: none;
-}
-.ayra-orb:hover { transform: scale(1.07); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35) inset, 0 8px 30px rgb(79 195 255 / 0.6), 0 0 48px rgb(122 107 255 / 0.6); }
-.ayra-orb:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.ayra-orb[aria-expanded="true"] { animation: none; }
-.ayra-orb[aria-expanded="true"]::after { display: none; }
-@keyframes ayra-glow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
-@keyframes ayra-ring { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.35); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ayra-orb, .ayra-orb::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-rail a:hover { animation: none; } }
+
+/* Ask Ayra launcher */
+.ayra-orb { background: var(--color-bark); color: var(--color-paper); box-shadow: 0 6px 20px rgb(60 50 35 / 0.22); transition: background-color 0.2s; }
+.ayra-orb:hover { background: #47433d; }

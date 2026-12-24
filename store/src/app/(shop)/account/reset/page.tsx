@@ -12,13 +12,13 @@ export default async function Reset({ searchParams }: { searchParams: Promise<{ 
       {token ? (
         <AuthForm action={resetAction} submit="Save password">
           <input type="hidden" name="token" value={token} />
-          <input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="New password (8+ characters)" aria-label="New password" className="field-dark" />
-          <input name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="Type it again" aria-label="Confirm new password" className="field-dark" />
+          <input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="New password (8+ characters)" aria-label="New password" className="shop-field" />
+          <input name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="Type it again" aria-label="Confirm new password" className="shop-field" />
         </AuthForm>
       ) : (
-        <p className="text-center text-white/75">
+        <p className="text-center text-mute">
           This link is missing its code.{" "}
-          <Link href="/account/forgot" className="text-neon-sky underline">
+          <Link href="/account/forgot" className="text-bark underline">
             Ask for a new one
           </Link>
           .
