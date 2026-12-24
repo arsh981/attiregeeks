@@ -99,6 +99,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
     return c ? neckFor(c.top, c.span) : undefined;
   };
   const hasBack = !!current?.back;
+  const bar = size.w ? 700 / geom(size.w, size.h).iw : undefined; // .wd-rod is 7px
 
   // Swipe the rail left/right to move through the colours (as well as tapping a garment).
   const swipe = useRef<{ x: number; moved: boolean } | null>(null);
@@ -170,7 +171,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
           <span className="wd-sw">
             {(!neck || turned) && (
               <span className="wd-hanger" style={{ top: behind.top }}>
-                <Hanger rail={behind.rail} x={plainX} />
+                <Hanger rail={behind.rail} x={plainX} bar={bar} />
               </span>
             )}
             {/* eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs) */}
@@ -181,7 +182,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
             )}
             {neck && !turned && (
               <span className="wd-hanger wd-inside" style={{ top: front.top }}>
-                <Hanger rail={front.rail} x={neck.x} neck={neck} />
+                <Hanger rail={front.rail} x={neck.x} neck={neck} bar={bar} />
               </span>
             )}
           </span>
