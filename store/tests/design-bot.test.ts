@@ -88,6 +88,7 @@ describe("design bot", () => {
     await resetDb();
     await db.delete(schema.designDrafts);
     await db.delete(schema.settings);
+    await bot.saveBotSettings({ pauseAppliedAt: "2026-12-01T00:00:00Z" }); // not paused unless a test says so
     r2.clear();
     sent.length = 0;
     calls.length = 0;
@@ -373,6 +374,37 @@ describe("design bot", () => {
     await bot.runDesignBot(new Date("2026-12-20T18:15:00Z"));
     [p] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
     expect(p.images.filter((u) => u.includes("-detail"))).toEqual(details);
+  });
+
+  it("treats Printful's rate limit as a pause, not a failed design", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    const realFetch = globalThis.fetch;
+    let limited = true;
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (limited && url.endsWith("/store/products") && init.method === "POST")
+        return Response.json({ code: 429, error: { message: "You've recently sent too many requests. Please try again after 57 seconds." } }, { status: 429 });
+      return realFetch(input, init);
+    });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(0); // nothing marked failed, phrases free again
+    // An old failure from the rate limit is cleared and made again.
+    await db.insert(schema.designDrafts).values({ day: "2026-12-20", category: "faith", phraseId: "fai-099", layout: "verse", garment: "tee", serial: 99, status: "failed", error: "You've recently sent too many requests. Please try again after 57 seconds." });
+    limited = false;
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    const rows = await db.select().from(schema.designDrafts);
+    expect(rows.some((d) => d.status === "failed")).toBe(false);
+    expect(rows.length).toBe(5);
+  });
+
+  it("pauses new designs once (Arsh, Dec 24) and resumes from the admin setting", async () => {
+    await db.delete(schema.settings);
+    await bot.saveBotSettings({ perDay: 5 });
+    expect(await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"))).toMatchObject({ paused: true });
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(0);
+    await bot.saveBotSettings({ paused: false });
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(5);
   });
 
   it("is off with DESIGN_BOT=0", async () => {

@@ -9,7 +9,7 @@ import { slugify } from "@/lib/money";
 import { appUrl, ownerEmails } from "./config";
 import { sendEmail } from "./email";
 import { mediaBucket } from "./media";
-import { isDarkGarment, labelFileId, printful, PrintfulError, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
+import { isDarkGarment, isRateLimited, labelFileId, printful, printfulCalls, PrintfulError, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
 import { pickProductType, variantOptions } from "./printful-sync";
 
 /**
@@ -263,7 +263,9 @@ async function createDraft(cat: Category, phrase: Phrase, day: string, garment: 
     if (syncId) await printful(`/store/products/${syncId}`, { method: "DELETE" }).catch(() => {});
     const error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
     console.error("design draft failed", phrase.id, error);
-    await db.update(schema.designDrafts).set({ status: "failed", error }).where(eq(schema.designDrafts.id, draft.id));
+    // Printful asking us to slow down isn't a broken design: drop the row so the phrase is made on a later run.
+    if (isRateLimited(e)) await db.delete(schema.designDrafts).where(eq(schema.designDrafts.id, draft.id));
+    else await db.update(schema.designDrafts).set({ status: "failed", error }).where(eq(schema.designDrafts.id, draft.id));
     throw e;
   }
 }
@@ -684,6 +686,10 @@ type BotSettings = {
   mockupViews?: Partial<Record<Garment, MockupStyle[]>>;
   /** Set once every design was queued for the sharper photos with back and label views (Dec 23; V3 re-queues after the first try stalled). */
   photosV3At?: string;
+  /** Arsh paused new designs (Dec 24). Photos and close-ups of existing designs still run. */
+  paused?: boolean;
+  /** Set once the Dec 24 pause was applied, so a later Resume sticks. */
+  pauseAppliedAt?: string;
   /** Sample photos of one design in every Printful style, so Arsh can pick one. */
   styleSamples?: Partial<Record<Garment, { task?: string; at: string; images?: StyleSample[]; error?: string }>>;
 };
@@ -738,7 +744,7 @@ export async function makeNextBatch(now = new Date(), limit = BATCH()) {
       out.made++;
     } catch (e) {
       out.failed.push(`${phrase.id}: ${e instanceof Error ? e.message : String(e)}`);
-      if (e instanceof Error && /too many|rate/i.test(e.message)) break; // Printful asked us to slow down
+      if (isRateLimited(e)) break; // Printful asked us to slow down
     }
   }
   return out;
@@ -770,9 +776,17 @@ export async function runDesignBot(now = new Date()) {
   const quota = await perDay();
   const summary: Record<string, unknown> = {};
 
+  // Designs that failed only because Printful asked us to slow down are made again (their Printful product was already removed).
+  const rateFailed = (await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.status, "failed"))).filter((d) => isRateLimited(new Error(d.error ?? "")));
+  if (rateFailed.length) await db.delete(schema.designDrafts).where(inArray(schema.designDrafts.id, rateFailed.slice(0, 90).map((d) => d.id)));
+
   const today = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.day, day));
   const emailedToday = today.some((d) => d.status === "emailed");
-  if (now.getUTCHours() >= RUN_HOUR_UTC() && today.length < quota && !emailedToday) {
+  // Arsh asked on Dec 24 to pause the bot until he says resume: applied once, then the admin button decides.
+  if (!(await botSettings()).pauseAppliedAt) await saveBotSettings({ paused: true, pauseAppliedAt: now.toISOString() });
+  const paused = !!(await botSettings()).paused;
+  if (paused) summary.paused = true;
+  if (!paused && now.getUTCHours() >= RUN_HOUR_UTC() && today.length < quota && !emailedToday) {
     summary.make = await makeNextBatch(now, Math.min(BATCH(), quota - today.length));
   }
 
@@ -807,26 +821,31 @@ export async function runDesignBot(now = new Date()) {
     console.error("style samples", e);
   }
   const blanks = blankCache();
-  // Twice the usual starts while old photos are being redone (a 429 from Printful just stops the run).
-  const budget = { starts: MOCKUP_STARTS() * (waiting.some(({ d }) => inPhotoQueue(d)) ? 2 : 1) };
+  const budget = { starts: MOCKUP_STARTS() };
+  // Printful allows about 120 calls a minute for the whole store: leave room for orders and the rest of the run.
+  const callLimit = printfulCalls.count + (Number(process.env.DESIGN_BOT_PRINTFUL_CALLS_PER_RUN) || 60);
   let collected = 0;
   for (const { d } of waiting) {
+    if (printfulCalls.count >= callLimit) break;
     try {
       if (await collectMockups(d, blanks, budget)) collected++;
     } catch (e) {
       console.error("mockups", d.id, e);
-      const slowDown = e instanceof PrintfulError && e.status === 429;
-      if (slowDown) budget.starts = 0; // Printful's rate limit: try again next run, it isn't a real failure
+      if (isRateLimited(e)) {
+        // Not a real failure: stop for this run. A task Printful turned down for it is started again later.
+        if (!(e instanceof PrintfulError)) await db.update(schema.designDrafts).set({ mockupTask: null }).where(eq(schema.designDrafts.id, d.id));
+        break;
+      }
       const step = photoStep(d);
-      if (!slowDown && step < PHOTO_STEPS.length - 1) {
+      if (step < PHOTO_STEPS.length - 1) {
         // Ask for a simpler photo next time.
         await db.update(schema.designDrafts).set({ mockupTask: null, error: PHOTO_STEPS[step + 1] }).where(eq(schema.designDrafts.id, d.id));
         continue;
       }
       // Give up on mockups after a few days of real errors and fall back to the flat artwork.
-      if (!slowDown && !hasPhotos.has(d.id) && now.getTime() - d.createdAt.getTime() > 3 * 86_400_000) await fallBackToArtwork(d, e);
+      if (!hasPhotos.has(d.id) && now.getTime() - d.createdAt.getTime() > 3 * 86_400_000) await fallBackToArtwork(d, e);
       else {
-        const error = slowDown ? (inPhotoQueue(d) ? d.error : hasPhotos.has(d.id) ? REDO_PHOTOS : null) : e instanceof Error ? e.message : String(e);
+        const error = e instanceof Error ? e.message : String(e);
         await db.update(schema.designDrafts).set({ mockupTask: null, error }).where(eq(schema.designDrafts.id, d.id));
       }
     }
