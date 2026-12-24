@@ -91,6 +91,7 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
   // Each photo leaves a different gap above the garment: lift it so the garment itself starts at the hanger's neck.
   const unit = (size.w ? geom(size.w, size.h).iw : 0) * (HANGER / 100);
   const topFor = (src: string) => (NECK_Y - HOOK_Y) * unit - (cut[src] ? cut[src].top : 0) * (unit / (HANGER / 100));
+  const cutOf = (item: WardrobeItem) => cut[item.front] || null;
   const hasBack = !!current?.back;
 
   // Swipe the rail left/right to move through the colours (as well as tapping a garment).
@@ -153,8 +154,8 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
           className={`wd-g${i === sel ? " wd-on" : ""}${cut[item.front] === false ? " wd-raw" : ""}${item.back ? " wd-hasb" : ""}`}
         >
           <span className="wd-sw">
-            <span className="wd-hanger" style={{ top: -HOOK_Y * unit }}>
-              <Hanger wood={!!cut[item.front] && (cut[item.front] as Cutout).collar} />
+            <span className="wd-hanger" style={{ top: -HOOK_Y * unit, translate: `${(((cutOf(item)?.x ?? 0.5) - 0.5) / HANGER) * 100}% 0` }}>
+              <Hanger wood={!!cutOf(item)?.wood} />
             </span>
             {/* eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs) */}
             <img src={srcFor(item.front)} alt="" className="wd-img" style={{ top: topFor(item.front) }} draggable={false} />
@@ -197,18 +198,28 @@ function pos(i: number, s: number, g: Geom) {
 
 const cache = new Map<string, Promise<Cutout | false>>();
 
-/** A photo without its background, where the garment starts (share of the height) and whether it has a collar rather than a hood up. */
-type Cutout = { url: string; top: number; collar: boolean };
+/** A photo without its background, and the garment's neck as shares of the photo. wood: the hanger's bar fits behind the shoulders. */
+type Cutout = { url: string; x: number; top: number; wood: boolean };
 
-/** Finds the garment's top at the middle of the picture, and tells wide shoulders from a narrow hood just below it. */
+/** Finds where the garment hangs from. Photos showing front and back side by side hang from the higher one. */
 function neckOf(bg: Uint8Array, w: number, h: number) {
-  const mid = w >> 1;
+  let first = 0;
+  while (first < w * (h - 1) && bg[first]) first++;
+  let left = w, right = 0;
+  for (let i = Math.floor(first / w) * w, end = Math.min(w * h, i + Math.round(h * 0.02) * w); i < end; i++) {
+    if (!bg[i]) {
+      left = Math.min(left, i % w);
+      right = Math.max(right, i % w);
+    }
+  }
+  let x = (left + right) / 2 / w;
+  if (!(Math.abs(x - 0.5) > 0.08)) x = 0.5;
+  const col = Math.round(x * w);
   let y = 0;
-  while (y < h - 1 && bg[y * w + mid]) y++;
-  const row = Math.min(h - 1, y + Math.round(h * 0.12));
-  let solid = 0;
-  for (let x = 0; x < w; x++) if (!bg[row * w + x]) solid++;
-  return { top: y / h, collar: solid > w * 0.45 };
+  while (y < h - 1 && bg[y * w + col]) y++;
+  const covered = (dx: number, dy: number) => !bg[Math.min(h - 1, y + Math.round(dy * w)) * w + Math.min(w - 1, Math.max(0, col + Math.round(dx * w)))];
+  const wood = [-1, 1].every((side) => covered(side * 0.075, 0.013) && covered(side * 0.17, 0.05));
+  return { x, top: y / h, wood };
 }
 
 /** A smaller copy from the Shopify CDN, so cutting out is quick. */
@@ -245,18 +256,20 @@ function cutout(src: string): Promise<Cutout | false> {
         const n = w * h;
         const bg = new Uint8Array(n);
         const q = new Int32Array(n);
-        let T = 232;
+        let T = 0;
         const white = (i: number) => {
           const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2];
           const mn = Math.min(r, g, b), mx = Math.max(r, g, b);
           return mn > T && mx - mn < 16;
         };
-        const fill = () => {
+        const fill = (over: number) => {
+          T = over;
+          bg.fill(0);
           let qh = 0, qt = 0;
           const push = (i: number) => {
             if (!bg[i] && white(i)) {
               bg[i] = 1;
-              q[qt++] = i;
+              q[qt++] = i; // qt ends as the number of pixels removed
             }
           };
           for (let i = 0; i < w; i++) {
@@ -274,16 +287,11 @@ function cutout(src: string): Promise<Cutout | false> {
             if (k >= w) push(k - w);
             if (k < n - w) push(k + w);
           }
+          return qt;
         };
-        fill();
-        let filled = 0;
-        for (let z = 0; z < n; z++) filled += bg[z];
-        if (filled > n * 0.9) {
-          // Probably a white garment: only remove pure white.
-          T = 252;
-          bg.fill(0);
-          fill();
-        }
+        // A white garment loses its fabric at the looser cutoff: then only remove pure white.
+        const strict = fill(252);
+        if (fill(232) > strict + n * 0.03) fill(252);
         for (let m = 0; m < n; m++) {
           if (bg[m]) {
             p[m * 4 + 3] = 0;

@@ -134,7 +134,7 @@ Every day after 17:00 UTC the bot makes the day's typography designs (50 by defa
 
 ## Look
 
-The storefront look is "Soft Stone": warm stone backgrounds, dark brown-black text, rounded shapes, Marcellus titles and Figtree text, with clothes hanging on a wardrobe rail at the top of the homepage. Colours and button styles live in `src/app/globals.css`.
+The storefront look is "Soft Stone": warm stone backgrounds, dark brown-black text, rounded shapes, Marcellus titles and Figtree text, with clothes hanging on a wardrobe rail at the top of the homepage. Colours and button styles live in `src/app/globals.css`. **Admin → Theme → Store look** switches the shop and the customer emails between Soft Stone and the original dark look; the dark one is the `[data-look="night"]` part of the same file, and the email colours are in `src/server/email-layout.ts`.
 
 ## How orders flow
 
