@@ -2,7 +2,7 @@ import { slugify } from "./money";
 
 export type ProductPhoto = { src: string; colour: string | null; view: string | null };
 
-const VIEWS = /[-_](front|back|left|right)(?:[-_.]|$)/gi;
+const VIEWS = /[-_](front|back|left|right|label)(?:[-_.]|$)/gi;
 
 /**
  * Every photo of a product, labelled with its colour and side where we can tell.

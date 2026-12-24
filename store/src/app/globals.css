@@ -153,10 +153,13 @@
 /* The logo files are black; the live theme shows them white the same way. */
 .logo-white { filter: invert(1) brightness(2) drop-shadow(0 0 8px rgb(170 210 255 / 0.6)); }
 
-/* Show/hide the header menus on hover and keyboard focus, no JavaScript. */
-.menu-pop { display: none; }
-.menu:hover > .menu-pop,
-.menu:focus-within > .menu-pop { display: block; }
+/* Show/hide the header menus on hover and keyboard focus. */
+.menu-pop { display: none; opacity: 0; pointer-events: none; transition: opacity 0.2s ease-out, display 0.2s allow-discrete; }
+.menu:not([data-closed]):hover > .menu-pop,
+.menu:not([data-closed]):focus-within > .menu-pop { display: block; opacity: 1; pointer-events: auto; }
+/* After a link in it is clicked, a menu fades out (closeMenus in site-header.tsx). */
+.site-header details > :not(summary) { transition: opacity 0.2s ease-out; }
+.site-header details[data-closing] > :not(summary) { opacity: 0; pointer-events: none; }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
