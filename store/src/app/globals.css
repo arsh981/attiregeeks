@@ -123,7 +123,7 @@ body:has(> .shop) { background: var(--color-paper); }
 .wd-stage .wd-sw { position: relative; display: block; width: 100%; height: 100%; transform-origin: 50% 0; }
 .wd-stage .wd-hanger { position: absolute; left: 0; width: 100%; z-index: 2; pointer-events: none; }
 .wd-stage .wd-inside { z-index: 4; }
-.wd-stage .wd-hanger svg, .hero-rail a svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(rgb(30 22 12 / 0.35) 1px 2px 2px); }
+.wd-stage .wd-hanger svg, .hero-rail a svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(rgb(30 22 12 / 0.28) 1px 2px 1.5px); }
 .wd-stage .wd-img { position: absolute; left: 0; z-index: 3; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; transition: filter 0.45s, opacity 0.3s; filter: brightness(0.9) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
 .wd-stage .wd-g.wd-raw .wd-img { border-radius: 10px; }
 .wd-stage .wd-g:hover .wd-img { filter: brightness(0.97) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }

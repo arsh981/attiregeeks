@@ -50,9 +50,12 @@ export function neckFor(top: number, span: number): Neck | undefined {
 export function Hanger({ rail, x = 50, neck, scale = 1, className }: { rail: number; x?: number; neck?: Neck; scale?: number; className?: string }) {
   const id = useId();
   const end = neck ? neck.wood - 1.7 * scale : rail + 15;
-  const bend = rail + 9.5 * scale;
-  const r = 4.7 * scale;
-  const hook = `M${x} ${end}V${bend}c0 ${-3 * scale} ${r} ${-3.2 * scale} ${r} ${-6.7 * scale}a${r} ${r} 0 0 0 ${-2 * r} 0`;
+  // Thin wire: straight up, easing into a round hook whose inside rests on the rail.
+  const r = 3.5 * scale;
+  const cy = rail + r - 0.8 * scale;
+  const bend = Math.min(2.3, (end - cy) / r); // where the wire starts to curve
+  const at = (dx: number, dy: number) => `${x + dx * r} ${cy + dy * r}`;
+  const hook = `M${x} ${end}L${at(0, bend)}C${at(0, 0.4 + bend * 0.48)} ${at(0.18, 1.15)} ${at(0.643, 0.766)}A${r} ${r} 0 1 0 ${at(-0.985, 0.174)}`;
   return (
     <svg className={className} viewBox="0 0 100 100" fill="none" strokeLinecap="round" aria-hidden="true">
       {neck && (
@@ -77,10 +80,10 @@ export function Hanger({ rail, x = 50, neck, scale = 1, className }: { rail: num
         </>
       )}
       {/* Steel wire: dark edge, body, highlight. */}
-      <path d={hook} stroke="#5f6266" strokeWidth={1.7 * scale} strokeLinecap={neck ? "butt" : "round"} />
-      <path d={hook} stroke="#a9adb2" strokeWidth={1.05 * scale} />
-      <path d={hook} stroke="#f4f5f6" strokeWidth={0.38 * scale} transform={`translate(${-0.22 * scale} ${-0.18 * scale})`} />
-      {neck && <ellipse cx={x} cy={neck.wood - 1.7 * scale} rx={1.5 * scale} ry={0.55 * scale} fill="#8d8f93" stroke="#5f6266" strokeWidth="0.2" />}
+      <path d={hook} stroke="#66686b" strokeWidth={0.95 * scale} />
+      <path d={hook} stroke="#a7a9ac" strokeWidth={0.62 * scale} />
+      <path d={hook} stroke="#eceded" strokeWidth={0.2 * scale} transform={`translate(${-0.12 * scale} ${-0.08 * scale})`} />
+      {neck && <rect x={x - 0.85 * scale} y={neck.wood - 2.2 * scale} width={1.7 * scale} height={0.75 * scale} rx={0.3 * scale} fill="#8f9194" stroke="#66686b" strokeWidth={0.15 * scale} />}
     </svg>
   );
 }
