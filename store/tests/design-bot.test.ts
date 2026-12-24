@@ -171,7 +171,7 @@ describe("design bot", () => {
     expect(black.files.some((f) => f.type === "label_inside" && !!f.id)).toBe(true);
     const price = (id: number) => create.sync_variants.find((v) => v.variant_id === id)!.retail_price;
     expect(Number(price(2)) - Number(price(1))).toBeCloseTo(3);
-    expect([...r2.keys()].filter((k) => k.endsWith(".png")).length).toBe(10);
+    expect([...r2.keys()].filter((k) => k.endsWith(".png") && !k.includes("-detail")).length).toBe(10);
 
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toEqual(["owner@shop.test"]);
@@ -357,6 +357,22 @@ describe("design bot", () => {
     [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.id, d.id));
     expect(d.error).toBeNull();
     expect(d.status).not.toBe("draft");
+  });
+
+  it("adds sharp artwork close-ups to live designs and keeps them when photos are redone", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    const [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.garment, "tee"));
+    let [p] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
+    const details = p.images.filter((u) => u.includes("-detail"));
+    expect(details).toEqual([`/uploads/designs/2026-12-20/${d.phraseId}-dark-detail.png`, `/uploads/designs/2026-12-20/${d.phraseId}-light-detail.png`]);
+    expect(r2.has(`designs/2026-12-20/${d.phraseId}-dark-detail.png`)).toBe(true);
+    await bot.redoPhotos("tee");
+    await bot.runDesignBot(new Date("2026-12-20T17:55:00Z"));
+    await bot.runDesignBot(new Date("2026-12-20T18:15:00Z"));
+    [p] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
+    expect(p.images.filter((u) => u.includes("-detail"))).toEqual(details);
   });
 
   it("is off with DESIGN_BOT=0", async () => {
