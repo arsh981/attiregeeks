@@ -46,6 +46,11 @@ export function neckFor(top: number, span: number): Neck | undefined {
   return off(best) < 3 ? best : undefined;
 }
 
+/** Places a garment on the rail: crop is the part of the photo to show (left, top, width), rail its height in the photo. */
+export function railVars([left, top, width]: [number, number, number], rail: number) {
+  return { "--k": 100 / width, "--drop": (top - rail) / width, "--left": left / width, "--top": top / width } as React.CSSProperties;
+}
+
 /** rail: the rail's height in the photo's coordinates (above the garment, so often negative). scale: size of hook and wood. */
 export function Hanger({ rail, x = 50, neck, scale = 1, className }: { rail: number; x?: number; neck?: Neck; scale?: number; className?: string }) {
   const id = useId();

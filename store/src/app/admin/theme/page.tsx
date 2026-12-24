@@ -1,11 +1,12 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { COLLECTIONS } from "@/lib/collections";
-import { listProducts } from "@/server/catalog";
+import { colourPhotos, listProducts } from "@/server/catalog";
 import { mediaBucket } from "@/server/media";
 import { DEFAULT_THEME, getTheme } from "@/server/theme";
 import { ActionForm } from "../ui";
 import { inputClass } from "../input-class";
 import { resetThemeAction, saveThemeAction } from "./actions";
+import { RailPicker } from "./rail-picker";
 import { UploadField } from "./upload-field";
 
 export const metadata = { title: "Theme", robots: { index: false } };
@@ -45,6 +46,8 @@ export default async function AdminTheme() {
   // Ticked products first (in their order), then the rest.
   const productList = [...products].sort((a, b) => (picked.get(a.handle) ?? 999) - (picked.get(b.handle) ?? 999));
   const tiles = [...theme.collections.tiles, ...Array.from({ length: Math.max(0, 6 - theme.collections.tiles.length) }, () => ({ slug: "", title: "", image: "" }))];
+  const photos = await colourPhotos(products);
+  const railChoices = products.flatMap((p) => (photos.has(p.id) ? [{ handle: p.handle, title: p.title, colours: photos.get(p.id)! }] : []));
   const d = DEFAULT_THEME;
 
   return (
@@ -90,6 +93,11 @@ export default async function AdminTheme() {
               <option value="video">Video</option>
             </select>
           </Field>
+          <div>
+            <p className="text-sm font-semibold">Clothes on the rail</p>
+            <p className="text-xs text-neutral-500">The first ones show without sliding: about five on a computer, one or two on a phone. Tees and hoodies photographed on white look best.</p>
+            <RailPicker name="hero.rail" saved={theme.hero.rail} original={d.hero.rail} choices={railChoices} />
+          </div>
           <Field label="Desktop video (wide, 16:9)" hint="MP4 works everywhere. Keep it under about 40 MB so it loads fast.">
             <UploadField name="hero.desktopVideo" defaultValue={theme.hero.desktopVideo} accept={VIDEO} kind="video" placeholder={d.hero.desktopVideo} />
           </Field>

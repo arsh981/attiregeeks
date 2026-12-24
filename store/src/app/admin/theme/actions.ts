@@ -2,10 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-auth";
-import { resetTheme, saveTheme, themeSchema, type Theme } from "@/server/theme";
+import { DEFAULT_THEME, resetTheme, saveTheme, themeSchema, type Theme } from "@/server/theme";
 import type { ActionState } from "../actions";
 
 const str = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+
+/** The rail picker sends its list as JSON. An empty or missing list means the original one. */
+function railFromForm(form: FormData): Theme["hero"]["rail"] {
+  const rail = JSON.parse(str(form, "hero.rail") || "[]");
+  return Array.isArray(rail) && rail.length ? rail : DEFAULT_THEME.hero.rail;
+}
 
 /** Reads the Theme form (see page.tsx for the field names). */
 export async function themeFromForm(form: FormData): Promise<Theme> {
@@ -28,6 +34,7 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
     look: { style: form.get("look.style") === "night" ? "night" : "stone" },
     hero: {
       style: form.get("hero.style") === "video" ? "video" : "wardrobe",
+      rail: railFromForm(form),
       desktopVideo: str(form, "hero.desktopVideo"),
       mobileVideo: str(form, "hero.mobileVideo"),
       poster: str(form, "hero.poster"),

@@ -236,17 +236,22 @@ body:has(> .shop) { background: var(--color-paper); }
 .hero-rail button:disabled { opacity: 0; pointer-events: none; }
 .hero-rail-prev { left: 16px; }
 .hero-rail-next { right: 16px; }
-.hero-rail a { position: relative; display: flow-root; transform-origin: 50% 10px; }
+.hero-rail a { display: block; min-height: 90%; transform-origin: 50% 10px; }
+.rail-garment { position: relative; display: flow-root; }
 /* Each picture hangs so its hanger, drawn in the coordinates of the original photo, meets the rail (10px down). */
 .hero-rail img { position: relative; display: block; width: 100%; height: auto; margin-top: calc(10px + var(--g) * var(--drop)); filter: drop-shadow(0 18px 16px rgb(60 50 35 / 0.2)); }
 .hero-rail a svg { position: absolute; left: calc(var(--g) * -1 * var(--left)); top: calc(10px + var(--g) * (var(--drop) - var(--top))); width: calc(var(--g) * var(--k)); pointer-events: none; }
+/* Photos cut out in the browser are the whole square photo, so they are placed like the hanger. */
+.rail-photo { animation: rail-in 0.5s ease-out; }
+.hero-rail .rail-photo img { position: absolute; max-width: none; left: calc(var(--g) * -1 * var(--left)); top: calc(10px + var(--g) * (var(--drop) - var(--top))); width: calc(var(--g) * var(--k)); margin: 0; }
+@keyframes rail-in { from { opacity: 0; } }
 .hero-rail a:hover { animation: wd-sway 1.25s ease-out; }
 @media (max-width: 749px) {
   .hero-rail { --g: 56vw; }
   .hero-rail ul { height: 350px; }
   .hero-rail button { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .hero-rail a:hover { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rail-photo, .hero-rail a:hover { animation: none; } }
 
 /* Ask Ayra launcher */
 .ayra-orb { background: var(--color-bark); color: var(--color-paper); box-shadow: 0 6px 20px rgb(60 50 35 / 0.22); transition: background-color 0.2s; }

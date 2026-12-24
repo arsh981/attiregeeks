@@ -2,7 +2,7 @@ import Link from "next/link";
 import { findCollection } from "@/lib/collections";
 import { HeroVideo } from "@/components/hero-video";
 import { formatPrice } from "@/components/product-card";
-import { fromPrices, listProducts, newestFirst } from "@/server/catalog";
+import { colourPhotos, fromPrices, listProducts, newestFirst } from "@/server/catalog";
 import { storeCurrency } from "@/server/config";
 import { getSite } from "@/server/site";
 import { WardrobeHero } from "@/components/wardrobe-hero";
@@ -41,6 +41,15 @@ export default async function Home() {
   const featured = picked.length
     ? picked
     : (featuredSlug && featuredSlug !== "all" ? inCollection(featuredSlug) : products).slice(0, theme.featured.count);
+  // The clothes on the rail. Products no longer sold are left out; a colour that's gone falls back to the first.
+  const railProducts = theme.hero.style === "wardrobe" ? products.filter((p) => theme.hero.rail.some((r) => r.handle === p.handle)) : [];
+  const photos = await colourPhotos(railProducts, railProducts.map((p) => p.id));
+  const rail = theme.hero.rail.flatMap((r) => {
+    const p = byHandle.get(r.handle);
+    const colours = (p && photos.get(p.id)) || [];
+    const c = colours.find((c) => c.colour === r.colour) ?? colours[0];
+    return p && c ? [{ handle: p.handle, title: p.title, ...c }] : [];
+  });
   const tiles = theme.collections.tiles
     .map((t) => ({ slug: t.slug, title: t.title || findCollection(t.slug)?.title || t.slug, image: t.image || inCollection(t.slug).find((p) => p.images[0])?.images[0] }))
     .filter((t) => t.image);
@@ -110,7 +119,7 @@ export default async function Home() {
               </Link>
             </section>
           ) : (
-            <WardrobeHero titles={new Map(products.map((p) => [p.handle, p.title]))} />
+            rail.length > 0 && <WardrobeHero items={rail} />
           )}
 
           {/* Believe in God strip */}

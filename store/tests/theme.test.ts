@@ -18,6 +18,7 @@ describe("theme settings", () => {
     expect(t.hero.desktopVideo).toBe("/uploads/theme/1-x.mp4");
     expect(t.hero.buttonText).toBe(DEFAULT_THEME.hero.buttonText);
     expect(t.look.style).toBe("stone");
+    expect(t.hero.rail).toEqual(DEFAULT_THEME.hero.rail);
     expect(t.hero.style).toBe("wardrobe"); // themes saved before this setting existed
     expect(t.featured.handles).toEqual(["a", "b"]);
   });
@@ -27,6 +28,7 @@ describe("theme settings", () => {
     f.set("hero.desktopVideo", "/uploads/theme/1-new.mp4");
     f.set("look.style", "night");
     f.set("hero.style", "video");
+    f.set("hero.rail", JSON.stringify([{ handle: "tee", colour: "Sage" }, { handle: "cap", colour: "" }]));
     f.append("featured", "tee");
     f.append("featured", "hoodie");
     f.append("featured", "cap");
@@ -48,9 +50,16 @@ describe("theme settings", () => {
     const saved = await getTheme();
     expect(saved.look.style).toBe("night");
     expect(saved.hero.style).toBe("video");
+    expect(saved.hero.rail).toEqual([{ handle: "tee", colour: "Sage" }, { handle: "cap", colour: "" }]);
     expect(saved.hero.desktopVideo).toBe("/uploads/theme/1-new.mp4");
     expect(saved.hero.mobileVideo).toBe(DEFAULT_THEME.hero.mobileVideo); // blank box = original
     expect(saved.featured.handles).toEqual(["hoodie", "tee", "cap"]);
+  });
+
+  it("goes back to the original rail when every garment is removed", async () => {
+    const f = new FormData();
+    f.set("hero.rail", "[]");
+    expect((await themeFromForm(f)).hero.rail).toEqual(DEFAULT_THEME.hero.rail);
   });
 
   it("names uploads safely and refuses other file types", () => {
