@@ -1,6 +1,6 @@
 "use client";
 
-import { Hanger, HOOK_Y, NECK_Y } from "./hanger";
+import { Hanger, neckFor, PLAIN_LIFT, type Neck } from "./hanger";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type WardrobeItem = { colour: string; front: string; back: string | null };
@@ -9,7 +9,6 @@ export type WardrobeItem = { colour: string; front: string; back: string | null 
 const SX = 0.3; // side garments are squeezed to 30% width…
 const SY = 0.9; // …and 90% height, so they look like they hang edge-on
 const DUR = 750;
-const HANGER = 0.62; // hanger drawing, as a share of the photo's width
 
 /**
  * The "wardrobe" gallery from the Shopify theme: every colour hangs on a rail, the chosen one
@@ -88,10 +87,16 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
 
   const loading = !size.w || (!timedOut && items.some((i) => cut[i.front] === undefined));
   const srcFor = (src: string) => (cut[src] ? cut[src].url : src);
-  // Each photo leaves a different gap above the garment: lift it so the garment itself starts at the hanger's neck.
-  const unit = (size.w ? geom(size.w, size.h).iw : 0) * (HANGER / 100);
-  const topFor = (src: string) => (NECK_Y - HOOK_Y) * unit - (cut[src] ? cut[src].top : 0) * (unit / (HANGER / 100));
-  const cutOf = (item: WardrobeItem) => cut[item.front] || null;
+  // All in photo coordinates (0 to 100). Each photo leaves a different gap above the garment, so its place
+  // is worked out from where the garment itself starts.
+  const place = (src: string, neck?: Neck) => {
+    const rail = (cut[src] ? cut[src].top : 0) - (neck?.lift ?? PLAIN_LIFT);
+    return { rail, top: size.w ? (-rail * geom(size.w, size.h).iw) / 100 : 0 };
+  };
+  const neckOf = (item: WardrobeItem) => {
+    const c = cut[item.front];
+    return c ? neckFor(c.top, c.span) : undefined;
+  };
   const hasBack = !!current?.back;
 
   // Swipe the rail left/right to move through the colours (as well as tapping a garment).
@@ -133,7 +138,15 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
       className={`wd-stage${loading ? " wd-loading" : ""}${back && hasBack ? " wd-back" : ""}${turning ? " wd-turning" : ""}`} role="group" aria-label="Wardrobe">
       <span className="wd-rod" />
       <span className="wd-shelf" />
-      {items.map((item, i) => (
+      {items.map((item, i) => {
+        const neck = neckOf(item);
+        const front = place(item.front, neck);
+        const rear = item.back ? place(item.back, neck) : front;
+        const turned = back && i === sel && !!item.back;
+        const behind = turned ? rear : front;
+        const shape = cut[turned ? item.back! : item.front];
+        const plainX = shape ? shape.x : 50;
+        return (
         <button
           key={item.colour}
           ref={(el) => {
@@ -154,18 +167,26 @@ export function Wardrobe({ items, active, onPick, title }: { items: WardrobeItem
           className={`wd-g${i === sel ? " wd-on" : ""}${cut[item.front] === false ? " wd-raw" : ""}${item.back ? " wd-hasb" : ""}`}
         >
           <span className="wd-sw">
-            <span className="wd-hanger" style={{ top: -HOOK_Y * unit, translate: `${(((cutOf(item)?.x ?? 0.5) - 0.5) / HANGER) * 100}% 0` }}>
-              <Hanger wood={!!cutOf(item)?.wood} />
-            </span>
+            {(!neck || turned) && (
+              <span className="wd-hanger" style={{ top: behind.top }}>
+                <Hanger rail={behind.rail} x={plainX} />
+              </span>
+            )}
             {/* eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs) */}
-            <img src={srcFor(item.front)} alt="" className="wd-img" style={{ top: topFor(item.front) }} draggable={false} />
+            <img src={srcFor(item.front)} alt="" className="wd-img" style={{ top: front.top }} draggable={false} />
             {item.back && (
               // eslint-disable-next-line @next/next/no-img-element -- cut-out mockups (data URLs)
-              <img src={srcFor(item.back)} alt="" className="wd-img wd-bk" style={{ top: topFor(item.back) }} draggable={false} />
+              <img src={srcFor(item.back)} alt="" className="wd-img wd-bk" style={{ top: rear.top }} draggable={false} />
+            )}
+            {neck && !turned && (
+              <span className="wd-hanger wd-inside" style={{ top: front.top }}>
+                <Hanger rail={front.rail} x={neck.x} neck={neck} />
+              </span>
             )}
           </span>
         </button>
-      ))}
+        );
+      })}
       <span className="wd-hud">
         Wardrobe · <b>{current?.colour}</b>
       </span>
@@ -198,11 +219,11 @@ function pos(i: number, s: number, g: Geom) {
 
 const cache = new Map<string, Promise<Cutout | false>>();
 
-/** A photo without its background, and the garment's neck as shares of the photo. wood: the hanger's bar fits behind the shoulders. */
-type Cutout = { url: string; x: number; top: number; wood: boolean };
+/** A photo without its background, and where the garment hangs from (0 to 100). span: its width a little below that. */
+type Cutout = { url: string; x: number; top: number; span: number };
 
 /** Finds where the garment hangs from. Photos showing front and back side by side hang from the higher one. */
-function neckOf(bg: Uint8Array, w: number, h: number) {
+function measure(bg: Uint8Array, w: number, h: number) {
   let first = 0;
   while (first < w * (h - 1) && bg[first]) first++;
   let left = w, right = 0;
@@ -217,9 +238,11 @@ function neckOf(bg: Uint8Array, w: number, h: number) {
   const col = Math.round(x * w);
   let y = 0;
   while (y < h - 1 && bg[y * w + col]) y++;
-  const covered = (dx: number, dy: number) => !bg[Math.min(h - 1, y + Math.round(dy * w)) * w + Math.min(w - 1, Math.max(0, col + Math.round(dx * w)))];
-  const wood = [-1, 1].every((side) => covered(side * 0.075, 0.013) && covered(side * 0.17, 0.05));
-  return { x, top: y / h, wood };
+  const row = Math.min(h - 1, y + Math.round(h * 0.09)) * w;
+  let a = 0, b = w - 1;
+  while (a < b && bg[row + a]) a++;
+  while (b > a && bg[row + b]) b--;
+  return { x: x * 100, top: (y / h) * 100, span: ((b - a) / w) * 100 };
 }
 
 /** A smaller copy from the Shopify CDN, so cutting out is quick. */
@@ -259,6 +282,7 @@ function cutout(src: string): Promise<Cutout | false> {
         let T = 0;
         const white = (i: number) => {
           const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2];
+          if (p[i * 4 + 3] < 8) return true; // some photos are already cut out
           const mn = Math.min(r, g, b), mx = Math.max(r, g, b);
           return mn > T && mx - mn < 16;
         };
@@ -305,7 +329,7 @@ function cutout(src: string): Promise<Cutout | false> {
           }
         }
         x.putImageData(d, 0, 0);
-        resolve({ url: cv.toDataURL("image/png"), ...neckOf(bg, w, h) });
+        resolve({ url: cv.toDataURL("image/png"), ...measure(bg, w, h) });
       } catch {
         resolve(false);
       }
