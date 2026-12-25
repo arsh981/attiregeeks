@@ -492,7 +492,7 @@ export function PurchaseForm({
         </div>
         <div className="mt-2 flex items-center justify-between text-xs">
           <span className="text-white/50">
-            {rules.pointsPerDollar} pts per {currencySymbol(rules.currency)}1{rules.bonusPct > 0 && ` · +${rules.bonusPct}% tier bonus`}
+            {rules.pointsPerDollar} pts per {currencySymbol(rules.currency)}1{rules.bonusPct > 0 && ` · +${rules.bonusPct}% bonus`}
           </span>
           <span className={cx("font-semibold tabular-nums transition", preview ? "text-brand-200" : "text-white/30")}>
             +{preview.toLocaleString("en-US")} pts

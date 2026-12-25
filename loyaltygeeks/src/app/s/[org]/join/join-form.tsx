@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { joinRewards, type JoinState } from "./actions";
 import { inputCls } from "@/components/ui";
 
-export function JoinForm({ orgSlug }: { orgSlug: string }) {
+export function JoinForm({ orgSlug, referrer }: { orgSlug: string; referrer?: string }) {
   const [state, action, pending] = useActionState<JoinState, FormData>(joinRewards, {});
   if (state.sent) {
     return (
@@ -23,6 +23,7 @@ export function JoinForm({ orgSlug }: { orgSlug: string }) {
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="orgSlug" value={orgSlug} />
+      {referrer && <input type="hidden" name="ref" value={referrer} />}
       <label className="block text-sm font-medium">
         Name
         <input name="name" required maxLength={80} autoComplete="name" className={`${inputCls} mt-1`} />

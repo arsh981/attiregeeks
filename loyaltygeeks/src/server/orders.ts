@@ -1,8 +1,10 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { moneyOffLabel, priceOrder, pointsForSpend, tierFor, withTierBonus } from "@/lib/loyalty";
+import { moneyOffLabel, priceOrder, pointsForSpend, withBonusPct } from "@/lib/loyalty";
 import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
+import { afterPurchase, undoPurchaseBonuses } from "./extras";
+import { earnBonusPct } from "./features";
 import { orgHasAccess } from "./platform";
 import { scheduleWalletSync } from "./wallet";
 
@@ -61,8 +63,8 @@ export async function placeOrder(input: PlaceOrderInput) {
       reward,
       pointsBalance: customer.pointsBalance,
     });
-    // VIP tiers earn bonus points (tier at the time of the order).
-    totals.pointsEarned = withTierBonus(totals.pointsEarned, tierFor(customer.lifetimePoints, org.tiers).tier);
+    // Tiers, VIP membership and double points days add to it, as they stand at the time of the order.
+    totals.pointsEarned = withBonusPct(totals.pointsEarned, await earnBonusPct(tx, org, customer));
 
     const [order] = await tx
       .insert(schema.orders)
@@ -104,7 +106,10 @@ export async function placeOrder(input: PlaceOrderInput) {
     }
     // Rewards are used up right away so they can't be spent twice. Earned
     // points wait for payment on card orders.
-    if (order.paymentStatus !== "pending") await awardOrderPoints(tx, order);
+    if (order.paymentStatus !== "pending") {
+      await awardOrderPoints(tx, order);
+      await afterPurchase(tx, order.id);
+    }
     return order;
   });
 }
@@ -137,7 +142,10 @@ export async function markOrderPaid(orderId: string, paymentIntentId: string | n
       .set({ paymentStatus: "paid", stripePaymentIntentId: paymentIntentId })
       .where(and(eq(schema.orders.id, orderId), eq(schema.orders.paymentStatus, "pending")))
       .returning();
-    if (o) await awardOrderPoints(tx, o);
+    if (o) {
+      await awardOrderPoints(tx, o);
+      await afterPurchase(tx, o.id);
+    }
     return o ?? null;
   });
 }
@@ -148,6 +156,8 @@ export type InStoreSaleInput = {
   amountCents: number;
   /** Contact details (found or created), or { id } for a customer already on file, e.g. after a card scan. */
   customer: ContactInput | { id: string };
+  /** When it happened, for scans saved offline (decides double points hours). Default now. */
+  at?: Date;
 };
 
 /** Staff rings up a sale on their own POS and awards points by phone or email. */
@@ -161,7 +171,7 @@ export async function inStoreSaleTx(tx: Tx, input: InStoreSaleInput) {
   const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, input.orgId));
   if (!org) throw new Error("Business not found");
   const customer = await findOrUpsert(tx, org.id, input.customer, input.locationId);
-  const points = withTierBonus(pointsForSpend(input.amountCents, org.pointsPerDollar), tierFor(customer.lifetimePoints, org.tiers).tier);
+  const points = withBonusPct(pointsForSpend(input.amountCents, org.pointsPerDollar), await earnBonusPct(tx, org, customer, input.at));
   const [order] = await tx
     .insert(schema.orders)
     .values({
@@ -186,6 +196,7 @@ export async function inStoreSaleTx(tx: Tx, input: InStoreSaleInput) {
     note: "In-store purchase",
   });
   await recordVisit(tx, customer.id, input.amountCents);
+  await afterPurchase(tx, order.id);
   return { order, customer, points };
 }
 
@@ -255,6 +266,10 @@ export async function setOrderStatus(orgId: string, orderId: string, status: Ord
       })
       .where(eq(schema.orders.id, orderId))
       .returning();
+
+    // Pay-at-pickup orders count for challenges, referrals and stamps once they're handed over.
+    if (status === "completed") await afterPurchase(tx, orderId);
+    if (status === "cancelled") await undoPurchaseBonuses(tx, orderId);
 
     // Cancelling gives back any reward used and takes back points earned.
     if (status === "cancelled" && before.customerId) {

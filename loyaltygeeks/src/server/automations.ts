@@ -5,6 +5,7 @@ import type { AutomationConfig } from "@/db/schema";
 import { renderTemplate } from "@/lib/loyalty";
 import { sendMessage } from "./messaging";
 import { applyPoints } from "./customers";
+import { sendAllPending } from "./offers";
 import { sendReviewRequest, DEFAULT_REVIEW_MESSAGE } from "./reviews";
 
 export type AutomationType = "win_back" | "birthday" | "review_request";
@@ -181,6 +182,7 @@ export async function runAllAutomations() {
   for (const a of enabled) {
     results.push({ orgId: a.orgId, type: a.type, sent: await runAutomation(a.orgId, a.type) });
   }
+  await sendAllPending().catch((e) => console.error("[offers] daily send failed", e));
   return results;
 }
 
