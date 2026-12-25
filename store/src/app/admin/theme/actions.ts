@@ -2,16 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-auth";
-import { COLLECTION_BANNERS } from "@/lib/collection-banners";
+import { COLLECTION_BANNERS, originalPicks } from "@/lib/collection-banners";
 import { DEFAULT_THEME, resetTheme, saveTheme, themeSchema, type Theme } from "@/server/theme";
 import type { ActionState } from "../actions";
 
 const str = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
 /** The rail picker sends its list as JSON. An empty or missing list means the original one. */
-function railFromForm(form: FormData): Theme["hero"]["rail"] {
-  const rail = JSON.parse(str(form, "hero.rail") || "[]");
-  return Array.isArray(rail) && rail.length ? rail : DEFAULT_THEME.hero.rail;
+function railFromForm(form: FormData, name: string): Theme["hero"]["rail"] {
+  const rail = JSON.parse(str(form, name) || "[]");
+  return Array.isArray(rail) ? rail : [];
 }
 
 /** Reads the Theme form (see page.tsx for the field names). */
@@ -35,15 +35,18 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
   for (const [slug, original] of Object.entries(COLLECTION_BANNERS)) {
     const line = str(form, `banner.${slug}.line`);
     const image = str(form, `banner.${slug}.image`);
-    if ((line && line !== original.line) || image) changed[slug] = { line: line === original.line ? "" : line, image };
+    const picked = railFromForm(form, `banner.${slug}.rail`);
+    const rail = picked.map((i) => `${i.handle}|${i.colour}`).join() === originalPicks(original).map((i) => `${i.handle}|${i.colour}`).join() ? [] : picked;
+    if ((line && line !== original.line) || image || rail.length) changed[slug] = { line: line === original.line ? "" : line, image, rail };
   }
 
+  const rail = railFromForm(form, "hero.rail");
   return themeSchema.parse({
     announcement: { text: str(form, "announcement.text"), link: str(form, "announcement.link") },
     look: { style: form.get("look.style") === "night" ? "night" : "stone" },
     hero: {
       style: form.get("hero.style") === "video" ? "video" : "wardrobe",
-      rail: railFromForm(form),
+      rail: rail.length ? rail : DEFAULT_THEME.hero.rail,
       desktopVideo: str(form, "hero.desktopVideo"),
       mobileVideo: str(form, "hero.mobileVideo"),
       poster: str(form, "hero.poster"),

@@ -1,16 +1,21 @@
 /**
  * The banner on top of each collection page: a short line, and either clothes from the collection on the
- * wardrobe rail or a photo. The owner can change the line and add a photo in /admin/theme.
+ * wardrobe rail or a photo. The owner can change the line, pick the products and add a photo in /admin/theme.
  * No faces in the original photos (Arsh, Dec 2026).
  */
 export type CollectionBanner = {
   line: string;
   /** The banner's colour, set in globals.css (.collection-banner). */
   tone?: "gold" | "clay" | "rose" | "sage" | "slate";
-  /** [product handle, colour], three look best. Each needs a ready-made cut-out in hung-garment.tsx. */
+  /** [product handle, colour], up to MAX_ON_BANNER. Each needs a ready-made cut-out in hung-garment.tsx. */
   rail?: [string, string][];
+  /** For products that aren't photographed on their own, one photo instead of clothes on the rail. */
   image?: string;
+  /** With image: the photo for each "product handle|colour" the owner can pick. Others use the product's own photo. */
+  photos?: Record<string, string>;
 };
+
+export const MAX_ON_BANNER = 3;
 
 /** Faith copy stays neutral for every religion: "God", no names or scripture of one faith. */
 export const COLLECTION_BANNERS: Record<string, CollectionBanner> = {
@@ -22,12 +27,24 @@ export const COLLECTION_BANNERS: Record<string, CollectionBanner> = {
     line: "Everyday tees with a small reminder: Believe in God.",
     rail: [["attiregeeks-embroidered-heavyweight-t-shirt-1", "Khaki"], ["embroidered-short-sleeve-t-shirt-tri-blend-fabric", "Emerald Triblend"], ["attiregeeks-embroidered-heavyweight-t-shirt", "True Navy"]],
   },
-  "polo-t-shirts": { line: "Smart enough for dinner, easy enough for the drive home.", image: "/media/banners/polo.webp" },
+  "polo-t-shirts": {
+    line: "Smart enough for dinner, easy enough for the drive home.",
+    image: "/media/banners/polo.webp",
+    photos: {
+      "attiregeeks-mens-premium-polo|Black": "/media/banners/polo-black.webp",
+      "attiregeeks-mens-premium-polo|Navy": "/media/banners/polo-navy.webp",
+      "attiregeeks-mens-premium-polo|Steel Grey": "/media/banners/polo-steel-grey.webp",
+      "attiregeeks-mens-premium-polo|Cool Heather": "/media/banners/polo-cool-heather.webp",
+      "attiregeeks-mens-premium-polo-1|Red": "/media/banners/polo-red.webp",
+      "attiregeeks-mens-premium-polo-1|White": "/media/banners/polo-white.webp",
+      "attiregeeks-mens-premium-polo-1|Stone": "/media/banners/polo.webp",
+    },
+  },
   "essential-hoodies": {
     line: "The hoodie you reach for first, with a quiet reminder: Believe in God.",
     rail: [["attiregeeks-originals-hoodie", "Charcoal Melange"], ["attiregeeks-i-am-the-danger-edition", "Burgundy"], ["attiregeeks-originals", "White"]],
   },
-  "men-buttoned-essentials-shirts": { line: "For the days you want to look sharp and still feel like yourself.", rail: [["attiregeeks-premium-button-shirt", "Black"], ["attiregeeks-button-shirt", "White"]] },
+  "men-buttoned-essentials-shirts": { line: "For the days you want to look sharp and still feel like yourself.", rail: [["attiregeeks-premium-button-shirt", ""], ["attiregeeks-button-shirt", ""]] },
   "men-s-sweatshirts-street-ready-comfort-attiregeeks": {
     line: "Soft, simple layers for cool days and slow mornings.",
     rail: [["attiregeeks-premium-sweatshirt", "Vintage Black"], ["attiregeeks-premium-sweatshirt", "Latte"], ["attiregeeks-premium-sweatshirt", "Forest Green"]],
@@ -92,3 +109,9 @@ export const COLLECTION_BANNERS: Record<string, CollectionBanner> = {
   },
   accessories: { line: "Small pieces that carry the same message.", image: "/media/banners/accessories.webp" },
 };
+
+/** The products a banner shows before the owner picks others, as the picker in /admin/theme lists them. */
+export function originalPicks(b: CollectionBanner): { handle: string; colour: string }[] {
+  const picks = b.image ? Object.entries(b.photos ?? {}).filter(([, photo]) => photo === b.image).map(([key]) => key.split("|") as [string, string]) : (b.rail ?? []);
+  return picks.map(([handle, colour]) => ({ handle, colour }));
+}

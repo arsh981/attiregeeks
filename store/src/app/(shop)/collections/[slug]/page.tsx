@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { findCollection, SHOP_MENU } from "@/lib/collections";
+import { findCollection, productsIn, SHOP_MENU } from "@/lib/collections";
 import { slugify } from "@/lib/money";
 import { listProducts, newestFirst, priceRanges, productTypes } from "@/server/catalog";
 import { getSite } from "@/server/site";
-import { bannerFor, getTheme } from "@/server/theme";
+import { collectionBanner } from "@/server/collection-banner";
+import { getTheme } from "@/server/theme";
 import { CollectionBanner } from "@/components/collection-banner";
 import { ProductGrid } from "@/components/product-grid";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
@@ -47,13 +48,7 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
   let products = await listProducts(site.brands, type);
   let heading = type ?? "Products";
   if (collection) {
-    // The live site's collection in its order, with newer products of the same category in front.
-    const byHandle = new Map(products.map((p) => [p.handle, p]));
-    const listed = collection.handles.map((h) => byHandle.get(h)).filter((p) => !!p);
-    // Newer products join by category, or by a tag naming the collection (the design bot tags its designs this way).
-    const extra = products.filter((p) => !collection.handles.includes(p.handle) && ((collection.type && p.productType === collection.type) || p.tags.includes(collection.slug)));
-    // New designs first, so they're seen straight away.
-    products = [...extra, ...listed];
+    products = productsIn(collection, products);
     heading = collection.title;
   } else if (slug !== "all" && !type) {
     // Old Shopify collections were often tag based (e.g. /collections/love-tees).
@@ -86,12 +81,12 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
     });
   }
 
-  const banner = site.brand === "attire" && !q && !brandFilter ? bannerFor(await getTheme(), wanted) : null;
+  const banner = site.brand === "attire" && !q && !brandFilter ? await collectionBanner(await getTheme(), wanted, products) : null;
 
   return (
     <div className={`mx-auto shop-wide px-4 ${banner ? "pt-3 pb-12" : "py-12"}`}>
       {banner ? (
-        <CollectionBanner title={collection ? heading : "All products"} banner={banner} products={products} />
+        <CollectionBanner title={collection ? heading : "All products"} banner={banner} />
       ) : (
         <>
           <h1 className="shop-heading text-4xl md:text-5xl">{heading}</h1>

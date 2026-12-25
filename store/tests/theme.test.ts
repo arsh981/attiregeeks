@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { COLLECTION_BANNERS } from "@/lib/collection-banners";
-import { COLLECTIONS } from "@/lib/collections";
+import { COLLECTION_BANNERS, originalPicks } from "@/lib/collection-banners";
+import { COLLECTIONS, productsIn } from "@/lib/collections";
 import { hasCutout } from "@/components/hung-garment";
-import { bannerFor, DEFAULT_THEME, getTheme, mergeTheme, saveTheme } from "@/server/theme";
+import { collectionBanner } from "@/server/collection-banner";
+import { DEFAULT_THEME, getTheme, mergeTheme, saveTheme, type Theme } from "@/server/theme";
 import { uploadKey } from "@/server/media";
 import { themeFromForm } from "@/app/admin/theme/actions";
 import { resetDb } from "./helpers";
@@ -81,13 +82,46 @@ describe("theme settings", () => {
     await saveTheme(await themeFromForm(f));
     const theme = await getTheme();
     expect(Object.keys(theme.banners.changed).sort()).toEqual(["faith", "love-hoodies"]);
-    expect(bannerFor(theme, "faith")).toEqual({ ...COLLECTION_BANNERS.faith, line: "Trust God.", image: undefined });
-    expect(bannerFor(theme, "love-hoodies")).toMatchObject({ line: COLLECTION_BANNERS["love-hoodies"].line, image: "/uploads/theme/1-love.jpg" });
-    expect(bannerFor(theme, "hoodies")).toBeNull();
+    const sold = (slug: string) => COLLECTION_BANNERS[slug].rail!.map(([handle]) => ({ id: handle, handle, title: handle, optionNames: ["Color"], images: [`/${handle}.jpg`] }));
+    const banner = (t: Theme, slug: string, products = sold(slug)) => collectionBanner(t, slug, products);
+    expect(await banner(theme, "faith")).toMatchObject({ line: "Trust God.", rail: COLLECTION_BANNERS.faith.rail!.map(([handle, colour]) => ({ handle, colour })) });
+    expect(await banner(theme, "love-hoodies")).toMatchObject({ line: COLLECTION_BANNERS["love-hoodies"].line, image: "/uploads/theme/1-love.jpg", rail: [] });
+    expect(await collectionBanner(theme, "hoodies", [])).toBeNull();
+    expect((await banner(theme, "faith", sold("faith").slice(1)))!.rail).toHaveLength(2); // one no longer sold
 
     f.set("banners.show", "hide");
     await saveTheme(await themeFromForm(f));
-    expect(bannerFor(await getTheme(), "faith")).toBeNull();
+    expect(await banner(await getTheme(), "faith")).toBeNull();
+  });
+
+  it("shows the products picked for a collection banner", async () => {
+    const product = (handle: string) => ({ id: handle, handle, title: handle, optionNames: ["Color"], images: [`/${handle}.jpg`] });
+    const f = new FormData();
+    f.set("banner.faith.rail", JSON.stringify([{ handle: "holy-spirit-t-shirt", colour: "Black" }, { handle: "blessed-t-shirt", colour: "Oxblood Black" }]));
+    f.set("banner.polo-t-shirts.rail", JSON.stringify([{ handle: "attiregeeks-mens-premium-polo", colour: "Navy" }]));
+    f.set("banner.love-hoodies.rail", JSON.stringify(originalPicks(COLLECTION_BANNERS["love-hoodies"])));
+    await saveTheme(await themeFromForm(f));
+    const theme = await getTheme();
+    expect(Object.keys(theme.banners.changed).sort()).toEqual(["faith", "polo-t-shirts"]);
+    // No ready-made cut-out: the product's photo is cut out in the browser.
+    expect((await collectionBanner(theme, "faith", ["holy-spirit-t-shirt", "blessed-t-shirt"].map(product)))!.rail).toEqual([
+      { handle: "holy-spirit-t-shirt", title: "holy-spirit-t-shirt", colour: "", photo: "/holy-spirit-t-shirt.jpg" },
+      { handle: "blessed-t-shirt", title: "blessed-t-shirt", colour: "Oxblood Black" },
+    ]);
+    expect((await collectionBanner(theme, "polo-t-shirts", [product("attiregeeks-mens-premium-polo")]))!.image).toBe("/media/banners/polo-navy.webp");
+    // Every pick is gone: back to the original.
+    expect((await collectionBanner(theme, "polo-t-shirts", []))!.image).toBe("/media/banners/polo.webp");
+    expect((await collectionBanner(theme, "faith", [product("attiregeeks-originals")]))!.rail).toHaveLength(1);
+  });
+
+  it("keeps banner changes saved before products could be picked", () => {
+    expect(mergeTheme({ banners: { show: true, changed: { faith: { line: "Hi", image: "" } } } }).banners.changed.faith).toEqual({ line: "Hi", image: "", rail: [] });
+  });
+
+  it("puts newer products of a collection first", () => {
+    const p = (handle: string, tags: string[] = [], productType = "") => ({ handle, tags, productType });
+    const c = COLLECTIONS.find((c) => c.slug === "polo-t-shirts")!;
+    expect(productsIn(c, [p("attiregeeks-mens-premium-polo"), p("new", [], "Polo T-Shirts"), p("tagged", ["polo-t-shirts"]), p("other")]).map((x) => x.handle)).toEqual(["new", "tagged", "attiregeeks-mens-premium-polo"]);
   });
 
   it("has a banner for every collection, with a cut-out for everything on its rail", () => {
