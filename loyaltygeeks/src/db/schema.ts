@@ -45,6 +45,9 @@ export const staffActionEnum = pgEnum("staff_action", [
   "credit_add",
   "credit_spend",
   "review_request",
+  "offer_use",
+  "stamp_redeem",
+  "vip_sell",
 ]);
 
 /** A business (brand). A franchise is one organization with many locations. */
@@ -502,3 +505,125 @@ export const cardImages = pgTable(
   },
   (t) => [uniqueIndex("card_images_org_name").on(t.orgId, t.name)],
 );
+
+/**
+ * Optional loyalty features (see lib/features.ts). No row = off. Each business switches
+ * them on and off from Dashboard > Features; config holds that feature's settings.
+ */
+export const loyaltyFeatures = pgTable(
+  "loyalty_features",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("loyalty_features_org_key").on(t.orgId, t.key)],
+);
+
+/** A deal sent to a group of customers. Each of them can use it once until it ends. */
+export const offers = pgTable(
+  "offers",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    /** Who it went to, in words, as it was when sent. */
+    audience: text("audience").notNull(),
+    /** Also sent by these, on top of showing on the customer's card. */
+    viaSms: boolean("via_sms").notNull().default(false),
+    viaEmail: boolean("via_email").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("offers_org").on(t.orgId, t.createdAt)],
+);
+
+export const offerRecipients = pgTable(
+  "offer_recipients",
+  {
+    id: id(),
+    offerId: uuid("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    /** When its messages and wallet update went out. Null = still to send. */
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("offer_recipients_offer_customer").on(t.offerId, t.customerId), index("offer_recipients_customer").on(t.customerId)],
+);
+
+/** Someone who joined through a friend's link. Both get points after the friend's first purchase. */
+export const referrals = pgTable(
+  "referrals",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    referrerId: uuid("referrer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    friendId: uuid("friend_id").notNull().unique().references(() => customers.id, { onDelete: "cascade" }),
+    /** The purchase that paid out, and what each side got (taken back if it's cancelled). */
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    referrerPoints: integer("referrer_points").notNull().default(0),
+    friendPoints: integer("friend_points").notNull().default(0),
+    rewardedAt: timestamp("rewarded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("referrals_referrer").on(t.referrerId)],
+);
+
+export const challenges = pgTable(
+  "challenges",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** visits = purchase days this month, spend = cents this month, streak = weeks in a row. */
+    kind: text("kind").$type<"visits" | "spend" | "streak">().notNull(),
+    target: integer("target").notNull(),
+    bonusPoints: integer("bonus_points").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("challenges_org").on(t.orgId)],
+);
+
+export const challengeCompletions = pgTable(
+  "challenge_completions",
+  {
+    id: id(),
+    challengeId: uuid("challenge_id").notNull().references(() => challenges.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    /** The month (2026-12-01) or, for streaks, the week it was completed in, so it pays once. */
+    period: date("period").notNull(),
+    points: integer("points").notNull(),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("challenge_completions_once").on(t.challengeId, t.customerId, t.period), index("challenge_completions_order").on(t.orderId)],
+);
+
+/** Stamps used up on a free item. Stamps earned are counted from purchases, so refunds correct themselves. */
+export const stampRedemptions = pgTable(
+  "stamp_redemptions",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    stamps: integer("stamps").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stamp_redemptions_customer").on(t.customerId)],
+);
+
+/** Paid VIP membership. Active while expiresAt is in the future. */
+export const vipMembers = pgTable("vip_members", {
+  customerId: uuid("customer_id")
+    .primaryKey()
+    .references(() => customers.id, { onDelete: "cascade" }),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});

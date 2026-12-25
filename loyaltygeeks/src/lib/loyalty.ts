@@ -219,6 +219,9 @@ export function tierFor(lifetimePoints: number, tiers: Tier[] | null | undefined
 
 /** Points after the tier's bonus (e.g. Gold +25%). */
 export function withTierBonus(points: number, tier: Tier | null): number {
-  if (points <= 0 || !tier || tier.bonusPct <= 0) return points;
-  return Math.floor((points * (100 + tier.bonusPct)) / 100);
+  return withBonusPct(points, tier?.bonusPct ?? 0);
+}
+
+export function withBonusPct(points: number, pct: number): number {
+  return points <= 0 || pct <= 0 ? points : Math.floor((points * (100 + pct)) / 100);
 }
