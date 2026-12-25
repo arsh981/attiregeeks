@@ -31,7 +31,7 @@ export async function checkoutAction(input: { lines: unknown; country: string; s
 }
 
 /** Check a code for the cart, so the shopper sees the discount before paying. Checkout checks it again. */
-export async function checkCodeAction(code: unknown): Promise<{ code: string; percent: number } | { error: string }> {
+export async function checkCodeAction(code: unknown): Promise<{ code: string; percent: number; minCents: number } | { error: string }> {
   try {
     return await checkCode(String(code ?? ""), await currentCustomer());
   } catch (e) {
