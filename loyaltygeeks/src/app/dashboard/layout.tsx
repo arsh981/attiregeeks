@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
+import { AdminBanner } from "@/components/admin-banner";
 import { Icon, Logo } from "@/components/icons";
 import { HUB_URL } from "@/components/hub-bar";
 import { BusinessGuard } from "@/components/business-guard";
@@ -126,6 +127,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         </Suspense>
       </aside>
       <div className="min-w-0 flex-1">
+        <Suspense>
+          <AdminBanner />
+        </Suspense>
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur md:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">

@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
 import { createSession, destroySession, getAuth, setCurrentBusiness, verifyPassword } from "@/lib/auth";
 import { back, errMsg, str } from "@/lib/forms";
 import { createBusiness } from "@/server/onboarding";
-import { SELF_SIGNUP_TRIAL_DAYS, setTrialEnd, redeemSetupToken, changeOwnPassword, createPasswordResetLink, recoverAdminLogin } from "@/server/platform";
+import { SELF_SIGNUP_TRIAL_DAYS, onlyDeletedBusinesses, setTrialEnd, redeemSetupToken, changeOwnPassword, createPasswordResetLink, recoverAdminLogin } from "@/server/platform";
 import { appUrl, sendAccountEmail } from "@/server/messaging";
 import { isUuid } from "@/server/wallet";
 import { CLOVER_PENDING_COOKIE, openPendingGrant, saveCloverConnection } from "@/server/clover";
@@ -18,6 +18,9 @@ export async function login(fd: FormData) {
   if (!user || !(await verifyPassword(str(fd, "password"), user.passwordHash))) {
     const n = str(fd, "next");
     back(n ? `/login?next=${encodeURIComponent(n)}` : "/login", "Wrong email or password", "error");
+  }
+  if (await onlyDeletedBusinesses(user.id)) {
+    back("/login", "This business was deleted. Contact us within a month of that to get it back.", "error");
   }
   await createSession(user.id);
   redirect(nextPath(fd));

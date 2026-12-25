@@ -101,6 +101,20 @@
       "breakpoints": true
     },
     {
+      "idx": 14,
+      "version": "7",
+      "when": 1798006000000,
+      "tag": "0014_deleted_businesses",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798008000000,
+      "tag": "0015_free_via_clover_catch_up",
+      "breakpoints": true
+    },
+    {
       "idx": 16,
       "version": "7",
       "when": 1798177518297,

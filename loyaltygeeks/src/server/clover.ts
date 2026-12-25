@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import {
   cloverHosts,
@@ -157,7 +157,12 @@ export async function saveCloverConnection(input: { orgId: string; locationId: s
     .from(schema.locations)
     .where(and(eq(schema.locations.id, input.locationId), eq(schema.locations.orgId, input.orgId)));
   if (!loc) throw new Error("Location not found");
-  const [taken] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.merchantId, grant.merchantId));
+  // A deleted business doesn't hold on to its Clover account.
+  const [taken] = await db
+    .select({ locationId: schema.cloverConnections.locationId })
+    .from(schema.cloverConnections)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.cloverConnections.orgId))
+    .where(and(eq(schema.cloverConnections.merchantId, grant.merchantId), isNull(schema.organizations.deletedAt)));
   if (taken && taken.locationId !== loc.id) {
     throw new Error("That Clover account is already linked to another location. Disconnect it there first.");
   }

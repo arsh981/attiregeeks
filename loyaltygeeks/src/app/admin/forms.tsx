@@ -143,18 +143,21 @@ export function DeleteBusinessButton({ orgId, name }: { orgId: string; name: str
       </button>
     );
   }
-  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+  // Same rule as deleteConfirmed() on the server.
+  const norm = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+  const matches = norm(typed) === "delete" || norm(typed) === norm(name);
   return (
     <form action={deleteBusinessAction} className="mt-2 w-full max-w-xs rounded-xl bg-red-50 p-3 ring-1 ring-red-200">
       <input type="hidden" name="orgId" value={orgId} />
       <p className="text-xs text-red-800">
-        This permanently deletes <b>{name}</b> with all its locations, customers, orders, points and wallet cards, and
-        its team&apos;s logins. A paid plan is canceled. This can&apos;t be undone.
+        <b>{name}</b> stops working right away for its team and customers, and a paid plan is canceled. You can restore
+        it for 1 month. After that its customers, orders, points and team logins are erased for good.
       </p>
       <label className="mt-2 block text-xs font-medium text-red-900">
-        Type <b>{name}</b> to confirm
+        Type <b>DELETE</b> to confirm
         <input
           name="confirm"
+          placeholder="DELETE"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           autoComplete="off"
@@ -166,7 +169,7 @@ export function DeleteBusinessButton({ orgId, name }: { orgId: string; name: str
           disabled={!matches}
           className="rounded-lg bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40"
         >
-          Delete forever
+          Delete business
         </PendingButton>
         <button type="button" onClick={() => { setOpen(false); setTyped(""); }} className="text-xs font-semibold text-slate-600 hover:underline">
           Cancel

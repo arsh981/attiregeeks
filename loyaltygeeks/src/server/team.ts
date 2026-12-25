@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { hashPassword } from "@/lib/auth-hash";
 import { memberNumberFrom, normalizeGiftCode } from "@/lib/scan";
@@ -29,7 +29,7 @@ export async function listMyBusinesses(userId: string): Promise<MyBusiness[]> {
     .from(schema.memberships)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.memberships.orgId))
     .leftJoin(schema.locations, eq(schema.locations.id, schema.memberships.locationId))
-    .where(eq(schema.memberships.userId, userId))
+    .where(and(eq(schema.memberships.userId, userId), isNull(schema.organizations.deletedAt)))
     .orderBy(asc(schema.memberships.createdAt), asc(schema.memberships.id));
 }
 

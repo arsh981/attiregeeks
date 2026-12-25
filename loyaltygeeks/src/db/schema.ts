@@ -81,6 +81,9 @@ export const organizations = pgTable("organizations", {
   plan: planEnum("plan").notNull().default("trial"),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  // Deleted from /admin: off everywhere, restorable for a month, then erased (see server/platform.ts).
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedBy: text("deleted_by"),
   // LoyaltyGeeks plan billing (subscription on the platform's own Stripe account)
   stripeCustomerId: text("stripe_customer_id"),
   stripeSubscriptionId: text("stripe_subscription_id"),
