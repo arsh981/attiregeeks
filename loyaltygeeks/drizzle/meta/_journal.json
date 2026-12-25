@@ -120,6 +120,13 @@
       "when": 1798177518297,
       "tag": "0016_loyalty_extras",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798180000000,
+      "tag": "0017_points_security",
+      "breakpoints": true
     }
   ]
 }

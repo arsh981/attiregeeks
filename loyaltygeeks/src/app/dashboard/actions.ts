@@ -3,12 +3,14 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireAuth, assertLocationAccess } from "@/lib/auth";
+import { requireAuth, assertLocationAccess, type AuthContext } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
 import { addMember } from "@/server/team";
-import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
-import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
+import { setOrderStatus, type OrderStatus } from "@/server/orders";
+import { saveRewardLevels, upsertCustomer } from "@/server/customers";
+import { actorFor, canAddAtDesk } from "@/server/desk";
+import { adjustPointsByHand, staffPurchase, staffRedeem } from "@/server/staff";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
@@ -39,20 +41,33 @@ export async function updateOrderStatus(fd: FormData) {
   back("/dashboard/orders", refunded ? "Order cancelled and refunded to the customer's card" : `Order marked ${status}`);
 }
 
+/** A purchase typed in on the dashboard: same rules and shift log as the scanner. */
+async function deskPurchase(auth: AuthContext, fd: FormData, customerId: () => Promise<string>) {
+  if (!canAddAtDesk(auth)) throw new Error("Add purchases in the scanner, with a photo of the receipt");
+  const actor = await actorFor(auth, fd);
+  const amountCents = cents(fd, "amount");
+  if (!amountCents || amountCents < 0) throw new Error("Enter the sale amount");
+  const r = await staffPurchase(actor, { customerId: await customerId(), amountCents, receiptNo: optStr(fd, "receiptNo"), atDesk: true });
+  return "points" in r ? r.points : 0;
+}
+
 export async function inStoreSale(fd: FormData) {
   const auth = await requireAuth();
-  const locationId = str(fd, "locationId");
   let msg = "";
   try {
-    assertLocationAccess(auth, locationId);
-    const amount = cents(fd, "amount");
-    const r = await recordInStoreSale({
-      orgId: auth.org.id,
-      locationId,
-      amountCents: amount ?? 0,
-      customer: { phone: optStr(fd, "phone"), email: optStr(fd, "email"), name: optStr(fd, "name"), marketingOptIn: bool(fd, "optIn") },
+    let customer: Awaited<ReturnType<typeof upsertCustomer>> | undefined;
+    const points = await deskPurchase(auth, fd, async () => {
+      customer = await upsertCustomer(db, auth.org.id, {
+        phone: optStr(fd, "phone"),
+        email: optStr(fd, "email"),
+        name: optStr(fd, "name"),
+        marketingOptIn: bool(fd, "optIn"),
+        homeLocationId: optStr(fd, "locationId"),
+      });
+      return customer.id;
     });
-    msg = `${r.points} points added for ${r.customer.name ?? r.customer.phone ?? r.customer.email}. New balance: ${r.customer.pointsBalance + r.points}.`;
+    const c = customer!;
+    msg = `${points} points added for ${c.name ?? c.phone ?? c.email}. New balance: ${c.pointsBalance + points}.`;
   } catch (e) {
     back("/dashboard/orders", errMsg(e), "error");
   }
@@ -138,12 +153,11 @@ export async function updateCustomer(fd: FormData) {
 export async function adjustPoints(fd: FormData) {
   const auth = await requireAuth("manager");
   const id = str(fd, "id");
-  const pts = int(fd, "points");
   try {
     // Someone limited to one location gives points on that location's account, not the brand's.
-    if (!pts) throw new Error("Enter a points amount (use a minus sign to remove)");
-    await db.transaction((tx) =>
-      applyPoints(tx, { orgId: auth.org.id, customerId: id, points: pts, type: "adjust", locationId: auth.locationScope, note: optStr(fd, "note") ?? `By ${auth.user.name}` }),
+    await adjustPointsByHand(
+      { orgId: auth.org.id, userId: auth.user.id, locationScope: auth.locationScope },
+      { customerId: id, points: int(fd, "points"), note: optStr(fd, "note") },
     );
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
@@ -196,12 +210,9 @@ export async function sendCardLink(fd: FormData) {
 export async function addCustomerPurchase(fd: FormData) {
   const auth = await requireAuth();
   const id = str(fd, "id");
-  const locationId = str(fd, "locationId");
   let msg = "";
   try {
-    assertLocationAccess(auth, locationId);
-    const r = await recordInStoreSale({ orgId: auth.org.id, locationId, amountCents: cents(fd, "amount") ?? 0, customer: { id } });
-    msg = `${r.points} points added`;
+    msg = `${await deskPurchase(auth, fd, async () => id)} points added`;
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
   }
@@ -211,10 +222,8 @@ export async function addCustomerPurchase(fd: FormData) {
 export async function redeemReward(fd: FormData) {
   const auth = await requireAuth();
   const id = str(fd, "id");
-  const locationId = str(fd, "locationId");
   try {
-    assertLocationAccess(auth, locationId);
-    await redeemRewardInStore({ orgId: auth.org.id, locationId, customerId: id, rewardId: optStr(fd, "rewardId") });
+    await staffRedeem(await actorFor(auth, fd), { customerId: id, rewardId: optStr(fd, "rewardId") });
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
   }

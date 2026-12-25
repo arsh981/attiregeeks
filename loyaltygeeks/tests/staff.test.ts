@@ -39,7 +39,7 @@ beforeEach(async () => {
     email: async (m) => (sent.push(m.text), { ok: true, providerId: "re_1" }),
     sms: async (m) => (sent.push(m.body), { ok: true, providerId: "SM1" }),
   });
-  [org] = await db.insert(schema.organizations).values({ name: "Scan Cafe", slug: `s-${randomUUID()}` }).returning();
+  [org] = await db.insert(schema.organizations).values({ name: "Scan Cafe", slug: `s-${randomUUID()}`, requireSaleProof: false }).returning();
   [loc] = await db.insert(schema.locations).values({ orgId: org.id, name: "Main", slug: "main" }).returning();
   [loc2] = await db.insert(schema.locations).values({ orgId: org.id, name: "Kits", slug: "kits" }).returning();
   [user] = await db.insert(schema.users).values({ email: `${randomUUID()}@x.test`, name: "Sam", passwordHash: "x" }).returning();

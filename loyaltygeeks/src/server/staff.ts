@@ -1,19 +1,21 @@
 import "server-only";
 import { randomInt } from "node:crypto";
-import { and, desc, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, schema, type Tx } from "@/db";
 import { formatMoney, withBonusPct } from "@/lib/loyalty";
+import { normalizeReceiptNo } from "@/lib/receipt";
 import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
-import { inStoreSaleTx, redeemTx } from "./orders";
+import { inStoreSaleTx, redeemTx, setOrderStatusTx } from "./orders";
 import { claimOfferTx, sellVipTx, spendStampsTx } from "./extras";
 import { earnBonusPct } from "./features";
 import { sendReviewRequest } from "./reviews";
 import { deliveryConfigured } from "./messaging";
 
 /** Who is acting, for which business and at which location. */
-export type Actor = { orgId: string; userId: string | null; locationId: string; /** Business currency, for messages. */ currency?: string };
+export type Actor = { orgId: string; userId: string | null; locationId: string; /** Business currency, for messages. */ currency?: string;
+  /** Managers and owners: their points never wait for approval. */ isManager?: boolean };
 
 /** Extra details for scans that were queued offline and synced later. */
 export type SyncMeta = {
@@ -35,10 +37,20 @@ export const ACTION_LABELS: Record<StaffAction, string> = {
   credit_add: "Store credit added",
   credit_spend: "Store credit spent",
   review_request: "Review request",
+  adjust: "Points changed by hand",
   offer_use: "Offer used",
   stamp_redeem: "Stamp card reward",
   vip_sell: "VIP membership sold",
 };
+
+/** Shown next to a sale whose points aren't on the card. */
+export const STATUS_LABELS: Record<Exclude<typeof schema.staffActions.$inferSelect["status"], "done">, string> = {
+  pending: "Waiting for OK",
+  declined: "Declined",
+  reversed: "Taken back",
+};
+
+const A = schema.staffActions;
 
 /** Largest single amount staff can enter at the till: catches typos like 12500 for 125.00. */
 export const MAX_TILL_CENTS = 5_000_00;
@@ -107,7 +119,7 @@ async function begin(
 async function finish(
   tx: Tx,
   id: string,
-  patch: Partial<Pick<typeof schema.staffActions.$inferInsert, "points" | "amountCents" | "note" | "orderId" | "giftCardId">>,
+  patch: Partial<Pick<typeof schema.staffActions.$inferInsert, "points" | "amountCents" | "note" | "orderId" | "giftCardId" | "receiptNo" | "status" | "holdReason">>,
   receipt?: { mime: string; data: string } | null,
   orgId?: string,
 ) {
@@ -149,19 +161,108 @@ export const isDuplicate = (r: unknown): r is { duplicate: true } =>
 
 // ---------- Points ----------
 
-/** Points for a purchase amount, with an optional receipt photo (required if the business says so). */
+/** The same receipt number again within this many hours is the same receipt; tills that restart their numbers reuse one later. */
+const SAME_RECEIPT_HOURS = 20;
+
+/**
+ * Why a sale has to wait for a manager, or null when the points can go on now.
+ * Throws when it can't count at all: no receipt number, no photo, or a receipt already used.
+ */
+async function checkSale(
+  tx: Tx,
+  actor: Actor,
+  org: typeof schema.organizations.$inferSelect,
+  s: { actionId: string; customerId: string; amountCents: number; receiptNo: string | null; hasPhoto: boolean; offline: boolean },
+): Promise<string | null> {
+  const reasons: string[] = [];
+  // Offline sales already happened and the customer has left: a manager decides instead of losing them.
+  const missing = (reason: string, error: string) => {
+    if (!s.offline) throw new Error(error);
+    if (!actor.isManager) reasons.push(reason);
+  };
+  if (!s.receiptNo) missing("No receipt number", "Enter the receipt number");
+  if (!s.hasPhoto && !actor.isManager) missing("No receipt photo", "Take a photo of the receipt first");
+
+  // One sale at a time per customer, so two phones can't both be "the third sale today".
+  const customer = await loadCustomer(tx, org.id, s.customerId, true);
+  // Measured from when this sale happened, which for an offline one isn't now.
+  const nearThis = (hours: number) =>
+    sql`abs(extract(epoch from ${A.createdAt} - (select x.created_at from staff_actions x where x.id = ${s.actionId}))) < ${hours * 3600}`;
+  const counts = and(eq(A.orgId, org.id), eq(A.action, "purchase"), inArray(A.status, ["done", "pending"]), ne(A.id, s.actionId));
+
+  if (s.receiptNo) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${org.id}:${s.receiptNo}`}, 0))`);
+    const used = await tx
+      .select({
+        locationId: A.locationId,
+        same: sql<boolean>`${nearThis(SAME_RECEIPT_HOURS)}`,
+      })
+      .from(A)
+      .where(and(counts, eq(A.receiptNo, s.receiptNo)));
+    if (used.some((u) => u.same && u.locationId === actor.locationId)) throw new Error(`Receipt ${s.receiptNo} was already used for points`);
+    if (used.length) reasons.push("Receipt number used before");
+  }
+  if (actor.isManager) return null;
+
+  if (org.approvalOverCents != null && s.amountCents > org.approvalOverCents)
+    reasons.push(org.approvalOverCents ? `Over ${money(org.approvalOverCents, org.currency)}` : "Every sale needs an OK");
+  if (org.maxSalesPerDay > 0) {
+    const [n] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(A)
+      .where(and(counts, eq(A.customerId, customer.id), nearThis(24)));
+    if (n!.n >= org.maxSalesPerDay) reasons.push(`Sale ${n!.n + 1} for this customer in 24 hours`);
+  }
+  if (customer.email) {
+    const [own] = await tx
+      .select({ id: schema.users.id })
+      .from(schema.memberships)
+      .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+      .where(and(eq(schema.memberships.orgId, org.id), sql`lower(${schema.users.email}) = lower(${customer.email})`))
+      .limit(1);
+    if (own) reasons.push("Team member's own card");
+  }
+  const [clover] = await tx
+    .select({ id: schema.cloverConnections.id })
+    .from(schema.cloverConnections)
+    .where(eq(schema.cloverConnections.locationId, actor.locationId))
+    .limit(1);
+  if (clover) reasons.push("Clover adds points here by itself");
+  return reasons.length ? reasons.join(" · ") : null;
+}
+
+/**
+ * Points for a purchase amount, with a receipt number and photo (see checkSale). When the sale
+ * has to wait for a manager, no points are given yet and `held` says why.
+ */
 export async function staffPurchase(
   actor: Actor,
-  input: { customerId: string; amountCents: number | null; receipt?: string | null } & SyncMeta,
-) {
+  input: {
+    customerId: string;
+    amountCents: number | null;
+    receipt?: string | null;
+    receiptNo?: string | null;
+    /** Typed in on the dashboard, where there's no camera. Managers only. */
+    atDesk?: boolean;
+  } & SyncMeta,
+): Promise<{ points: number; amountCents: number; held?: string } | { duplicate: true }> {
   const amountCents = checkAmount(input.amountCents, "sale amount");
   const receipt = parseReceipt(input.receipt);
   return run(async (tx) => {
     const org = await loadOrg(tx, actor.orgId);
-    if (org.requireReceiptPhoto && !receipt) throw new Error("Take a photo of the receipt first");
     const id = await begin(tx, actor, "purchase", { customerId: input.customerId, meta: input });
+    const receiptNo = normalizeReceiptNo(input.receiptNo);
+    if (org.requireReceiptPhoto && !receipt && !(input.atDesk && actor.isManager) && !(org.requireSaleProof && input.offline))
+      throw new Error("Take a photo of the receipt first");
+    if (org.requireSaleProof) {
+      const held = await checkSale(tx, actor, org, { actionId: id, customerId: input.customerId, amountCents, receiptNo, hasPhoto: !!receipt, offline: !!input.offline });
+      if (held) {
+        await finish(tx, id, { amountCents, receiptNo, status: "pending", holdReason: held }, receipt, actor.orgId);
+        return { points: 0, amountCents, held };
+      }
+    }
     const r = await inStoreSaleTx(tx, { orgId: actor.orgId, locationId: actor.locationId, amountCents, customer: { id: input.customerId }, at: happenedAt(input.at) });
-    await finish(tx, id, { points: r.points, amountCents, orderId: r.order.id }, receipt, actor.orgId);
+    await finish(tx, id, { points: r.points, amountCents, orderId: r.order.id, receiptNo }, receipt, actor.orgId);
     return { points: r.points, amountCents };
   });
 }
@@ -172,6 +273,7 @@ export async function staffVisit(actor: Actor, input: { customerId: string; rece
   return run(async (tx) => {
     const org = await loadOrg(tx, actor.orgId);
     if (org.visitPoints <= 0) throw new Error("Visit check-ins are turned off for this business");
+    if (org.requireSaleProof && !actor.isManager) throw new Error("Only managers can give check-in points. Add the purchase with its receipt instead");
     const c = await loadCustomer(tx, actor.orgId, input.customerId, true);
     if (org.visitCooldownHours > 0) {
       const [last] = await tx
@@ -181,6 +283,7 @@ export async function staffVisit(actor: Actor, input: { customerId: string; rece
           and(
             eq(schema.staffActions.customerId, c.id),
             eq(schema.staffActions.action, "visit"),
+            eq(schema.staffActions.status, "done"),
             gt(schema.staffActions.createdAt, sql`now() - make_interval(hours => ${org.visitCooldownHours})`),
           ),
         )
@@ -198,6 +301,116 @@ export async function staffVisit(actor: Actor, input: { customerId: string; rece
     await finish(tx, id, { points }, receipt, actor.orgId);
     return { points };
   });
+}
+
+// ---------- Manager decisions ----------
+
+/** Who is deciding. locationScope null = every location. */
+export type Decider = { orgId: string; userId: string; locationScope: string | null };
+
+async function lockAction(tx: Tx, by: Decider, actionId: string) {
+  const [a] = await tx.select().from(A).where(and(eq(A.id, actionId), eq(A.orgId, by.orgId))).for("update");
+  if (!a) throw new Error("That entry isn't there any more");
+  if (by.locationScope && a.locationId !== by.locationScope) throw new Error("You don't have access to this location");
+  return a;
+}
+
+const decided = (by: Decider) => ({ decidedBy: by.userId, decidedAt: sql`now()` });
+
+/** OK a waiting sale: the points go on the card now. Returns the points given. */
+export async function approveSale(by: Decider, actionId: string) {
+  return db.transaction(async (tx) => {
+    const a = await lockAction(tx, by, actionId);
+    if (a.status !== "pending") throw new Error("Someone already decided this one");
+    if (!a.customerId || !a.locationId) throw new Error("The customer or location was deleted, so there's nowhere to put the points");
+    const r = await inStoreSaleTx(tx, { orgId: a.orgId, locationId: a.locationId, amountCents: a.amountCents, customer: { id: a.customerId }, at: a.createdAt });
+    await tx.update(A).set({ status: "done", points: r.points, orderId: r.order.id, ...decided(by) }).where(eq(A.id, a.id));
+    return r.points;
+  });
+}
+
+/** Turn down a waiting sale: no points were given, none will be. */
+export async function declineSale(by: Decider, actionId: string) {
+  await db.transaction(async (tx) => {
+    const a = await lockAction(tx, by, actionId);
+    if (a.status !== "pending") throw new Error("Someone already decided this one");
+    await tx.update(A).set({ status: "declined", ...decided(by) }).where(eq(A.id, a.id));
+  });
+}
+
+/**
+ * Undo a purchase or check-in that shouldn't have counted. Returns the points taken back, which
+ * is less than were given when the customer already spent some: a balance never goes below 0.
+ */
+export async function takeBackPoints(by: Decider, actionId: string) {
+  return db.transaction(async (tx) => {
+    const a = await lockAction(tx, by, actionId);
+    if (a.status !== "done" || (a.action !== "purchase" && a.action !== "visit")) throw new Error("These points can't be taken back");
+    let taken = 0;
+    if (a.customerId) {
+      const before = await loadCustomer(tx, a.orgId, a.customerId, true);
+      taken = Math.min(a.points, Math.max(0, before.pointsBalance));
+      if (a.orderId) {
+        const [o] = await tx.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, a.orderId));
+        if (o?.status === "cancelled") taken = 0; // already undone on the Orders page
+        else if (o) await setOrderStatusTx(tx, a.orgId, a.orderId, "cancelled");
+      } else {
+        await applyPoints(tx, { orgId: a.orgId, customerId: a.customerId, points: -taken, type: "adjust", locationId: a.locationId, note: "Check-in taken back" });
+      }
+      const C = schema.customers;
+      await tx
+        .update(C)
+        .set({
+          lifetimePoints: sql`greatest(0, ${C.lifetimePoints} - ${a.points})`,
+          totalSpentCents: sql`greatest(0, ${C.totalSpentCents} - ${a.amountCents})`,
+          visitCount: sql`greatest(0, ${C.visitCount} - 1)`,
+        })
+        .where(eq(C.id, a.customerId));
+    }
+    await tx.update(A).set({ status: "reversed", ...decided(by) }).where(eq(A.id, a.id));
+    return taken;
+  });
+}
+
+/** A manager adds or removes points by hand. Always with a reason, and always in the shift log. */
+export async function adjustPointsByHand(by: Decider, input: { customerId: string; points: number | null; note: string | null }) {
+  const { points } = input;
+  const note = input.note?.trim().slice(0, 140);
+  if (!points) throw new Error("Enter a points amount (use a minus sign to remove)");
+  if (!note) throw new Error("Write a reason, so there's a record of why");
+  await db.transaction(async (tx) => {
+    await applyPoints(tx, { orgId: by.orgId, customerId: input.customerId, points, type: "adjust", locationId: by.locationScope, note });
+    await tx.insert(A).values({ orgId: by.orgId, locationId: by.locationScope, userId: by.userId, customerId: input.customerId, action: "adjust", points, note });
+  });
+}
+
+/** Sales waiting for a manager, oldest first. */
+export async function pendingSales(orgId: string, locationId?: string | null) {
+  return db
+    .select({
+      id: A.id,
+      amountCents: A.amountCents,
+      receiptNo: A.receiptNo,
+      holdReason: A.holdReason,
+      hasReceipt: A.hasReceipt,
+      offline: A.offline,
+      createdAt: A.createdAt,
+      customerId: A.customerId,
+      customerName: sql<string | null>`coalesce(${schema.customers.name}, ${schema.customers.phone}, ${schema.customers.email})`,
+      staffName: schema.users.name,
+      locationName: schema.locations.name,
+    })
+    .from(A)
+    .leftJoin(schema.customers, eq(schema.customers.id, A.customerId))
+    .leftJoin(schema.users, eq(schema.users.id, A.userId))
+    .leftJoin(schema.locations, eq(schema.locations.id, A.locationId))
+    .where(and(eq(A.orgId, orgId), eq(A.status, "pending"), locationId ? eq(A.locationId, locationId) : undefined))
+    .orderBy(A.createdAt)
+    .limit(100);
+}
+
+export async function pendingCount(orgId: string, locationId?: string | null) {
+  return db.$count(A, and(eq(A.orgId, orgId), eq(A.status, "pending"), locationId ? eq(A.locationId, locationId) : undefined));
 }
 
 export async function staffRedeem(actor: Actor, input: { customerId: string; rewardId?: string | null }) {
@@ -413,6 +626,9 @@ export type ActivityFilter = {
   limit?: number;
 };
 
+/** Totals leave out sales that are waiting, turned down or taken back. */
+const counted = (f: ActivityFilter) => and(where(f), eq(A.status, "done"));
+
 function where(f: ActivityFilter) {
   const w: SQL[] = [eq(schema.staffActions.orgId, f.orgId)];
   if (f.locationId) w.push(eq(schema.staffActions.locationId, f.locationId));
@@ -435,6 +651,8 @@ export async function listActivity(f: ActivityFilter) {
       note: schema.staffActions.note,
       hasReceipt: schema.staffActions.hasReceipt,
       offline: schema.staffActions.offline,
+      receiptNo: schema.staffActions.receiptNo,
+      status: schema.staffActions.status,
       createdAt: schema.staffActions.createdAt,
       customerId: schema.staffActions.customerId,
       customerName: sql<string | null>`coalesce(${schema.customers.name}, ${schema.customers.phone}, ${schema.customers.email})`,
@@ -452,13 +670,12 @@ export async function listActivity(f: ActivityFilter) {
 
 const sumIf = (cond: SQL, col: AnyPgColumn) => sql<number>`coalesce(sum(${col}) filter (where ${cond}), 0)::int`;
 const countIf = (cond: SQL) => sql<number>`(count(*) filter (where ${cond}))::int`;
-const A = schema.staffActions;
 
 function totalsSelect() {
   return {
     actions: sql<number>`count(*)::int`,
     pointsGiven: sumIf(sql`${A.points} > 0`, A.points),
-    pointsRedeemed: sql<number>`coalesce(-sum(${A.points}) filter (where ${A.points} < 0), 0)::int`,
+    pointsRedeemed: sql<number>`coalesce(-sum(${A.points}) filter (where ${A.points} < 0 and ${A.action} = 'redeem'), 0)::int`,
     salesCents: sumIf(sql`${A.action} = 'purchase'`, A.amountCents),
     purchases: countIf(sql`${A.action} = 'purchase'`),
     visits: countIf(sql`${A.action} = 'visit'`),
@@ -472,7 +689,7 @@ function totalsSelect() {
 }
 
 export async function activityTotals(f: ActivityFilter) {
-  const [t] = await db.select(totalsSelect()).from(A).where(where(f));
+  const [t] = await db.select(totalsSelect()).from(A).where(counted(f));
   return t!;
 }
 
@@ -482,7 +699,7 @@ export async function activityByStaff(f: ActivityFilter) {
     .select({ userId: A.userId, name: schema.users.name, ...totalsSelect() })
     .from(A)
     .leftJoin(schema.users, eq(schema.users.id, A.userId))
-    .where(where(f))
+    .where(counted(f))
     .groupBy(A.userId, schema.users.name)
     .orderBy(desc(sql`count(*)`));
 }
@@ -493,7 +710,7 @@ export async function activityByLocation(f: ActivityFilter) {
     .select({ locationId: A.locationId, name: schema.locations.name, ...totalsSelect() })
     .from(A)
     .leftJoin(schema.locations, eq(schema.locations.id, A.locationId))
-    .where(where(f))
+    .where(counted(f))
     .groupBy(A.locationId, schema.locations.name)
     .orderBy(desc(sql`count(*)`));
 }
@@ -577,6 +794,6 @@ export async function hoursSinceLastVisit(orgId: string, customerId: string) {
   const [r] = await db
     .select({ h: sql<number>`extract(epoch from now() - max(${A.createdAt})) / 3600` })
     .from(A)
-    .where(and(eq(A.orgId, orgId), eq(A.customerId, customerId), eq(A.action, "visit")));
+    .where(and(eq(A.orgId, orgId), eq(A.customerId, customerId), eq(A.action, "visit"), eq(A.status, "done")));
   return r?.h == null ? null : Number(r.h);
 }

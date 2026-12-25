@@ -79,8 +79,9 @@ export async function addPurchase(fd: FormData) {
   const { actor } = await scannerContext(here);
   let msg = "";
   try {
-    const r = await staffPurchase(actor, { customerId: id, amountCents: cents(fd, "amount"), receipt: optStr(fd, "receipt"), clientRef: optStr(fd, "clientRef") });
-    msg = "points" in r ? `+${pts(r.points)} for ${formatMoney(r.amountCents, actor.currency)}` : "Already added";
+    const r = await staffPurchase(actor, { customerId: id, amountCents: cents(fd, "amount"), receipt: optStr(fd, "receipt"), receiptNo: optStr(fd, "receiptNo"), clientRef: optStr(fd, "clientRef") });
+    if ("held" in r && r.held) msg = `Sale saved. Points go on the card once a manager OKs it (${r.held})`;
+    else msg = "points" in r ? `+${pts(r.points)} for ${formatMoney(r.amountCents, actor.currency)}` : "Already added";
   } catch (e) {
     back(here, errMsg(e), "error");
   }

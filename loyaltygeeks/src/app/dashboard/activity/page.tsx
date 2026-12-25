@@ -4,9 +4,11 @@ import { db, schema } from "@/db";
 import { requireAuth } from "@/lib/auth";
 import { formatMoney } from "@/lib/loyalty";
 import { getLocations } from "@/server/queries";
-import { ACTION_LABELS, activityByLocation, activityByStaff, activityTotals, listActivity, type StaffAction } from "@/server/staff";
-import { Badge, Card, Empty, PageHeader, Stat, Table, Td, cx } from "@/components/ui";
+import { ACTION_LABELS, STATUS_LABELS, activityByLocation, activityByStaff, activityTotals, listActivity, pendingSales, type StaffAction } from "@/server/staff";
+import { Badge, Button, Card, Empty, Flash, PageHeader, Stat, Table, Td, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { flashFrom } from "@/lib/forms";
+import { approveHeldSale, declineHeldSale, takeBack } from "../counter-actions";
 
 const RANGES = [
   { key: "1", label: "Today" },
@@ -16,7 +18,7 @@ const RANGES = [
 ];
 const TYPES: { key: string; label: string; actions?: StaffAction[] }[] = [
   { key: "", label: "Everything" },
-  { key: "points", label: "Points", actions: ["purchase", "visit"] },
+  { key: "points", label: "Points", actions: ["purchase", "visit", "adjust"] },
   { key: "redeem", label: "Redemptions", actions: ["redeem"] },
   { key: "gift", label: "Gift cards", actions: ["gift_sell", "gift_spend"] },
   { key: "credit", label: "Store credit", actions: ["credit_add", "credit_spend"] },
@@ -40,11 +42,12 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
     .where(and(eq(schema.memberships.orgId, auth.org.id)));
   const userId = team.some((u) => u.id === one("staff")) ? one("staff") : null;
   const base = { orgId: auth.org.id, days, locationId, userId };
-  const [totals, byStaff, byLocation, log] = await Promise.all([
+  const [totals, byStaff, byLocation, log, waiting] = await Promise.all([
     activityTotals(base),
     activityByStaff(base),
     activityByLocation(base),
     listActivity({ ...base, actions: type.actions, limit: 200 }),
+    pendingSales(auth.org.id, locationId),
   ]);
   const href = (p: Record<string, string | null>) => {
     const q = new URLSearchParams({ days: String(days), location: locationId ?? "", staff: userId ?? "", type: type.key, ...p } as Record<string, string>);
@@ -59,6 +62,53 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
         title="Staff activity"
         subtitle="Everything your team does at the counter: points added, check-ins, redemptions, gift cards and store credit. Tap a camera icon to see the receipt."
       />
+
+      <Flash {...flashFrom(sp)} />
+
+      {waiting.length > 0 && (
+        <Card className="mb-6" title={`Waiting for your OK (${waiting.length})`}>
+          <p className="text-sm text-slate-600">Check each sale against your till. The customer gets no points until you approve it.</p>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {waiting.map((w) => (
+              <li key={w.id} className="flex flex-wrap items-center gap-4 py-4">
+                {w.hasReceipt ? (
+                  <a href={`${basePath}/api/receipts/${w.id}`} target="_blank" className="shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`${basePath}/api/receipts/${w.id}`} alt="Receipt" loading="lazy" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200" />
+                  </a>
+                ) : (
+                  <span className="grid h-20 w-20 shrink-0 place-items-center rounded-lg bg-slate-100 text-center text-xs text-slate-500">No photo</span>
+                )}
+                <div className="min-w-0 flex-1 basis-56 text-sm">
+                  <div className="font-semibold text-slate-900">
+                    {formatMoney(w.amountCents, auth.org.currency)} · {w.receiptNo ? `Receipt ${w.receiptNo}` : "No receipt number"}
+                  </div>
+                  <div className="text-slate-600">
+                    {w.customerId ? (
+                      <Link href={`/dashboard/customers/${w.customerId}`} className="text-brand-600 hover:underline">
+                        {w.customerName ?? "Customer"}
+                      </Link>
+                    ) : (
+                      "Deleted customer"
+                    )}{" "}
+                    · added by {w.staffName ?? "Removed user"} · {w.locationName ?? "No location"} ·{" "}
+                    {w.createdAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ })}
+                  </div>
+                  <div className="mt-1 text-amber-700">{w.holdReason}</div>
+                </div>
+                <form className="flex gap-2">
+                  <input type="hidden" name="id" value={w.id} />
+                  <input type="hidden" name="from" value={href({})} />
+                  <Button formAction={approveHeldSale}>Approve</Button>
+                  <Button variant="secondary" formAction={declineHeldSale}>
+                    Decline
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <Pills items={RANGES.map((r) => ({ label: r.label, href: href({ days: r.key }), on: Number(r.key) === days }))} />
@@ -155,7 +205,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
         {log.length === 0 ? (
           <Empty>Nothing here yet. Staff actions from the scanner show up as they happen.</Empty>
         ) : (
-          <Table head={["When", "What", "Customer", "Team member", "Location", "Amount", "Receipt"]}>
+          <Table head={["When", "What", "Customer", "Team member", "Location", "Amount", "Receipt", ""]}>
             {log.map((a) => (
               <tr key={a.id}>
                 <Td className="whitespace-nowrap text-slate-500">
@@ -168,6 +218,12 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                       <Badge tone="amber">offline</Badge>
                     </span>
                   )}
+                  {a.status !== "done" && (
+                    <span className="ml-1.5">
+                      <Badge tone="amber">{STATUS_LABELS[a.status]}</Badge>
+                    </span>
+                  )}
+                  {a.receiptNo && <div className="text-xs text-slate-500">Receipt {a.receiptNo}</div>}
                   {a.note && <div className="text-xs text-slate-500">{a.note}</div>}
                 </Td>
                 <Td>
@@ -182,7 +238,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                 <Td>{a.staffName ?? "—"}</Td>
                 <Td>{a.locationName ?? "—"}</Td>
                 <Td className="whitespace-nowrap">
-                  {a.points !== 0 && <div className={a.points < 0 ? "text-rose-600" : "text-emerald-600"}>{`${a.points > 0 ? "+" : ""}${a.points.toLocaleString()} pts`}</div>}
+                  {a.points !== 0 && <div className={a.status === "reversed" ? "text-slate-400 line-through" : a.points < 0 ? "text-rose-600" : "text-emerald-600"}>{`${a.points > 0 ? "+" : ""}${a.points.toLocaleString()} pts`}</div>}
                   {a.amountCents !== 0 && <div className="text-slate-500">{formatMoney(a.amountCents, auth.org.currency)}</div>}
                 </Td>
                 <Td>
@@ -198,6 +254,17 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                     </a>
                   ) : (
                     <Icon name="minus" className="h-4 w-4 text-slate-300" />
+                  )}
+                </Td>
+                <Td>
+                  {a.status === "done" && (a.action === "purchase" || a.action === "visit") && (
+                    <form action={takeBack}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="from" value={href({})} />
+                      <Button variant="secondary" className="whitespace-nowrap">
+                        Take back
+                      </Button>
+                    </form>
                   )}
                 </Td>
               </tr>

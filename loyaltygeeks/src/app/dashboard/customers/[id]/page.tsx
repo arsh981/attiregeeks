@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
 import { notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
@@ -6,6 +7,7 @@ import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { formatMoney, nextRewardText, rewardOptions, tierFor } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
+import { canAddAtDesk } from "@/server/desk";
 import { getLocations } from "@/server/queries";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, Stat, Table, Td } from "@/components/ui";
 import { addCustomerPurchase, adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
@@ -14,7 +16,7 @@ import { deliveryConfigured } from "@/server/messaging";
 import { StatusBadge } from "../../orders/status";
 import { giveCredit } from "../../counter-actions";
 import { getCardExtras, shortDate } from "@/server/features";
-import { ACTION_LABELS, listActivity, listGiftCards } from "@/server/staff";
+import { ACTION_LABELS, STATUS_LABELS, listActivity, listGiftCards } from "@/server/staff";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/dashboard/customers/[id]">) {
   const auth = await requireAuth();
@@ -120,6 +122,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     <Td className="whitespace-nowrap">{a.createdAt.toLocaleDateString()}</Td>
                     <Td>
                       {ACTION_LABELS[a.action]}
+                      {a.status !== "done" && (
+                        <span className="ml-1.5">
+                          <Badge tone="amber">{STATUS_LABELS[a.status]}</Badge>
+                        </span>
+                      )}
                       {a.locationName && <div className="text-xs text-slate-500">{a.locationName}</div>}
                     </Td>
                     <Td>{a.staffName ?? "—"}</Td>
@@ -223,20 +230,32 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               )}
             </div>
           </Card>
-          <Card title="Add purchase">
-            <form action={addCustomerPurchase} className="space-y-3">
-              <input type="hidden" name="id" value={c.id} />
-              <Input name="amount" inputMode="decimal" required placeholder="Amount, e.g. 12.50" aria-label="Purchase amount" />
-              <Select name="locationId" aria-label="Location">
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-              <Button className="w-full">Add points</Button>
-            </form>
-          </Card>
+          {canAddAtDesk(auth) ? (
+            <Card title="Add purchase">
+              <form action={addCustomerPurchase} className="space-y-3">
+                <input type="hidden" name="id" value={c.id} />
+                <Input name="amount" inputMode="decimal" required placeholder="Amount, e.g. 12.50" aria-label="Purchase amount" />
+                <Input name="receiptNo" required={auth.org.requireSaleProof} placeholder="Receipt number" aria-label="Receipt number" autoComplete="off" />
+                <Select name="locationId" aria-label="Location">
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button className="w-full">Add points</Button>
+              </form>
+            </Card>
+          ) : (
+            <Card title="Add purchase">
+              <p className="text-sm text-slate-500">
+                Open this customer in the scanner to add a purchase with its receipt.{" "}
+                <Link href={`/scanner/c/${c.id}`} className="font-medium text-brand-600 hover:underline">
+                  Open in scanner
+                </Link>
+              </p>
+            </Card>
+          )}
           <Card title="Rewards">
             <form action={redeemReward} className="space-y-3">
               <input type="hidden" name="id" value={c.id} />
@@ -264,7 +283,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 <Field label="Adjust points" hint="Use a minus sign to remove points.">
                   <Input name="points" inputMode="numeric" placeholder="100" />
                 </Field>
-                <Input name="note" placeholder="Reason (optional)" />
+                <Input name="note" required placeholder="Reason" aria-label="Reason" />
                 <Button variant="secondary" className="w-full">
                   Apply
                 </Button>

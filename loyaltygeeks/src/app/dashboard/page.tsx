@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
 import { getOrders, getOverview } from "@/server/queries";
+import { pendingCount } from "@/server/staff";
 import { Badge, Card, Empty, Flash, PageHeader, Stat, Table, Td } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { StatusBadge } from "./orders/status";
@@ -12,11 +13,21 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
   const flash = flashFrom(await searchParams);
   const { today, cust, rev, byLocation } = await getOverview(auth);
   const recent = await getOrders(auth, { limit: 8 });
+  const waiting = auth.role === "staff" ? 0 : await pendingCount(auth.org.id, auth.locationScope);
 
   return (
     <>
       <PageHeader title={`Hi ${auth.user.name.split(" ")[0]}`} subtitle={`Here's how ${auth.org.name} is doing.`} />
       <Flash {...flash} />
+      {waiting > 0 && (
+        <Link href="/dashboard/activity" className="mb-6 flex items-center gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+          <Icon name="receipt" className="h-5 w-5 shrink-0" />
+          <span className="flex-1 font-medium">
+            {waiting} sale{waiting === 1 ? "" : "s"} waiting for your OK before the points go on
+          </span>
+          <Icon name="chevronRight" className="h-4 w-4" />
+        </Link>
+      )}
       {auth.role === "staff" && (
         <Link
           href="/scanner"

@@ -14,6 +14,7 @@ export type QueuedScan = {
   label?: string;
   amountCents?: number;
   receipt?: string | null;
+  receiptNo?: string | null;
   at: string;
   /** Where it was scanned, so it counts there even if the phone has switched business or branch since. */
   orgId?: string;

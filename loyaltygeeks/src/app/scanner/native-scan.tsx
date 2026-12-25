@@ -7,13 +7,13 @@ import { Icon } from "@/components/icons";
 import { scanPath, scanTarget } from "@/lib/scan";
 import { Camera } from "./camera";
 import { buzz, nativeScan } from "./native";
-import { OfflineScan, Spinner } from "./ui";
+import { OfflineScan, Spinner, type SaleProof } from "./ui";
 
 /**
  * Scan button for the phone app: opens the phone's own full-screen scanner, then the card it
  * read. With no connection, cards open the offline form instead (same as the web camera).
  */
-export function NativeScan({ currency, autoStart }: { currency?: string; autoStart: boolean }) {
+export function NativeScan({ currency, proof, autoStart }: { currency?: string; proof: SaleProof; autoStart: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -54,7 +54,7 @@ export function NativeScan({ currency, autoStart }: { currency?: string; autoSta
     void scan();
   }, [autoStart, scan]);
 
-  if (fallback) return <Camera currency={currency} />;
+  if (fallback) return <Camera currency={currency} proof={proof} />;
   return (
     <>
       <button
@@ -78,7 +78,7 @@ export function NativeScan({ currency, autoStart }: { currency?: string; autoSta
           {problem}
         </p>
       )}
-      {offlineCard && <OfflineScan customerId={offlineCard} currency={currency} onDone={() => setOfflineCard(null)} />}
+      {offlineCard && <OfflineScan customerId={offlineCard} currency={currency} proof={proof} onDone={() => setOfflineCard(null)} />}
     </>
   );
 }

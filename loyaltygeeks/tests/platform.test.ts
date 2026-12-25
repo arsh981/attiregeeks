@@ -47,6 +47,7 @@ describe("online ordering + loyalty", () => {
     });
     expect(order.totalCents).toBe(1500);
     expect(order.pointsEarned).toBe(150);
+    await setOrderStatus(org.id, order.id, "completed"); // paid at pickup
     const c = await getCustomer(order.customerId!);
     expect(c.phone).toBe("+16045550101");
     expect(c.pointsBalance).toBe(150);
@@ -66,6 +67,7 @@ describe("online ordering + loyalty", () => {
       customer: { name: "Priya", phone: "+1 (604) 555-0101" },
     });
     expect(order.customerId).toBe(sale.customer.id);
+    await setOrderStatus(org.id, order.id, "completed");
     expect((await getCustomer(sale.customer.id)).pointsBalance).toBe(1000);
   });
 
@@ -82,6 +84,8 @@ describe("online ordering + loyalty", () => {
     });
     expect(order.discountCents).toBe(1000);
     expect(order.totalCents).toBe(1000);
+    expect((await getCustomer(c.id)).pointsBalance).toBe(1200 - 1000);
+    await setOrderStatus(org.id, order.id, "completed");
     expect((await getCustomer(c.id)).pointsBalance).toBe(1200 - 1000 + 100);
 
     await setOrderStatus(org.id, order.id, "cancelled");

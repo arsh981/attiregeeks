@@ -22,7 +22,7 @@ let ana: typeof schema.customers.$inferSelect;
 
 beforeEach(async () => {
   setTransportForTests({});
-  [org] = await db.insert(schema.organizations).values({ name: NAME, slug: `f-${randomUUID()}`, taxRateBps: 0 }).returning();
+  [org] = await db.insert(schema.organizations).values({ requireSaleProof: false, name: NAME, slug: `f-${randomUUID()}`, taxRateBps: 0 }).returning();
   [loc] = await db.insert(schema.locations).values({ orgId: org.id, name: "A", slug: "a" }).returning();
   actor = { orgId: org.id, userId: null, locationId: loc.id };
   ana = await customer("Ana", "6045550001", true);

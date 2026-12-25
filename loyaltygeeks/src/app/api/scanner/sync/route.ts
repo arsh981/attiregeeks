@@ -12,6 +12,7 @@ const Scan = z.object({
   customerId: z.uuid(),
   amountCents: z.number().int().optional(),
   receipt: z.string().nullish(),
+  receiptNo: z.string().max(80).nullish(),
   at: z.string().max(40),
   // Missing on scans saved by older versions of the page.
   orgId: z.uuid().optional(),
@@ -36,13 +37,13 @@ export async function POST(req: Request) {
   const picked = (await cookies()).get(LOCATION_COOKIE)?.value;
   const location = locations.find((l) => l.id === auth.locationScope) ?? locations.find((l) => l.id === scan.locationId) ?? locations.find((l) => l.id === picked) ?? locations[0];
   if (!location) return Response.json({ error: "No location to add points at" }, { status: 400 });
-  const actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id, currency: auth.org.currency };
+  const actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id, currency: auth.org.currency, isManager: auth.role !== "staff" };
   const meta = { clientRef: scan.clientRef, offline: true, at: scan.at };
 
   try {
     const r =
       scan.kind === "purchase"
-        ? await staffPurchase(actor, { customerId: scan.customerId, amountCents: scan.amountCents ?? null, receipt: scan.receipt, ...meta })
+        ? await staffPurchase(actor, { customerId: scan.customerId, amountCents: scan.amountCents ?? null, receipt: scan.receipt, receiptNo: scan.receiptNo, ...meta })
         : await staffVisit(actor, { customerId: scan.customerId, receipt: scan.receipt, ...meta });
     return Response.json(isDuplicate(r) ? { ok: true, duplicate: true } : { ok: true, points: r.points });
   } catch (e) {

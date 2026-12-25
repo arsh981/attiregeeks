@@ -27,7 +27,8 @@ export async function scannerContext(back: string) {
   if (!locations.length) redirect(`/scanner/location?error=${encodeURIComponent("Add a location in the dashboard first")}`);
   const picked = (await cookies()).get(LOCATION_COOKIE)?.value;
   const location = locations.find((l) => l.id === auth.locationScope) ?? locations.find((l) => l.id === picked) ?? locations[0]!;
-  const actor: Actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id, currency: auth.org.currency };
+  const isManager = auth.role !== "staff";
+  const actor: Actor = { orgId: auth.org.id, userId: auth.user.id, locationId: location.id, currency: auth.org.currency, isManager };
   return {
     auth,
     locations,
@@ -37,6 +38,12 @@ export async function scannerContext(back: string) {
     actor,
     /** More than one branch to choose from and none picked yet. */
     needsPick: locations.length > 1 && !auth.locationScope && !locations.some((l) => l.id === picked),
-    isManager: auth.role !== "staff",
+    isManager,
+    /** What this person has to show for a sale to earn points (see "Points security" on the program page). */
+    proof: {
+      receiptNo: auth.org.requireSaleProof,
+      photo: auth.org.requireReceiptPhoto || (auth.org.requireSaleProof && !isManager),
+      checkIns: auth.org.visitPoints > 0 && (isManager || !auth.org.requireSaleProof),
+    },
   };
 }

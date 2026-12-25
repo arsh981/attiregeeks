@@ -45,6 +45,7 @@ export const staffActionEnum = pgEnum("staff_action", [
   "credit_add",
   "credit_spend",
   "review_request",
+  "adjust",
   "offer_use",
   "stamp_redeem",
   "vip_sell",
@@ -67,6 +68,12 @@ export const organizations = pgTable("organizations", {
   visitPoints: integer("visit_points").notNull().default(50),
   visitCooldownHours: integer("visit_cooldown_hours").notNull().default(4),
   requireReceiptPhoto: boolean("require_receipt_photo").notNull().default(false),
+  // Points security: staff need a receipt number (used once) and photo for every sale, and can't give
+  // points for a check-in. Sales over approvalOverCents (null = no limit, 0 = every sale) or past
+  // maxSalesPerDay for one customer (0 = no limit) wait for a manager.
+  requireSaleProof: boolean("require_sale_proof").notNull().default(true),
+  approvalOverCents: integer("approval_over_cents").default(10000),
+  maxSalesPerDay: integer("max_sales_per_day").notNull().default(3),
   scannerReviewPrompt: boolean("scanner_review_prompt").notNull().default(true),
   taxRateBps: integer("tax_rate_bps").notNull().default(0), // 500 = 5%
   // Reviews
@@ -420,11 +427,18 @@ export const staffActions = pgTable(
     hasReceipt: boolean("has_receipt").notNull().default(false),
     offline: boolean("offline").notNull().default(false),
     clientRef: text("client_ref").unique(),
+    receiptNo: text("receipt_no"), // see lib/receipt.ts
+    // pending = waiting for a manager, no points given yet; declined; reversed = points taken back.
+    status: text("status").$type<"done" | "pending" | "declined" | "reversed">().notNull().default("done"),
+    holdReason: text("hold_reason"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
     index("staff_actions_org_created").on(t.orgId, t.createdAt),
     index("staff_actions_customer").on(t.customerId, t.createdAt),
+    index("staff_actions_org_receipt").on(t.orgId, t.receiptNo),
   ],
 );
 
