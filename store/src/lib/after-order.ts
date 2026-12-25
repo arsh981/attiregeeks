@@ -1,3 +1,5 @@
+import { shipDays } from "./delivery";
+
 /**
  * The words and progress steps a customer sees after ordering, shared by the order page, the order emails
  * and Printful's packing slip so they always say the same thing.
@@ -22,10 +24,8 @@ export function firstName(name: string | null | undefined): string {
 /** "Thank you" + "Maya" → "Thank you, Maya" */
 export const withName = (words: string, name: string) => (name ? `${words}, ${name}` : words);
 
-/** Delivery time in business days, as promised in the shipping policy (/pages/shipping-policy). Change both together. */
-export function deliveryDays(country: string | null | undefined) {
-  return country === "CA" || country === "US" ? "5–10" : "10–20";
-}
+/** Business days in the post, from the same numbers as the product page. */
+export const deliveryDays = (country: string | null | undefined) => shipDays(country ?? "").join("–");
 
 type Shipment = { kind: "printful" | "manual"; status: string };
 
