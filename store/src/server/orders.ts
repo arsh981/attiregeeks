@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Address } from "@/db/schema";
-import { CARE_TIP, deliveryDays, firstName, HELP_EMAIL, MAKING_DAYS, MOTTO, orderSteps, packingSlipMessage, SIGNED_BY, withName } from "@/lib/after-order";
+import { CARE_TIP, deliveryDays, firstName, HELP_EMAIL, MOTTO, orderSteps, packingSlipMessage, SIGNED_BY, withName } from "@/lib/after-order";
 import { BRANDS } from "@/lib/brand";
 import { cartDiscountCents } from "@/lib/discount";
 import { formatMoney } from "@/lib/money";
@@ -106,7 +106,7 @@ export function receiptEmail(order: Order, items: Item[], to: string) {
     : "Your order is in, and our team is packing it for you by hand.";
   const days = deliveryDays(order.shippingCountry);
   const next = madeToOrder
-    ? `Making it usually takes ${MAKING_DAYS} business days, then delivery is usually ${days} business days. We'll email your tracking the moment it ships.`
+    ? `Making it usually takes a few business days, then delivery is usually ${days} business days. We'll email your tracking the moment it ships.`
     : "We'll email your tracking the moment it ships.";
   const steps = orderSteps({ kind: madeToOrder ? "printful" : "manual", status: "submitted" })!;
   const totals: [string, string][] = [

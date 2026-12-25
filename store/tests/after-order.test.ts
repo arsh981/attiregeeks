@@ -13,10 +13,10 @@ const order = {
   shippingCountry: "CA",
   shippingAddress: { name: "maya singh", line1: "1 King St W", city: "Toronto", state: "ON", postalCode: "M5H 1A1", country: "CA" },
   shippingCents: 849,
-  discountCents: 750,
+  discountCents: 1000,
   discountCode: "WELCOME-AB2",
   discountPercent: 10,
-  totalCents: 7599,
+  totalCents: 9849,
 } as typeof schema.orders.$inferSelect;
 const item = (over: Partial<typeof schema.orderItems.$inferSelect>) =>
   ({ id: "i", orderNumber: 1042, variantId: null, fulfillment: "printful", quantity: 1, imageUrl: null, ...over }) as typeof schema.orderItems.$inferSelect;

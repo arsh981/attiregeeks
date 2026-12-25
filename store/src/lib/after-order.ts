@@ -22,8 +22,7 @@ export function firstName(name: string | null | undefined): string {
 /** "Thank you" + "Maya" → "Thank you, Maya" */
 export const withName = (words: string, name: string) => (name ? `${words}, ${name}` : words);
 
-/** Business days, as promised in the shipping policy (/pages/shipping-policy). Change both together. */
-export const MAKING_DAYS = "1–3";
+/** Delivery time in business days, as promised in the shipping policy (/pages/shipping-policy). Change both together. */
 export function deliveryDays(country: string | null | undefined) {
   return country === "CA" || country === "US" ? "5–10" : "10–20";
 }

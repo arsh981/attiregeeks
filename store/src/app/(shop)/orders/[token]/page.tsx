@@ -7,7 +7,7 @@ import { PurchaseEvent } from "@/components/purchase-event";
 import { RailGarment } from "@/components/rail-garment";
 import { customerStatus, Steps, Tracking } from "@/components/status";
 import { ReviewForm } from "@/components/review-form";
-import { CARE_TIP, deliveryDays, firstName, HELP_EMAIL, MAKING_DAYS, MOTTO, SIGNED_AS, SIGNED_BY, withName } from "@/lib/after-order";
+import { CARE_TIP, deliveryDays, firstName, HELP_EMAIL, MOTTO, SIGNED_AS, SIGNED_BY, withName } from "@/lib/after-order";
 import { formatMoney } from "@/lib/money";
 import { SOCIALS } from "@/lib/storefront";
 import { orderCanBeReviewed, reviewableProducts } from "@/server/reviews";
@@ -66,7 +66,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
 
       {paidUp && making && (
         <p className="mt-3 max-w-prose">
-          We&apos;re making it just for you. Each piece is printed or embroidered after you order it, which usually takes {MAKING_DAYS} business days. Delivery
+          We&apos;re making it just for you. Each piece is printed or embroidered after you order it, which usually takes a few business days. Delivery
           {place ? ` to ${place}` : ""} is then usually {deliveryDays(order.shippingCountry)} business days.
         </p>
       )}
