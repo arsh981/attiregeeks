@@ -158,6 +158,14 @@ body:has(> .shop) { background: var(--color-paper); }
   .wd-stage .wd-g, .wd-stage .wd-sw, .wd-stage img { transition: none !important; animation: none !important; }
 }
 
+/* ---------- Size guide panel: from the right on a computer, from the bottom on a phone ---------- */
+.size-guide { position: fixed; inset: 0 0 0 auto; width: min(480px, 100%); height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--color-paper); color: var(--color-bark); }
+.size-guide::backdrop { background: rgb(30 26 20 / 0.45); }
+.size-guide[open] { animation: agsfIn 0.28s ease; }
+html:has(.size-guide[open]) { overflow: hidden; }
+@media (max-width: 749px) { .size-guide { inset: auto 0 0; width: 100%; height: auto; max-height: 88dvh; border-radius: 18px 18px 0 0; } }
+@media (prefers-reduced-motion: reduce) { .size-guide[open] { animation: none; } }
+
 /* ---------- Find my size drawer (same styles as the Shopify theme) ---------- */
 .agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; color: var(--color-bark); cursor: pointer; }
 .agsf-trigger svg { width: 18px; height: 18px; }
@@ -301,7 +309,8 @@ body:has(> .shop[data-look="night"]) { background: #060918; }
 .shop[data-look="night"] .filter-bar { border-radius: 0.75rem; padding: 0.75rem 1rem; }
 .shop[data-look="night"] .buy-panel .shop-heading { text-transform: none; font-weight: 700; text-shadow: none; }
 .shop[data-look="night"] .brand-name { text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-neon-sky); }
-.shop[data-look="night"] .perks li::before { content: "✦"; margin-right: 0.6rem; color: var(--color-neon-sky); }
+.shop[data-look="night"] .promises svg { color: var(--color-neon-sky); }
+.shop[data-look="night"] .size-guide { background: #0b1130; }
 .shop[data-look="night"] .shop-field { width: 100%; border-radius: 0.5rem; border: 1px solid rgb(120 160 255 / 0.35); background: var(--color-night-950); color: #e8ecff; padding: 0.65rem 0.75rem; }
 .shop[data-look="night"] select option { background: var(--color-night-900); color: #fff; }
 .shop[data-look="night"] .product-photo, .shop[data-look="night"] .product-photo > span, .shop[data-look="night"] .collection-tile > div:first-child { border-radius: 0; background: linear-gradient(#e6ecff, #a9dcff); }
