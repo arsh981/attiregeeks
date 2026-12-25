@@ -15,6 +15,7 @@ import { cardUrl, walletStatus } from "@/server/wallet";
 import { deliveryConfigured } from "@/server/messaging";
 import { StatusBadge } from "../../orders/status";
 import { giveCredit } from "../../counter-actions";
+import { getCardExtras, shortDate } from "@/server/features";
 import { ACTION_LABELS, STATUS_LABELS, listActivity, listGiftCards } from "@/server/staff";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/dashboard/customers/[id]">) {
@@ -48,6 +49,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   ]);
   const [counter, gifts] = await Promise.all([listActivity({ orgId: auth.org.id, customerId: id, limit: 30 }), listGiftCards(auth.org.id, { customerId: id })]);
   const org = auth.org;
+  const extras = await getCardExtras(org, c);
+  const extraFacts = [
+    ...(extras.offers ?? []).map((o) => ["Offer", `${o.title}, until ${shortDate(o.expiresAt)}`]),
+    ...(extras.stamps ? [["Stamp card", `${extras.stamps.have} of ${extras.stamps.needed} stamps`]] : []),
+    ...(extras.vip ? [[extras.vip.name, extras.vip.expiresAt ? `Until ${shortDate(extras.vip.expiresAt)}` : "Not a member"]] : []),
+    ...extras.challenges.map((x) => [x.name, x.label]),
+  ];
   const wallet = walletStatus();
   const delivery = deliveryConfigured();
   const cardMessage = `Here's your ${auth.org.name} rewards card: ${cardUrl(c.id)}`;
@@ -165,6 +173,19 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         </div>
 
         <div className="space-y-6">
+          {extraFacts.length > 0 && (
+            <Card title="Offers and extras">
+              <dl className="space-y-2 text-sm">
+                {extraFacts.map(([k, v], i) => (
+                  <div key={i} className="flex justify-between gap-4">
+                    <dt className="text-slate-500">{k}</dt>
+                    <dd className="text-right font-medium text-slate-900">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-xs text-slate-500">Use or sell these from the customer&apos;s page in the staff scanner.</p>
+            </Card>
+          )}
           <Card title="Loyalty card">
             <p className="text-sm text-slate-500">
               {wallet.apple || wallet.google

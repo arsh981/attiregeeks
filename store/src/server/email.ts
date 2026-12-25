@@ -1,11 +1,13 @@
 import "server-only";
 import { Resend } from "resend";
 import type { Brand } from "@/lib/brand";
-import { renderEmailHtml } from "./email-layout";
+import { renderEmailHtml, type EmailContent } from "./email-layout";
+import { getTheme } from "./theme";
 
 let client: Resend | null = null;
 
-export type Email = { to: string | string[]; subject: string; text: string; replyTo?: string; brand?: Brand; unsubscribeUrl?: string };
+/** content is the designed version of an email (order emails). Without it, the HTML is made from the plain text. */
+export type Email = { to: string | string[]; subject: string; text: string; content?: EmailContent; replyTo?: string; brand?: Brand; unsubscribeUrl?: string };
 
 /** Send an email with Resend. Without RESEND_API_KEY it's logged instead, so nothing breaks locally. */
 export async function sendEmail(email: Email): Promise<boolean> {
@@ -21,7 +23,7 @@ export async function sendEmail(email: Email): Promise<boolean> {
     to,
     subject: email.subject,
     text: email.unsubscribeUrl ? `${email.text}\n\n---\nDon't want these reminders? Unsubscribe: ${email.unsubscribeUrl}` : email.text,
-    html: renderEmailHtml(email),
+    html: renderEmailHtml({ ...email, look: (await getTheme()).look.style }),
     ...(email.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } } : {}),
     replyTo: email.replyTo ?? process.env.EMAIL_REPLY_TO ?? undefined,
   });

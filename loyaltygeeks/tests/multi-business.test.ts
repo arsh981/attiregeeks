@@ -117,8 +117,43 @@ describe("one login, several businesses", () => {
     expect((await listMyBusinesses(a.user.id)).map((x) => x.name)).toEqual(["Alpha", "Delta"]);
 
     // Allowed: they still have Alpha. Their login stays. Alpha is then their only one.
-    expect(await deleteBusiness(r.org.id, "Delta", a.user.email)).toMatchObject({ deletedUsers: 0 });
+    expect(await deleteBusiness(r.org.id, "Delta", a.user.email)).toEqual({ name: "Delta" });
     await expect(deleteBusiness(a.org.id, "Alpha", a.user.email)).rejects.toThrow(/Your own login/);
     await expect(createBusiness({ businessName: "X", locationName: "Main", ownerName: "X", email: a.user.email, password: "password-3" })).rejects.toThrow(/already exists/);
+  });
+
+  it("lets a platform admin work in any business, and nobody else", async () => {
+    const admin = a.user.email;
+    process.env.PLATFORM_ADMIN_EMAILS = admin;
+    try {
+      await createSession(a.user.id);
+      await setCurrentBusiness(b.org.id);
+      expect(await getAuth()).toMatchObject({ org: { id: b.org.id }, role: "owner", locationScope: null, isAdmin: true, viaAdmin: true, user: { id: a.user.id } });
+      expect(await getAuth(c.org.id)).toMatchObject({ org: { id: c.org.id }, viaAdmin: true });
+      // Their own business is still just theirs.
+      await setCurrentBusiness(a.org.id);
+      expect(await getAuth()).toMatchObject({ org: { id: a.org.id }, viaAdmin: false });
+
+      // A deleted business can't be opened, and they land back in their own.
+      await setCurrentBusiness(b.org.id);
+      await deleteBusiness(b.org.id, "delete", admin);
+      expect(await getAuth()).toMatchObject({ org: { id: a.org.id }, viaAdmin: false });
+
+      // The moment they stop being an admin, the access is gone.
+      await setCurrentBusiness(c.org.id);
+      process.env.PLATFORM_ADMIN_EMAILS = "";
+      expect(await getAuth()).toMatchObject({ org: { id: a.org.id }, isAdmin: false, viaAdmin: false });
+      expect(await getAuth(c.org.id)).toBeNull();
+    } finally {
+      process.env.PLATFORM_ADMIN_EMAILS = "";
+    }
+  });
+
+  it("signs out the team of a deleted business", async () => {
+    await createSession(b.user.id);
+    expect((await getAuth())?.org.id).toBe(b.org.id);
+    await deleteBusiness(b.org.id, "delete", a.user.email);
+    expect(await getAuth()).toBeNull();
+    expect(await db.select().from(schema.sessions).where(eq(schema.sessions.userId, b.user.id))).toHaveLength(0);
   });
 });

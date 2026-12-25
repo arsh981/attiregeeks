@@ -13,6 +13,7 @@ All-in-one platform for local businesses and franchises: online ordering, loyalt
 | CRM | One contact per person per business (matched by phone or email), tags, birthdays, opt-in, visit and spend history, rule-based segments. |
 | Reviews | Review requests by SMS/email, a feedback page that always offers the public Google link, AI-drafted replies in the brand voice (Claude), template fallback without an API key. |
 | Automations | Win-back (lapsed customers + bonus points), birthday treats, review requests after orders. Opt-in only, deduped so nobody gets the same message twice. |
+| Optional features | Dashboard > Features: offers, AI offer ideas, refer a friend, double points days, challenges, stamp card, VIP membership and nearby reminders. All off until the owner turns them on. |
 | Rewards fund | Monthly report for brands with different store owners: each store pays in for points it gives and gets back what its redeemed rewards cost. Owners settle outside the app. |
 | Multi-location / franchise | Many locations per business, franchise flag, per-location Google link and order pause, staff roles (owner / manager / staff) and logins limited to one location. |
 
@@ -25,7 +26,7 @@ Next.js 16 (App Router, server actions) · TypeScript · Tailwind CSS 4 · Postg
 ```bash
 cp .env.example .env          # set DATABASE_URL (Postgres 14+)
 npm install
-npm run db:migrate
+npm run db:migrate   # applies every migration not yet run, whatever its date
 npm run db:seed               # demo café: owner@demo.test / demo1234, franchisee kits@demo.test / demo1234
 npm run dev                   # http://localhost:3000
 ```
@@ -53,9 +54,9 @@ The app runs as its own Cloudflare Worker named `loyaltygeeks` (built with OpenN
 
 1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Import a repository**. Pick this repo and set:
    - **Root directory**: `loyaltygeeks`
-   - **Build command**: `npx drizzle-kit migrate && npx opennextjs-cloudflare build`
+   - **Build command**: `npx opennextjs-cloudflare build` (its `npm run build` runs `scripts/migrate.mjs` first, so code never goes live before its database changes)
    - **Deploy command**: `npx opennextjs-cloudflare deploy`
-   - **Build variables**: `DATABASE_URL` (for migrations) and `BASE_PATH=/loyalty`, `ALLOWED_ORIGINS=hub.attiregeeks.com` (read at build time).
+   - **Build variables**: `DATABASE_URL` (required for migrations; without it the build skips them) and `BASE_PATH=/loyalty`, `ALLOWED_ORIGINS=hub.attiregeeks.com` (read at build time).
 2. Worker **Settings > Variables and Secrets** (type *Secret*): `DATABASE_URL`, `CRON_SECRET`, and any keys from `.env.example` you use. Plain settings (`BASE_PATH`, `APP_URL`, `ALLOWED_ORIGINS`, `HUB_URL`) are in `wrangler.jsonc`.
 3. The daily automations run from the cron trigger in `wrangler.jsonc` (17:00 UTC), which calls `/api/cron/automations` inside the Worker with `CRON_SECRET`.
 4. In the hub Worker (repo `arsh981/signage`, `cloudflare/worker.js`), point the `/loyalty` proxy at this Worker's `*.workers.dev` address.

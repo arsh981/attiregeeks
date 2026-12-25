@@ -396,7 +396,7 @@ export async function addTeamMember(fd: FormData) {
     if (locationId) assertLocationAccess(auth, locationId);
     const { isNew } = await addMember({ orgId: auth.org.id, email, name: str(fd, "name"), password, role, locationId });
     msg = isNew
-      ? `${email} added. Share the temporary password with them.`
+      ? `${email} added. Share the temporary password with them, and ask them to press Change password after logging in.`
       : `${email} added. They already have a LoyaltyGeeks login, so they keep their own password and switch to ${auth.org.name} from their business menu.`;
   } catch (e) {
     back("/dashboard/team", errMsg(e), "error");

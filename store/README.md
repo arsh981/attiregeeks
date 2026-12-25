@@ -11,8 +11,9 @@ to Printful, and shilajit orders come to the team to ship by hand.
 | Shipping | The cart asks for the country (and state/province for US, CA, AU). Apparel gets Printful's live rates; hand-shipped items add a flat rate per country (`MANUAL_SHIPPING_RATES`). Customers pick the speed on the Stripe page. |
 | Checkout | Stripe Checkout. Prices are always re-read from the database. No tax is collected yet (sales are under the registration thresholds); Stripe Tax can be added later. |
 | Printful | When a payment succeeds, the Printful items are sent to Printful's API and submitted for production. Printful's webhook (plus a daily check) brings back tracking, and the customer gets a "shipped" email. If Printful refuses an order, the team gets an email and can fix it and press **Send to Printful again**. |
+| After the order | The order page, the "thank you" and "shipped" emails and the note on Printful's packing slip share their wording in `src/lib/after-order.ts`. Delivery times come from `src/lib/delivery.ts`. |
 | Shilajit (hand-shipped) | The team gets an email with the address, and the order appears under **Admin → Orders → To ship by hand**. Enter the carrier and tracking number, press **Mark shipped**, and the customer is emailed. |
-| Admin (`/admin`) | Orders, product import and show/hide, Judge.me review import, content pages, and a setup checklist. Protected by `ADMIN_PASSWORD`. |
+| Admin (`/admin`) | Orders, product import, show/hide and delete (also removes it from Printful), Judge.me review import, content pages, and a setup checklist. Protected by `ADMIN_PASSWORD`. |
 | WellnessGeeks | Every product has a brand. Requests to `wellness.<domain>` show only wellness products. Until that site launches (`WELLNESS_SITE_LIVE=1`), the main store keeps selling shilajit too. |
 
 ## Stack
@@ -53,6 +54,8 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 
 9. **Live chat (free, optional).** Sign up at tawk.to, add the site, then open **Administration → Chat Widget**. The widget code contains `embed.tawk.to/<property id>/<widget id>`: set `TAWK_PROPERTY_ID` and `TAWK_WIDGET_ID` as variables. The chat bubble then shows above the WhatsApp button. Answer chats in the tawk.to dashboard or its phone app.
 10. **Email marketing (free up to 1,000 contacts).** Sign-ups from the footer box are saved in **/admin/subscribers** (with a CSV download for Mailchimp or Klaviyo) and, once `RESEND_API_KEY` is set, copied to **Resend → Audience → Contacts**. Send newsletters from **Resend → Broadcasts**; Resend adds the unsubscribe link. Optional: create a segment in Resend and set `RESEND_SEGMENT_ID` to put new sign-ups in it.
+    **New visitor offer.** A bar pops up after 5 seconds and emails new visitors their own code (10% off a first order, one code per address, works once). Turn it off or change the percent in **/admin/theme → New visitor offer**. Past 60 offer emails a day the code is shown on screen instead, so order emails keep their share of Resend's allowance.
+    **Your own discount codes.** Create them in **/admin/discounts** (percent off, with an optional last day, number of uses and minimum spend), turn them off, and see how often they were used. `https://attiregeeks.com/?discount=CODE` adds a code to the shopper's cart.
 
 ### Reviews
 
@@ -134,7 +137,7 @@ Every day after 17:00 UTC the bot makes the day's typography designs (50 by defa
 
 ## Look
 
-The storefront copies the AttireGeeks Shopify theme: dark navy with a star field, cyan to purple neon buttons, gold prices, Montserrat headings and Inter text. Colours and button styles are in `src/app/globals.css`; menus, socials, footer text and colour swatches are in `src/lib/storefront.ts`. The header, footer and WhatsApp button are in `src/app/(shop)/layout.tsx`. The admin keeps a plain light look.
+The storefront look is "Soft Stone": warm stone backgrounds, dark brown-black text, rounded shapes, Marcellus titles and Figtree text, with clothes hanging on a wardrobe rail at the top of the homepage. Colours and button styles live in `src/app/globals.css`. **Admin → Theme → Clothes on the rail** picks the garments, colours and order. **Admin → Theme → Store look** switches the shop and the customer emails between Soft Stone and the original dark look; the dark one is the `[data-look="night"]` part of the same file, and the email colours are in `src/server/email-layout.ts`.
 
 ## How orders flow
 

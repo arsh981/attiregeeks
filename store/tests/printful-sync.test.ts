@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { copyToPrintful, pickProductType, syncFromPrintful, variantOptions } from "@/server/printful-sync";
+import { splitSizeGuide } from "@/lib/size-guide";
 import { resetDb } from "./helpers";
 
 describe("variantOptions", () => {
@@ -44,6 +45,15 @@ describe("syncFromPrintful", () => {
           ],
         });
       if (path === "/products/146") return json({ product: { id: 146, type_name: "Hoodie", description: "Soft.\n\nWarm & cosy." } });
+      if (path === "/products/146/sizes?unit=inches,cm")
+        return json({
+          product_id: 146,
+          available_sizes: ["M", "L"],
+          size_tables: [
+            { type: "measure_yourself", unit: "inches", measurements: [{ type_label: "Chest", values: [{ size: "M", min_value: "38", max_value: "41" }] }] },
+            { type: "product_measure", unit: "inches", measurements: [{ type_label: "Length", values: [{ size: "M", value: "27" }, { size: "L", value: "28" }] }] },
+          ],
+        });
       return new Response("not found", { status: 404 });
     });
   });
@@ -56,7 +66,11 @@ describe("syncFromPrintful", () => {
     expect(await syncFromPrintful()).toMatchObject({ created: 1, updated: 0 });
     const [p] = await db.select().from(schema.products).where(eq(schema.products.handle, "faith-hoodie"));
     expect(p).toMatchObject({ title: "Faith Hoodie", productType: "Hoodies", optionNames: ["Color", "Size"], visible: true, fulfillment: "printful" });
-    expect(p.descriptionHtml).toBe("<p>Soft.</p><p>Warm &amp; cosy.</p>");
+    expect(p.descriptionHtml).toMatch(/^<p>Soft.<\/p><p>Warm &amp; cosy.<\/p>/);
+    expect(splitSizeGuide(p.descriptionHtml)).toEqual({
+      html: "<p>Soft.</p><p>Warm &amp; cosy.</p>",
+      guide: { inches: { columns: ["Length"], rows: [{ size: "M", values: ["27"] }, { size: "L", values: ["28"] }] }, cm: null },
+    });
     const vs = await db.select().from(schema.variants).where(eq(schema.variants.productId, p.id));
     expect(vs.map((v) => [v.title, v.priceCents, v.printfulVariantId])).toEqual([
       ["Black / M", 5500, 10779],

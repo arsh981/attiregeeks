@@ -3,10 +3,11 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
+import { MAX_ON_BANNER } from "@/lib/collection-banners";
 
 /**
  * The homepage look, edited by the owner in /admin/theme and stored in the settings table.
- * Anything left blank falls back to the defaults below (what the site looked like when it moved off Shopify).
+ * Anything left blank falls back to the defaults below.
  * HERO_VIDEO_URL / HERO_VIDEO_MOBILE_URL / ANNOUNCEMENT_TEXT in Cloudflare still work, but a value saved here wins.
  */
 const link = z.string().trim().max(500);
@@ -14,9 +15,14 @@ const short = z.string().trim().max(200);
 
 export const tileSchema = z.object({ slug: short, title: short, image: link });
 
+/** One garment on the homepage rail. An empty colour means the product's first one. */
+export const railItemSchema = z.object({ handle: short, colour: short });
+
 export const themeSchema = z.object({
+  /** "stone" = Soft Stone (Dec 2026), "night" = the original dark neon look. The store emails follow it too. */
+  look: z.object({ style: z.enum(["stone", "night"]) }),
   announcement: z.object({ text: short, link }),
-  hero: z.object({ desktopVideo: link, mobileVideo: link, poster: link, buttonText: short, buttonLink: link }),
+  hero: z.object({ style: z.enum(["wardrobe", "video"]), rail: z.array(railItemSchema).max(16), desktopVideo: link, mobileVideo: link, poster: link, buttonText: short, buttonLink: link }),
   strip: z.object({
     eyebrow: short,
     title: short,
@@ -26,8 +32,14 @@ export const themeSchema = z.object({
     secondaryLink: link,
     points: z.array(short).max(5),
   }),
+  /** The homepage's New Launches section (the newest products). */
+  launches: z.object({ show: z.boolean() }),
+  /** The new visitor offer: the bar that pops up and the percentage new codes take off. */
+  offer: z.object({ show: z.boolean(), percent: z.number().int().min(1).max(50) }),
   featured: z.object({ title: short, handles: z.array(short).max(24), count: z.number().int().min(1).max(24), buttonText: short, buttonLink: link }),
   collections: z.object({ title: short, tiles: z.array(tileSchema).max(9) }),
+  /** Collection page banners the owner changed, by collection slug. Anything blank or missing uses lib/collection-banners.ts. */
+  banners: z.object({ show: z.boolean(), changed: z.record(short, z.object({ line: short, image: link, rail: z.array(railItemSchema).max(MAX_ON_BANNER).default([]) })) }),
   // Tracking IDs go into an inline script, so only their exact shapes are accepted. "off" turns one off.
   tracking: z.object({
     ga: z.string().trim().regex(/^(G-[A-Z0-9]{4,20}|off)$/i, "Google Analytics ID looks like G-XXXXXXX (or off)"),
@@ -39,9 +51,24 @@ export const themeSchema = z.object({
 export type Theme = z.infer<typeof themeSchema>;
 export type ThemeTile = z.infer<typeof tileSchema>;
 
+/** The Essentials hoodies first, then graphic pieces. Their cut-out pictures are ready-made in wardrobe-hero.tsx. */
+const DEFAULT_RAIL = [
+  { handle: "attiregeeks-originals-hoodie", colour: "Charcoal Melange" },
+  { handle: "attiregeeks-i-am-the-danger-edition", colour: "Burgundy" },
+  { handle: "attiregeeks-original-never-stop-trying-edition", colour: "Bottle green" },
+  { handle: "attiregeeks-originals", colour: "White" },
+  { handle: "attiregeeks-x-champion-tie-dye-hoodie", colour: "Navy" },
+  { handle: "attiregeeks-stay-weird-edition", colour: "Black" },
+  { handle: "heart-t-shirt-1", colour: "Sage" },
+  { handle: "urban-dreamscape-hoodie", colour: "Bone" },
+  { handle: "black-heart-t-shirt", colour: "Heather Natural" },
+  { handle: "push-your-limits-hoodie", colour: "Carbon Grey" },
+];
+
 export const DEFAULT_THEME: Theme = {
+  look: { style: "stone" },
   announcement: { text: "Made to order · Ships worldwide · 14-day returns", link: "/collections/all" },
-  hero: { desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
+  hero: { style: "wardrobe", rail: DEFAULT_RAIL, desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
   strip: {
     eyebrow: "Believe in God",
     title: "Faith-inspired streetwear",
@@ -51,6 +78,8 @@ export const DEFAULT_THEME: Theme = {
     secondaryLink: "/collections/men-t-shirts-attiregeeks",
     points: ["Made to order", "Ships Worldwide", "14-day returns"],
   },
+  launches: { show: true },
+  offer: { show: true, percent: 10 },
   // No handles picked = the first few products of the button's collection (Essential Hoodies), like before.
   featured: { title: "Wear What You Believe", handles: [], count: 4, buttonText: "View all", buttonLink: "/collections/essential-hoodies" },
   collections: {
@@ -61,6 +90,7 @@ export const DEFAULT_THEME: Theme = {
       { slug: "motivational-hoodies", title: "Motivational Hoodies", image: "" },
     ],
   },
+  banners: { show: true, changed: {} },
   // The IDs from the old Shopify store.
   tracking: { ga: "G-1V0C74P3Y6", ads: "AW-17501535170", meta: "2000468010712008" },
 };

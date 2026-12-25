@@ -1,11 +1,12 @@
 "use server";
 
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
 import { applyPoints, upsertCustomer } from "@/server/customers";
+import { findReferrer, recordReferral } from "@/server/extras";
 import { deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardPath, cardUrl } from "@/server/wallet";
 
@@ -16,6 +17,8 @@ const JoinInput = z.object({
   email: z.union([z.email("Check your email address"), z.literal("")]).optional(),
   birthday: z.union([z.iso.date(), z.literal("")]).optional(),
   optIn: z.boolean(),
+  // Member number of the friend whose link they used.
+  ref: z.string().max(20).optional(),
 });
 
 export type JoinState = { error?: string; sent?: "sms" | "email" | "none" };
@@ -33,6 +36,7 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
     email: fd.get("email") || "",
     birthday: fd.get("birthday") || "",
     optIn: fd.get("optIn") === "on",
+    ref: fd.get("ref") || undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your details" };
   const input = parsed.data;
@@ -40,7 +44,7 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
   const email = normalizeEmail(input.email);
   if (!phone && !email) return { error: "Enter a phone number or email so we can find your card" };
 
-  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.slug, input.orgSlug));
+  const [org] = await db.select().from(schema.organizations).where(and(eq(schema.organizations.slug, input.orgSlug), isNull(schema.organizations.deletedAt)));
   if (!org) return { error: "This store wasn't found" };
 
   const matchers = [];
@@ -85,6 +89,8 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
     marketingOptIn: input.optIn,
     selfOptIn: input.optIn,
   });
+  const referrerId = await findReferrer(org.id, input.ref);
+  if (referrerId) await recordReferral(org.id, referrerId, customer.id);
   // Welcome points for new members (only when the program has a join bonus).
   if (org.joinBonusPoints > 0 && customer.lifetimePoints === 0) {
     await db.transaction((tx) =>

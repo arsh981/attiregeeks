@@ -96,22 +96,36 @@
     {
       "idx": 13,
       "version": "7",
-      "when": 1797910000000,
+      "when": 1798020000000,
       "tag": "0013_free_via_clover",
       "breakpoints": true
     },
     {
       "idx": 14,
       "version": "7",
-      "when": 1798010000000,
-      "tag": "0014_points_security",
+      "when": 1798006000000,
+      "tag": "0014_deleted_businesses",
       "breakpoints": true
     },
     {
       "idx": 15,
       "version": "7",
-      "when": 1798020000000,
-      "tag": "0015_free_via_clover_again",
+      "when": 1798008000000,
+      "tag": "0015_free_via_clover_catch_up",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798177518297,
+      "tag": "0016_loyalty_extras",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798180000000,
+      "tag": "0017_points_security",
       "breakpoints": true
     }
   ]

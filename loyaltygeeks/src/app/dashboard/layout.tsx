@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
+import { AdminBanner } from "@/components/admin-banner";
 import { Icon, Logo } from "@/components/icons";
 import { HUB_URL } from "@/components/hub-bar";
 import { BusinessGuard } from "@/components/business-guard";
@@ -65,6 +66,9 @@ async function Account() {
           </PendingButton>
         </form>
       </div>
+      <Link href="/password" className="mt-3 block text-center text-xs font-medium text-slate-500 hover:text-brand-700">
+        Change password
+      </Link>
     </div>
   );
 }
@@ -123,6 +127,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         </Suspense>
       </aside>
       <div className="min-w-0 flex-1">
+        <Suspense>
+          <AdminBanner />
+        </Suspense>
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur md:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">
@@ -136,6 +143,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             <div className="flex items-center gap-1">
               <Link href="/scanner" className="rounded-lg p-2 text-brand-600 hover:bg-slate-100" aria-label="Staff scanner">
                 <Icon name="scan" />
+              </Link>
+              <Link href="/password" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Change password">
+                <Icon name="settings" />
               </Link>
               <form action={logout}>
                 <PendingButton className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">

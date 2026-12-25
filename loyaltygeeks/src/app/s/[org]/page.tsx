@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
 import { StoreHero } from "@/components/store-hero";
@@ -8,7 +8,7 @@ import { currencySymbol } from "@/lib/loyalty";
 
 export default async function StorePicker({ params }: PageProps<"/s/[org]">) {
   const { org: slug } = await params;
-  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.slug, slug));
+  const [org] = await db.select().from(schema.organizations).where(and(eq(schema.organizations.slug, slug), isNull(schema.organizations.deletedAt)));
   if (!org) notFound();
   const locations = await db
     .select()

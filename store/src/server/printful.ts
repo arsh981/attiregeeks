@@ -1,5 +1,6 @@
 import "server-only";
 import type { Address, PrintfulFile, PrintfulOption } from "@/db/schema";
+import { sizeGuideHtml, type PrintfulSizeTable } from "@/lib/size-guide";
 import { swatchFor } from "@/lib/storefront";
 
 /**
@@ -22,6 +23,14 @@ export function printfulEnabled() {
   return !!process.env.PRINTFUL_API_TOKEN;
 }
 
+/** Printful calls made by this Worker instance; the design bot reads it to stay under Printful's limit (120 a minute). */
+export const printfulCalls = { count: 0 };
+
+/** True for Printful's "too many requests" answer, whether it came as a 429 or inside a failed task. */
+export function isRateLimited(e: unknown) {
+  return (e instanceof PrintfulError && e.status === 429) || (e instanceof Error && /too many requests|rate limit/i.test(e.message));
+}
+
 export async function printful<T>(
   path: string,
   init: { method?: string; body?: unknown; storeId?: string | null } = {},
@@ -29,6 +38,7 @@ export async function printful<T>(
   const token = process.env.PRINTFUL_API_TOKEN;
   if (!token) throw new PrintfulError("Printful isn't set up yet (PRINTFUL_API_TOKEN)", 0);
   const storeId = init.storeId === undefined ? process.env.PRINTFUL_STORE_ID : init.storeId;
+  printfulCalls.count++;
   const res = await fetch(`${BASE}${path}`, {
     method: init.method ?? "GET",
     headers: {
@@ -154,6 +164,8 @@ export function buildPrintfulOrder(input: {
   currency: string;
   items: PrintfulOrderItem[];
   shippingCents?: number;
+  discountCents?: number;
+  packingSlip?: { message: string; logo_url: string; store_name: string; email: string; custom_order_id: string };
 }) {
   const a = input.address;
   return {
@@ -185,15 +197,26 @@ export function buildPrintfulOrder(input: {
     })),
     retail_costs: {
       currency: input.currency.toUpperCase(),
+      ...(input.discountCents ? { discount: (input.discountCents / 100).toFixed(2) } : {}),
       shipping: ((input.shippingCents ?? 0) / 100).toFixed(2),
     },
+    ...(input.packingSlip ? { packing_slip: input.packingSlip } : {}),
   };
 }
 
 /** Create the order and (unless PRINTFUL_CONFIRM_ORDERS=0) submit it for fulfilment straight away. */
 export async function createPrintfulOrder(body: ReturnType<typeof buildPrintfulOrder>) {
   const confirm = process.env.PRINTFUL_CONFIRM_ORDERS !== "0";
-  return printful<PrintfulOrder>(`/orders?confirm=${confirm ? "true" : "false"}`, { method: "POST", body });
+  const create = (b: object) => printful<PrintfulOrder>(`/orders?confirm=${confirm ? "true" : "false"}`, { method: "POST", body: b });
+  try {
+    return await create(body);
+  } catch (e) {
+    // A 400 means no order was made. The branded packing slip is only a nicety, so it must never hold an order up.
+    if (!body.packing_slip || !(e instanceof PrintfulError) || e.status !== 400) throw e;
+    const order = await create({ ...body, packing_slip: undefined });
+    console.error("Printful refused the branded packing slip, sent the order without it:", e.message);
+    return order;
+  }
 }
 
 /** Look up an order by our external id. Returns null if Printful doesn't have it. */
@@ -275,9 +298,22 @@ export async function createStoreProduct(body: PrintfulNewSyncProduct) {
   return printful<{ id: number; external_id: string; name: string }>("/store/products", { method: "POST", body });
 }
 
+/** Delete a product from the Manual order / API store. Fine if it's already gone. */
+export async function deleteStoreProduct(id: string) {
+  await printful(`/store/products/${id}`, { method: "DELETE" }).catch((e) => {
+    if (!(e instanceof PrintfulError && (e.status === 404 || /not found/i.test(e.message)))) throw e;
+  });
+}
+
 /** Catalog info (type and description) for a blank product, e.g. "Unisex Hoodie". */
 export async function getCatalogProduct(productId: number) {
   return printful<{ product: { id: number; type_name?: string; type?: string; description?: string } }>(`/products/${productId}`);
+}
+
+/** A blank's size tables as the HTML that ends a description, or "" if Printful has none. */
+export async function getSizeGuideHtml(productId: number) {
+  const sizes = await printful<{ size_tables?: PrintfulSizeTable[] }>(`/products/${productId}/sizes?unit=inches,cm`).catch(() => null);
+  return sizeGuideHtml(sizes?.size_tables ?? []);
 }
 
 // ---- Webhooks ----

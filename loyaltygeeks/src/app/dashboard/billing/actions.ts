@@ -5,6 +5,7 @@ import { getAuth } from "@/lib/auth";
 import { back, errMsg, str } from "@/lib/forms";
 import { isPlanId } from "@/lib/plans";
 import { billingPortalUrl, choosePlan } from "@/server/billing";
+import { ownerOf } from "@/server/platform";
 
 /** Billing must work after a trial ends, so check owner role without requiring access. */
 async function requireOwner() {
@@ -20,9 +21,11 @@ export async function choosePlanAction(fd: FormData) {
   if (auth.org.freeViaClover) back("/dashboard/billing", "LoyaltyGeeks is free for your business because you joined through Clover", "msg");
   const plan = str(fd, "plan");
   if (!isPlanId(plan)) back("/dashboard/billing", "Pick a plan", "error");
+  // Receipts go to the business's owner, also when a platform admin picks the plan for them.
+  const email = (auth.viaAdmin && (await ownerOf(auth.org.id))?.email) || auth.user.email;
   let url = "";
   try {
-    url = await choosePlan(auth.org, plan, auth.user.email);
+    url = await choosePlan(auth.org, plan, email);
   } catch (e) {
     back("/dashboard/billing", errMsg(e), "error");
   }

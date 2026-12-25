@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getProduct } from "@/server/catalog";
 import { currentCustomer } from "@/lib/customer-auth";
@@ -8,8 +9,11 @@ import { reviewsFor } from "@/server/reviews";
 import { getSite } from "@/server/site";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { slugify } from "@/lib/money";
+import { deliveryEstimate } from "@/lib/delivery";
+import { splitSizeGuide } from "@/lib/size-guide";
 import { isColourOption } from "@/lib/storefront";
 import { ProductView } from "@/components/product-view";
+import { Promises } from "@/components/promises";
 import type { WardrobeItem } from "@/components/wardrobe";
 
 export async function generateMetadata({ params }: PageProps<"/products/[handle]">): Promise<Metadata> {
@@ -30,9 +34,9 @@ export async function generateMetadata({ params }: PageProps<"/products/[handle]
 
 function Stars({ value }: { value: number }) {
   return (
-    <span className="text-gold" aria-label={`${value.toFixed(1)} out of 5`}>
+    <span className="text-bark" aria-label={`${value.toFixed(1)} out of 5`}>
       {"★★★★★".slice(0, Math.round(value))}
-      <span className="text-white/25">{"★★★★★".slice(Math.round(value))}</span>
+      <span className="text-bark/25">{"★★★★★".slice(Math.round(value))}</span>
     </span>
   );
 }
@@ -59,15 +63,9 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
       wardrobe.push({ colour, front: v.imageUrl, back });
     }
   }
-  const perks =
-    product.fulfillment === "manual"
-      ? ["Packed and shipped by our own team", "Tracking included", "Secure checkout powered by Stripe"]
-      : [
-          "Made to order just for you. Ships in 1–3 business days",
-          "Canada & US delivery in 5–10 business days, tracking included",
-          "14-day returns. Free replacement if anything arrives damaged",
-          "Secure checkout powered by Stripe",
-        ];
+  const { html: description, guide } = splitSizeGuide(sanitizeHtml(product.descriptionHtml));
+  const country = (await headers()).get("cf-ipcountry");
+  const estimate = product.fulfillment === "manual" ? null : deliveryEstimate(country);
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 md:px-12 md:py-10">
@@ -78,8 +76,20 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         images={product.images}
         optionNames={product.optionNames}
         currency={storeCurrency()}
-        perks={perks}
+        sizeGuide={guide}
+        metric={!!country && !["CA", "US", "GB"].includes(country)}
+        promises={<Promises estimate={estimate} />}
         wardrobe={wardrobe}
+        description={
+          description && (
+            <section aria-labelledby="description" className="min-w-0 md:col-start-1">
+              <h2 id="description" className="text-lg font-medium text-bark">
+                Description
+              </h2>
+              <div className="prose-store mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: description }} />
+            </section>
+          )
+        }
         variants={variants.map((v) => ({
           id: v.id,
           title: v.title,
@@ -91,34 +101,33 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         }))}
       >
         {reviews.rows.length > 0 && (
-          <a href="#reviews" className="mt-5 flex items-center gap-2 text-sm text-white/80">
+          <a href="#reviews" className="mt-5 flex items-center gap-2 text-sm text-bark">
             <Stars value={reviews.average} /> {reviews.average.toFixed(1)} ({reviews.rows.length} reviews)
           </a>
         )}
-        <div className="prose-store mt-6 border-t border-white/10 pt-5 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
       </ProductView>
 
       {reviews.rows.length > 0 && (
         <section id="reviews" className="mt-16">
-          <h2 className="heading-neon text-2xl">Customer Reviews</h2>
-          <div className="mt-3 flex items-center gap-3 text-white/80">
+          <h2 className="shop-heading text-2xl">Customer Reviews</h2>
+          <div className="mt-3 flex items-center gap-3 text-bark">
             <Stars value={reviews.average} /> {reviews.average.toFixed(2)} out of 5 · Based on {reviews.rows.length} review{reviews.rows.length === 1 ? "" : "s"}
           </div>
           <ul className="mt-6 grid gap-4 md:grid-cols-2">
             {reviews.rows.slice(0, 50).map((r) => (
-              <li key={r.id} className="card-neon p-5">
+              <li key={r.id} className="shop-card p-5">
                 <Stars value={r.rating} />
-                {r.title && <div className="mt-2 font-semibold text-white">{r.title}</div>}
-                <p className="mt-1 text-sm text-white/80">{r.body}</p>
-                <div className="mt-3 text-xs text-white/50">
+                {r.title && <div className="mt-2 font-semibold text-bark">{r.title}</div>}
+                <p className="mt-1 text-sm text-mute">{r.body}</p>
+                <div className="mt-3 text-xs text-mute">
                   {r.reviewerName}
-                  {r.verified && <span className="text-neon-sky"> · Verified buyer</span>}
+                  {r.verified && <span className="text-bark"> · Verified buyer</span>}
                   {r.reviewedAt ? ` · ${r.reviewedAt.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" })}` : ""}
                 </div>
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-xs text-white/50">Bought this? Review it from the link in your shipping email.</p>
+          <p className="mt-4 text-xs text-mute">Bought this? Review it from the link in your shipping email.</p>
         </section>
       )}
     </div>

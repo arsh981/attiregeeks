@@ -14,10 +14,14 @@ import {
   spendGiftCard,
   spendStoreCredit,
   staffPurchase,
+  staffSellVip,
+  staffUseOffer,
+  staffUseStamps,
   staffRedeem,
   staffReviewRequest,
   staffVisit,
 } from "@/server/staff";
+import { shortDate } from "@/server/features";
 import { findCustomerByMember } from "@/server/wallet";
 import { LOCATION_COOKIE, scannerAuth, scannerContext } from "./auth";
 
@@ -110,6 +114,50 @@ export async function redeem(fd: FormData) {
     back(here, errMsg(e), "error");
   }
   back(here, `${str(fd, "label") || "Reward"} redeemed`);
+}
+
+/** Mark a customer's offer as used. */
+export async function applyOffer(fd: FormData) {
+  const id = str(fd, "id");
+  const here = `/scanner/c/${id}`;
+  const { actor } = await scannerContext(here);
+  let msg = "";
+  try {
+    msg = `Offer used: ${await staffUseOffer(actor, { customerId: id, offerId: str(fd, "offerId") })}. Take it off at your till`;
+  } catch (e) {
+    back(here, errMsg(e), "error");
+  }
+  back(here, msg);
+}
+
+/** Hand over the reward for a full stamp card. */
+export async function redeemStamps(fd: FormData) {
+  const id = str(fd, "id");
+  const here = `/scanner/c/${id}`;
+  const { actor } = await scannerContext(here);
+  let msg = "";
+  try {
+    msg = `Stamp card used: ${await staffUseStamps(actor, { customerId: id })}`;
+  } catch (e) {
+    back(here, errMsg(e), "error");
+  }
+  back(here, msg);
+}
+
+/** Managers start or renew a VIP membership once it's paid for at the till. */
+export async function sellVip(fd: FormData) {
+  const id = str(fd, "id");
+  const here = `/scanner/c/${id}`;
+  const { actor, isManager } = await scannerContext(here);
+  let msg = "";
+  try {
+    if (!isManager) throw new Error("Only managers and owners can sell memberships");
+    const vip = await staffSellVip(actor, { customerId: id });
+    msg = `${vip.name} until ${shortDate(vip.expiresAt)} · ${formatMoney(vip.priceCents, actor.currency)}`;
+  } catch (e) {
+    back(here, errMsg(e), "error");
+  }
+  back(here, msg);
 }
 
 /** Managers add store credit (e.g. to make up for a wrong order). */

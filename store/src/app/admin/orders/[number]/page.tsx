@@ -75,6 +75,14 @@ export default async function AdminOrder({ params }: PageProps<"/admin/orders/[n
                 <dt className="text-neutral-500">Subtotal</dt>
                 <dd className="tabular-nums">{money(order.subtotalCents)}</dd>
               </div>
+              {order.discountCents > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-neutral-500">
+                    {order.discountPercent}% off ({order.discountCode})
+                  </dt>
+                  <dd className="tabular-nums">−{money(order.discountCents)}</dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-neutral-500">Shipping ({order.shippingMethod ?? "flat rate"})</dt>
                 <dd className="tabular-nums">{money(order.shippingCents)}</dd>
