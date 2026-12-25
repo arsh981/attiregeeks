@@ -1,7 +1,7 @@
 /** The optional loyalty features a business can switch on. No database access here. */
 import type { SegmentRules } from "@/db/schema";
 
-export const FEATURE_KEYS = ["offers", "ai_offers", "referrals", "double_points", "challenges", "stamps", "vip", "nearby"] as const;
+export const FEATURE_KEYS = ["offers", "ai_offers", "referrals", "double_points", "challenges", "stamps", "vip", "birthday", "nearby"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const isFeatureKey = (v: string): v is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(v);
 
@@ -15,6 +15,7 @@ export type FeatureConfigs = {
   /** startedAt: purchases from then on earn stamps. */
   stamps: { needed: number; reward: string; minSpendCents: number; startedAt: string | null };
   vip: { name: string; priceCents: number; days: number; bonusPct: number; perk: string };
+  birthday: { percent: number };
   nearby: { message: string; places: Record<string, { lat: number; lng: number }> };
 };
 
@@ -26,6 +27,7 @@ export const FEATURE_DEFAULTS: FeatureConfigs = {
   challenges: {},
   stamps: { needed: 9, reward: "Free item", minSpendCents: 0, startedAt: null },
   vip: { name: "VIP", priceCents: 999, days: 30, bonusPct: 50, perk: "" },
+  birthday: { percent: 10 },
   nearby: { message: "Your rewards card is ready to scan", places: {} },
 };
 
@@ -51,6 +53,19 @@ function localDayHour(at: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", hour: "numeric", hourCycle: "h23" }).formatToParts(at);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return { day: DAY_NAMES.indexOf(get("weekday")), hour: Number(get("hour")) };
+}
+
+/** Today's date (YYYY-MM-DD) in the business time zone. */
+export const localDate = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+
+/** Is `today` this person's birthday? Both are YYYY-MM-DD. 29 February counts as the 28th in other years. */
+export function isBirthday(birthday: string | null, today: string): boolean {
+  if (!birthday) return false;
+  const year = Number(today.slice(0, 4));
+  const leap = new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1;
+  const monthDay = birthday.slice(5, 10);
+  return (monthDay === "02-29" && !leap ? "02-28" : monthDay) === today.slice(5, 10);
 }
 
 /** Points multiplier right now: the configured one inside the chosen days and hours, else 1. */

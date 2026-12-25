@@ -52,6 +52,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     ...(extras.offers ?? []).map((o) => ["Offer", `${o.title}, until ${shortDate(o.expiresAt)}`]),
     ...(extras.stamps ? [["Stamp card", `${extras.stamps.have} of ${extras.stamps.needed} stamps`]] : []),
     ...(extras.vip ? [[extras.vip.name, extras.vip.expiresAt ? `Until ${shortDate(extras.vip.expiresAt)}` : "Not a member"]] : []),
+    ...(extras.birthday?.ready ? [["Birthday today", `${extras.birthday.percent}% off, not used yet`]] : []),
     ...extras.challenges.map((x) => [x.name, x.label]),
   ];
   const wallet = walletStatus();

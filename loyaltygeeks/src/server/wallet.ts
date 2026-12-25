@@ -190,6 +190,8 @@ function extraLines(data: CardData): { id: string; label: string; value: string 
       ? [{ id: "stamps", label: "Stamp card", value: x.stamps.ready ? `${x.stamps.reward} ready!` : `${x.stamps.have} of ${x.stamps.needed} stamps to ${x.stamps.reward}` }]
       : []),
     ...(x.vip?.expiresAt ? [{ id: "vip", label: x.vip.name, value: `Until ${shortDate(x.vip.expiresAt)}${x.vip.perk ? `. ${x.vip.perk}` : ""}` }] : []),
+    // Says the same thing all year: nothing updates a saved card on the day itself.
+    ...(x.birthday ? [{ id: "birthday", label: "Birthday treat", value: `${x.birthday.percent}% off on your birthday. Show this card at the counter.` }] : []),
     ...(x.boost ? [{ id: "boost", label: "Extra points", value: x.boost.text }] : []),
     ...(x.challenges.length ? [{ id: "challenges", label: "Challenges", value: x.challenges.map((c) => `${c.name}: ${c.label}`).join("\n") }] : []),
   ];

@@ -13,7 +13,7 @@ import { getRewards } from "@/server/customers";
 import { earnBonusPct, getCardExtras, getFeatures, shortDate } from "@/server/features";
 import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
 import { isUuid } from "@/server/wallet";
-import { addCredit, addPurchase, applyOffer, askReview, checkIn, redeem, redeemStamps, sellGift, sellVip, spendCredit } from "../../actions";
+import { addCredit, addPurchase, applyBirthday, applyOffer, askReview, checkIn, redeem, redeemStamps, sellGift, sellVip, spendCredit } from "../../actions";
 import { scannerContext } from "../../auth";
 import { CardNotFound, Loading, ScannerFrame } from "../../shell";
 import { CheckInForm, Panels, PurchaseForm, SubmitButton, Toast } from "../../ui";
@@ -138,8 +138,23 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
         </div>
       )}
 
-      {(!!extras.offers?.length || extras.stamps || extras.vip) && (
+      {(extras.birthday?.ready || !!extras.offers?.length || extras.stamps || extras.vip) && (
         <div className="space-y-2">
+          {extras.birthday?.ready && (
+            <form action={applyBirthday} className={extraRow}>
+              <input type="hidden" name="id" value={c.id} />
+              <Icon name="gift" className="h-5 w-5 shrink-0 text-amber-300" />
+              <div className="min-w-0 flex-1 text-sm">
+                <div className="font-semibold">Birthday today: {extras.birthday.percent}% off</div>
+                <div className="text-xs text-white/60">Today only, once. Take it off at your till.</div>
+              </div>
+              <div className="w-24 shrink-0">
+                <SubmitButton variant="white" className="py-2.5 text-sm">
+                  Use
+                </SubmitButton>
+              </div>
+            </form>
+          )}
           {extras.offers?.map((o) => (
             <form key={o.id} action={applyOffer} className={extraRow}>
               <input type="hidden" name="id" value={c.id} />

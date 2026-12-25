@@ -185,6 +185,15 @@ export default async function FeaturesPage({ searchParams }: PageProps<"/dashboa
         </Field>
       </>,
     ),
+    birthday: save(
+      "birthday",
+      <Field
+        label="Discount %"
+        hint="Works on the birthday itself, once a year, for customers whose birthday is on file. Staff take it off at your till. Online orders don't get it."
+      >
+        <Input name="percent" inputMode="numeric" defaultValue={f.birthday.config.percent} />
+      </Field>,
+    ),
     nearby: save(
       "nearby",
       <>

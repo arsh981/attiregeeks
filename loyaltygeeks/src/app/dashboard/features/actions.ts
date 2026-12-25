@@ -87,6 +87,7 @@ const parsers: { [K in FeatureKey]?: (fd: FormData, current: FeatureConfigs[K]) 
     bonusPct: num(fd, "bonusPct", "Extra points %", 0, 500),
     perk: str(fd, "perk").slice(0, 100).replace(/\.$/, ""),
   }),
+  birthday: (fd) => ({ percent: num(fd, "percent", "Discount %", 1, 100) }),
   nearby: (fd) => {
     const places: FeatureConfigs["nearby"]["places"] = {};
     for (const [k, v] of fd.entries()) {
