@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { cartDiscountCents, normalizeCode } from "@/lib/discount";
 import { buildPrintfulOrder } from "@/server/printful";
 import { checkCode, claimOffer, DAILY_EMAIL_CAP, DiscountError } from "@/server/discounts";
+import { createCode, deleteCode, listCodes, offerStats, setCodeActive } from "@/server/discount-admin";
 import { DEFAULT_THEME, saveTheme } from "@/server/theme";
 import { resetDb, seedCatalog } from "./helpers";
 
@@ -111,7 +112,7 @@ describe("using a code", () => {
     const code = await codeFor("a@x.test");
     await order({ paymentStatus: "expired", discountCode: code });
     await order({ paymentStatus: "pending", discountCode: code });
-    expect(await checkCode(code)).toEqual({ code, percent: 10 });
+    expect(await checkCode(code)).toEqual({ code, percent: 10, minCents: 0 });
     await order({ paymentStatus: "refunded", discountCode: code, email: "someone@else.test" });
     await expect(checkCode(code)).rejects.toThrow(/already been used/);
   });
@@ -137,5 +138,61 @@ describe("using a code", () => {
   it("adds up per item and forgives how codes are typed", () => {
     expect(cartDiscountCents([{ priceCents: 3499, quantity: 2 }, { priceCents: 995, quantity: 1 }], 10)).toBe(800);
     expect(normalizeCode(" welcome  ab2 ")).toBe("WELCOME-AB2");
+  });
+});
+
+describe("the owner's own codes", () => {
+  const make = (over: Partial<Parameters<typeof createCode>[0]> = {}) => createCode({ code: "summer 20", percent: "20", minimum: "", maxUses: "", lastDay: "", ...over });
+
+  it("can be used again and again, by past customers too, until turned off", async () => {
+    await make();
+    await order({ email: "old@x.test", customerId: "c1", discountCode: "SUMMER-20", discountCents: 200 });
+    expect(await checkCode("Summer-20", { id: "c1", email: "old@x.test" })).toEqual({ code: "SUMMER-20", percent: 20, minCents: 0 });
+    expect(await listCodes()).toMatchObject([{ code: "SUMMER-20", uses: 1, offCents: 200, active: true }]);
+    await setCodeActive("SUMMER-20", false);
+    await expect(checkCode("SUMMER-20")).rejects.toThrow(/ended/);
+    await deleteCode("SUMMER-20");
+    expect(await listCodes()).toEqual([]);
+  });
+
+  it("stops at its limit of paid orders", async () => {
+    await make({ maxUses: "2" });
+    await order({ discountCode: "SUMMER-20" });
+    await order({ discountCode: "SUMMER-20", paymentStatus: "expired" });
+    await expect(checkCode("SUMMER-20")).resolves.toBeTruthy();
+    await order({ discountCode: "SUMMER-20" });
+    await expect(checkCode("SUMMER-20")).rejects.toThrow(/used up/);
+  });
+
+  it("works through its whole last day in the owner's time zone", async () => {
+    const row = await createCode({ code: "XMAS", percent: "15", minimum: "", maxUses: "", lastDay: "2026-12-31" }, new Date("2026-12-25T00:00:00Z"));
+    expect(row.endsAt?.toISOString()).toBe("2027-01-01T07:00:00.000Z"); // midnight in Vancouver (UTC-7 all year since 2026)
+    await db.update(schema.discountCodes).set({ endsAt: new Date(Date.now() - 1000) });
+    await expect(checkCode("XMAS")).rejects.toThrow(/ended/);
+  });
+
+  it("needs the minimum spend at checkout", async () => {
+    const c = await seedCatalog();
+    await make({ minimum: "50" });
+    const { startCheckout } = await import("@/server/checkout");
+    const go = (quantity: number) => startCheckout({ lines: [{ variantId: c.m.id, quantity }], country: "CA", state: "ON", brand: "attire", brands: ["attire"], origin: "https://a.test", discountCode: "SUMMER-20" });
+    await expect(go(1)).rejects.toThrow(/\$50\.00 or more/);
+    await go(2);
+    expect(created[0].line_items![0].price_data!.unit_amount).toBe(2799);
+  });
+
+  it("refuses bad input and repeats, and can't touch visitors' personal codes", async () => {
+    await make();
+    await expect(make({ code: "SUMMER-20" })).rejects.toThrow(/already exists/);
+    for (const [bad, why] of [[{ code: "a!" }, /3 to 30/], [{ percent: "" }, /1 to 90/], [{ percent: "95" }, /1 to 90/], [{ percent: "10.5" }, /whole number/], [{ maxUses: "0" }, /at least once/], [{ lastDay: "2020-01-01" }, /past/]] as const) {
+      await expect(make({ ...{ code: "NEW1" }, ...bad })).rejects.toThrow(why);
+    }
+    await claim("a@x.test");
+    const code = await codeFor("a@x.test");
+    await setCodeActive(code, false);
+    await deleteCode(code);
+    expect(await checkCode(code)).toMatchObject({ percent: 10 });
+    expect(await listCodes()).toHaveLength(1);
+    expect(await offerStats()).toEqual({ given: 1, used: 0 });
   });
 });
