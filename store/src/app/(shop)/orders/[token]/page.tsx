@@ -71,6 +71,12 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
         ))}
       </ul>
       <dl className="mt-4 space-y-1 text-sm">
+        {order.discountCents > 0 && (
+          <div className="flex justify-between">
+            <dt>{order.discountPercent}% off</dt>
+            <dd>−{formatMoney(order.discountCents, order.currency)}</dd>
+          </div>
+        )}
         <div className="flex justify-between">
           <dt>Shipping</dt>
           <dd>{formatMoney(order.shippingCents, order.currency)}</dd>

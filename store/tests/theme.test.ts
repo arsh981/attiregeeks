@@ -20,6 +20,7 @@ describe("theme settings", () => {
     expect(t.look.style).toBe("stone");
     expect(t.hero.rail).toEqual(DEFAULT_THEME.hero.rail);
     expect(t.launches.show).toBe(true);
+    expect(t.offer).toEqual({ show: true, percent: 10 });
     expect(t.hero.style).toBe("wardrobe"); // themes saved before this setting existed
     expect(t.featured.handles).toEqual(["a", "b"]);
   });
@@ -30,6 +31,8 @@ describe("theme settings", () => {
     f.set("look.style", "night");
     f.set("hero.style", "video");
     f.set("launches.show", "hide");
+    f.set("offer.show", "hide");
+    f.set("offer.percent", "15");
     f.set("hero.rail", JSON.stringify([{ handle: "tee", colour: "Sage" }, { handle: "cap", colour: "" }]));
     f.append("featured", "tee");
     f.append("featured", "hoodie");
@@ -53,6 +56,7 @@ describe("theme settings", () => {
     expect(saved.look.style).toBe("night");
     expect(saved.hero.style).toBe("video");
     expect(saved.launches.show).toBe(false);
+    expect(saved.offer).toEqual({ show: false, percent: 15 });
     expect(saved.hero.rail).toEqual([{ handle: "tee", colour: "Sage" }, { handle: "cap", colour: "" }]);
     expect(saved.hero.desktopVideo).toBe("/uploads/theme/1-new.mp4");
     expect(saved.hero.mobileVideo).toBe(DEFAULT_THEME.hero.mobileVideo); // blank box = original

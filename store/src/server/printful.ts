@@ -163,6 +163,7 @@ export function buildPrintfulOrder(input: {
   currency: string;
   items: PrintfulOrderItem[];
   shippingCents?: number;
+  discountCents?: number;
 }) {
   const a = input.address;
   return {
@@ -194,6 +195,7 @@ export function buildPrintfulOrder(input: {
     })),
     retail_costs: {
       currency: input.currency.toUpperCase(),
+      ...(input.discountCents ? { discount: (input.discountCents / 100).toFixed(2) } : {}),
       shipping: ((input.shippingCents ?? 0) / 100).toFixed(2),
     },
   };
