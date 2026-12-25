@@ -55,6 +55,7 @@ Costs: Cloudflare **Workers Paid, $5/month** (the free plan's 10 ms CPU limit is
 9. **Live chat (free, optional).** Sign up at tawk.to, add the site, then open **Administration → Chat Widget**. The widget code contains `embed.tawk.to/<property id>/<widget id>`: set `TAWK_PROPERTY_ID` and `TAWK_WIDGET_ID` as variables. The chat bubble then shows above the WhatsApp button. Answer chats in the tawk.to dashboard or its phone app.
 10. **Email marketing (free up to 1,000 contacts).** Sign-ups from the footer box are saved in **/admin/subscribers** (with a CSV download for Mailchimp or Klaviyo) and, once `RESEND_API_KEY` is set, copied to **Resend → Audience → Contacts**. Send newsletters from **Resend → Broadcasts**; Resend adds the unsubscribe link. Optional: create a segment in Resend and set `RESEND_SEGMENT_ID` to put new sign-ups in it.
     **New visitor offer.** A bar pops up after 5 seconds and emails new visitors their own code (10% off a first order, one code per address, works once). Turn it off or change the percent in **/admin/theme → New visitor offer**. Past 60 offer emails a day the code is shown on screen instead, so order emails keep their share of Resend's allowance.
+    **Your own discount codes.** Create them in **/admin/discounts** (percent off, with an optional last day, number of uses and minimum spend), turn them off, and see how often they were used. `https://attiregeeks.com/?discount=CODE` adds a code to the shopper's cart.
 
 ### Reviews
 
