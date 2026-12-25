@@ -9,7 +9,7 @@ import { slugify } from "@/lib/money";
 import { appUrl, ownerEmails } from "./config";
 import { sendEmail } from "./email";
 import { mediaBucket } from "./media";
-import { isDarkGarment, isRateLimited, labelFileId, printful, printfulCalls, PrintfulError, printfulEnabled, getStoreProduct, type PrintfulStoreVariant } from "./printful";
+import { isDarkGarment, isRateLimited, labelFileId, printful, printfulCalls, PrintfulError, printfulEnabled, getSizeGuideHtml, getStoreProduct, type PrintfulStoreVariant } from "./printful";
 import { pickProductType, variantOptions } from "./printful-sync";
 import { deleteProducts, neededByOrder } from "./delete-products";
 
@@ -97,6 +97,7 @@ type Blank = {
   productId: number;
   typeName: string;
   description: string;
+  sizeGuide: string;
   placement: string;
   /** The neck label placement that goes with a DTG front ("label_inside"), or null when the blank has none. */
   labelType: string | null;
@@ -143,7 +144,7 @@ export async function loadBlank(garment: Garment): Promise<Blank> {
     .sort((a, b) => chosen.indexOf(a.color!) - chosen.indexOf(b.color!))
     .map((v) => ({ id: v.id, color: v.color!, size: v.size!, dark: luminanceDark(v.color_code) ?? isDarkGarment(v.color) }));
   if (!variants.length) throw new Error(`No colours to use on Printful product ${productId}`);
-  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", placement, labelType, printfile, optionGroups: pf.option_groups ?? [], mockupOptions: pf.options ?? [], variants };
+  return { garment, productId, typeName: catalog.product.type_name ?? GARMENT_LABEL[garment], description: catalog.product.description ?? "", sizeGuide: await getSizeGuideHtml(productId), placement, labelType, printfile, optionGroups: pf.option_groups ?? [], mockupOptions: pf.options ?? [], variants };
 }
 
 /** Same price the shop already charges for that exact blank, size and colour; else a sensible default. */
@@ -285,7 +286,7 @@ async function addHiddenProduct(input: { phrase: Phrase; cat: Category; garment:
       id: productId,
       handle,
       title,
-      descriptionHtml: descriptionHtml(phrase, cat, blank.description),
+      descriptionHtml: descriptionHtml(phrase, cat, blank.description) + blank.sizeGuide,
       productType: pickProductType(blank.typeName, types),
       tags: [cat.collections[garment], cat.label, "design-bot"],
       images: [],

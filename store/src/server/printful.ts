@@ -1,5 +1,6 @@
 import "server-only";
 import type { Address, PrintfulFile, PrintfulOption } from "@/db/schema";
+import { sizeGuideHtml, type PrintfulSizeTable } from "@/lib/size-guide";
 import { swatchFor } from "@/lib/storefront";
 
 /**
@@ -307,6 +308,12 @@ export async function deleteStoreProduct(id: string) {
 /** Catalog info (type and description) for a blank product, e.g. "Unisex Hoodie". */
 export async function getCatalogProduct(productId: number) {
   return printful<{ product: { id: number; type_name?: string; type?: string; description?: string } }>(`/products/${productId}`);
+}
+
+/** A blank's size tables as the HTML that ends a description, or "" if Printful has none. */
+export async function getSizeGuideHtml(productId: number) {
+  const sizes = await printful<{ size_tables?: PrintfulSizeTable[] }>(`/products/${productId}/sizes?unit=inches,cm`).catch(() => null);
+  return sizeGuideHtml(sizes?.size_tables ?? []);
 }
 
 // ---- Webhooks ----

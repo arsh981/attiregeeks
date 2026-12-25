@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getProduct } from "@/server/catalog";
 import { currentCustomer } from "@/lib/customer-auth";
@@ -8,8 +9,11 @@ import { reviewsFor } from "@/server/reviews";
 import { getSite } from "@/server/site";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { slugify } from "@/lib/money";
+import { deliveryEstimate } from "@/lib/delivery";
+import { splitSizeGuide } from "@/lib/size-guide";
 import { isColourOption } from "@/lib/storefront";
 import { ProductView } from "@/components/product-view";
+import { Promises } from "@/components/promises";
 import type { WardrobeItem } from "@/components/wardrobe";
 
 export async function generateMetadata({ params }: PageProps<"/products/[handle]">): Promise<Metadata> {
@@ -59,15 +63,9 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
       wardrobe.push({ colour, front: v.imageUrl, back });
     }
   }
-  const perks =
-    product.fulfillment === "manual"
-      ? ["Packed and shipped by our own team", "Tracking included", "Secure checkout powered by Stripe"]
-      : [
-          "Made to order just for you. Ships in 1–3 business days",
-          "Canada & US delivery in 5–10 business days, tracking included",
-          "14-day returns. Free replacement if anything arrives damaged",
-          "Secure checkout powered by Stripe",
-        ];
+  const { html: description, guide } = splitSizeGuide(sanitizeHtml(product.descriptionHtml));
+  const country = (await headers()).get("cf-ipcountry");
+  const estimate = product.fulfillment === "manual" ? null : deliveryEstimate(country);
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 md:px-12 md:py-10">
@@ -78,15 +76,17 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
         images={product.images}
         optionNames={product.optionNames}
         currency={storeCurrency()}
-        perks={perks}
+        sizeGuide={guide}
+        metric={!!country && !["CA", "US", "GB"].includes(country)}
+        promises={<Promises estimate={estimate} />}
         wardrobe={wardrobe}
         description={
-          product.descriptionHtml.trim() && (
+          description && (
             <section aria-labelledby="description" className="min-w-0 md:col-start-1">
               <h2 id="description" className="text-lg font-medium text-bark">
                 Description
               </h2>
-              <div className="prose-store mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.descriptionHtml) }} />
+              <div className="prose-store mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: description }} />
             </section>
           )
         }

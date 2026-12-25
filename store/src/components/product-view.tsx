@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { labelPhotos } from "@/lib/photos";
+import type { SizeGuide } from "@/lib/size-guide";
 import { isColourOption } from "@/lib/storefront";
 import { AddToCart, firstPick, nextPick, type PickerVariant } from "./add-to-cart";
 import { ProductPhotos } from "./product-photos";
@@ -15,7 +16,10 @@ export function ProductView(props: {
   optionNames: string[];
   variants: PickerVariant[];
   currency: string;
-  perks: string[];
+  sizeGuide: SizeGuide | null;
+  /** Show the size guide in cm first. */
+  metric: boolean;
+  promises: React.ReactNode;
   wardrobe: WardrobeItem[];
   description: React.ReactNode;
   children?: React.ReactNode;
@@ -83,15 +87,11 @@ export function ProductView(props: {
             currency={props.currency}
             picked={picked}
             onChoose={choose}
+            sizeGuide={props.sizeGuide}
+            metric={props.metric}
           />
         </div>
-        <ul className="perks mt-6 space-y-2.5 border-t border-line pt-5 text-sm text-mute">
-          {props.perks.map((p) => (
-            <li key={p}>
-              {p}
-            </li>
-          ))}
-        </ul>
+        {props.promises}
         {props.children}
       </div>
       {props.description}
