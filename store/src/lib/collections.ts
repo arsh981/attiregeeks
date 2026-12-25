@@ -1,6 +1,6 @@
 /**
  * The Shop menu and its collections, copied from attiregeeks.com (Dec 2026) so links and
- * groupings stay the same. Each collection lists product handles in the live site's order.
+ * groupings stay the same (Faith was added after). Their banners are in collection-banners.ts. Each collection lists product handles in the live site's order.
  * Products added later also show up under a group by their category (see collectionFor in the page).
  */
 export type Collection = { slug: string; title: string; label: string; description?: string; type?: string; handles: string[] };
@@ -16,6 +16,7 @@ export const SHOP_MENU: MenuGroup[] = [
       { slug: "men-buttoned-essentials-shirts", label: "Button-Up Shirts", title: "Button-Up Essentials Shirts", description: "Clean button-up shirts from our Essentials line, for when you want to look sharp. Each one is made to order just for you, designed in BC and shipped worldwide.", type: "Button-Up Shirts", handles: ["attiregeeks-button-shirt", "attiregeeks-premium-button-shirt"] },
       { slug: "men-s-sweatshirts-street-ready-comfort-attiregeeks", label: "Sweatshirts", title: "Sweatshirts", description: "Comfortable sweatshirts for cooler days and laid-back looks. Each one is made to order just for you, designed in BC and shipped worldwide.", type: "Sweatshirts", handles: ["attiregeeks-premium-sweatshirt"] },
       { slug: "cropped-graphic-hoodies-bold-comfy-unapologetically-you", label: "Cropped Hoodies", title: "Women’s Cropped Graphic Hoodies", description: "Women’s cropped hoodies with bold graphics, comfy and made to stand out. Each one is made to order just for you, designed in BC and shipped worldwide.", type: "Cropped Hoodies", handles: ["attiregeeks-romantic-blossom", "attiregeeks-original-stay-weird-edition", "attiregeeks-original-crop-hoodie"] },
+      { slug: "faith", label: "Faith", title: "Faith", description: "Tees and hoodies for people who believe in God, with messages of faith, blessing and gratitude. Each one is made to order just for you, designed in BC and shipped worldwide.", handles: ["attiregeeks-originals", "blessed-t-shirt", "holy-spirit-hoodie", "holy-spirit-t-shirt", "attiregeeks-originals-hoodie", "attiregeeks-embroidered-heavyweight-t-shirt", "embroidered-short-sleeve-t-shirt-tri-blend-fabric", "attiregeeks-all-over-print-hoodie"] },
     ],
   },
   {
@@ -45,6 +46,14 @@ export const SHOP_MENU: MenuGroup[] = [
 ];
 
 export const COLLECTIONS = SHOP_MENU.flatMap((g) => g.collections.map((c) => ({ ...c, group: g.title })));
+
+/** A collection's products: newer ones first (they join by category, or by a tag naming the collection, like the design bot's), then its own list in order. */
+export function productsIn<T extends { handle: string; productType: string; tags: string[] }>(c: Collection, products: T[]): T[] {
+  const byHandle = new Map(products.map((p) => [p.handle, p]));
+  const listed = c.handles.map((h) => byHandle.get(h)).filter((p) => !!p);
+  const extra = products.filter((p) => !c.handles.includes(p.handle) && ((c.type && p.productType === c.type) || p.tags.includes(c.slug)));
+  return [...extra, ...listed];
+}
 
 export function findCollection(slug: string) {
   return COLLECTIONS.find((c) => c.slug === slug) ?? null;

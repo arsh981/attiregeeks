@@ -13,7 +13,7 @@ const OPEN_CHECKOUT_MS = 7 * 24 * 3_600_000;
  * Why a product can't be deleted yet, or null. Orders read the print files from the product when they
  * are sent to Printful, so it has to stay while an order still needs it.
  */
-async function neededByOrder(productId: string) {
+export async function neededByOrder(productId: string) {
   const [row] = await db
     .select({ number: schema.orders.number, payment: schema.orders.paymentStatus })
     .from(schema.orderItems)

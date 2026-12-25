@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
-import { Inter, Montserrat } from "next/font/google";
+import { Figtree, Inter, Marcellus, Montserrat } from "next/font/google";
 import { getSite } from "@/server/site";
 import { absoluteUrl, SHARE_IMAGES } from "@/lib/storefront";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["600", "700", "800"] });
+// The storefront: Marcellus for titles, Figtree for everything else.
+const figtree = Figtree({ variable: "--font-figtree-face", subsets: ["latin"] });
+const marcellus = Marcellus({ variable: "--font-marcellus", subsets: ["latin"], weight: "400" });
+// Only for the original dark look, so it is fetched when used, not preloaded.
+const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["600", "700", "800"], preload: false });
 
 /** Home page title and description, copied from the live Shopify store so search results stay the same. */
 const HOME_SEO: Partial<Record<string, { title: string; description: string }>> = {
@@ -31,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Shared shell. The storefront look lives in (shop)/layout.tsx; /admin stays plain. */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${montserrat.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} ${figtree.variable} ${marcellus.variable} ${montserrat.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-white font-sans text-ink">{children}</body>
     </html>
   );

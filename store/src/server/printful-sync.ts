@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { slugify, toCents } from "@/lib/money";
 import { storeCurrency } from "./config";
 import { absoluteUrl } from "@/lib/storefront";
-import { createStoreProduct, getCatalogProduct, getStoreProduct, listStoreProducts, orderableFiles, type PrintfulStoreVariant } from "./printful";
+import { createStoreProduct, getCatalogProduct, getSizeGuideHtml, getStoreProduct, listStoreProducts, orderableFiles, type PrintfulStoreVariant } from "./printful";
 
 /** Colour and size of a Printful variant, from its fields or its name ("Faith Hoodie - Black / M"). */
 export function variantOptions(v: Pick<PrintfulStoreVariant, "name" | "color" | "size">, productName: string) {
@@ -78,6 +78,7 @@ export async function syncFromPrintful() {
         .filter(Boolean)
         .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
         .join("");
+      descriptionHtml += await getSizeGuideHtml(variants[0].product.product_id);
     }
 
     let handle = existing?.handle;

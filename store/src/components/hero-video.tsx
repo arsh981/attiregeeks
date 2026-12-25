@@ -20,7 +20,7 @@ export function HeroVideo({ desktop, mobile, poster, label }: { desktop: string;
   }, [src]);
 
   return (
-    <div className="relative aspect-[9/16] w-full overflow-hidden bg-[#05060c] md:aspect-video">
+    <div className="relative aspect-[9/16] w-full overflow-hidden bg-tile md:aspect-video">
       {src && <video ref={ref} key={src} src={src} aria-label={label} poster={poster} muted playsInline autoPlay loop preload="auto" className="absolute inset-0 h-full w-full object-cover" />}
     </div>
   );

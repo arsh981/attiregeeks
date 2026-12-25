@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { db, schema } from "@/db";
 import { CATEGORIES } from "@/lib/design/categories";
@@ -78,6 +78,8 @@ describe("design library and layouts", () => {
 const extraViews = (key: string | null) => [
   { title: "Lifestyle 2", option: "Lifestyle 2", option_group: "Lifestyle", url: `https://printful.test/${key}-life.jpg` },
   { title: "Back", option: "Back", option_group: "Flat", url: `https://printful.test/${key}-back.jpg` },
+  { title: "Front", option: "Front", option_group: "Flat", url: `https://printful.test/${key}-front.jpg` },
+  { title: "Label inside", option: "Label inside", option_group: "Flat", url: `https://printful.test/${key}-label.jpg` },
 ];
 
 describe("design bot", () => {
@@ -86,6 +88,7 @@ describe("design bot", () => {
     await resetDb();
     await db.delete(schema.designDrafts);
     await db.delete(schema.settings);
+    await bot.saveBotSettings({ pauseAppliedAt: "2026-12-01T00:00:00Z", removeBots: { mode: "delete", at: "2026-12-01T00:00:00Z", done: "2026-12-01T00:00:00Z" } }); // not paused unless a test says so
     r2.clear();
     sent.length = 0;
     calls.length = 0;
@@ -112,7 +115,7 @@ describe("design bot", () => {
           ],
         });
       if (u.pathname.startsWith("/mockup-generator/printfiles/"))
-        return ok({ printfiles: [{ printfile_id: 9, width: 4500, height: 5400, dpi: 300 }], variant_printfiles: [{ variant_id: 1, placements: { front_large: 9 } }], option_groups: ["Flat", "Lifestyle"] });
+        return ok({ printfiles: [{ printfile_id: 9, width: 4500, height: 5400, dpi: 300 }], variant_printfiles: [{ variant_id: 1, placements: { front_large: 9 } }], option_groups: ["Flat", "Lifestyle"], options: ["Front", "Back", "Label inside", "Left"] });
       if (u.pathname === "/store/products" && method === "POST") return ok({ id: ++nextId, external_id: body.sync_product.external_id, name: body.sync_product.name });
       if (u.pathname.startsWith("/store/products/") && method === "GET") {
         const created = calls.findLast((c) => c.url.endsWith("/store/products") && c.method === "POST")!.body as { sync_product: { name: string }; sync_variants: { variant_id: number; retail_price: string; files: unknown[] }[] };
@@ -157,7 +160,7 @@ describe("design bot", () => {
     const mot = products.find((p) => p.title.startsWith("Discipline Over Motivation"))!;
     expect(mot.title).toBe("Discipline Over Motivation T-Shirt");
     expect(mot.tags).toContain("motivational-t-shirts");
-    expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-\w+-1\.jpg$/);
+    expect(mot.images[0]).toMatch(/^\/uploads\/designs\/2026-12-20\/mot-001-mockup-\w+-1-[a-z-]+\.jpg$/);
     expect(mot.descriptionHtml).toContain("Motivation comes and goes");
 
     // Print files: light ink for Black, dark ink for White/Gold; label added; prices default with a 2XL surcharge.
@@ -169,7 +172,7 @@ describe("design bot", () => {
     expect(black.files.some((f) => f.type === "label_inside" && !!f.id)).toBe(true);
     const price = (id: number) => create.sync_variants.find((v) => v.variant_id === id)!.retail_price;
     expect(Number(price(2)) - Number(price(1))).toBeCloseTo(3);
-    expect([...r2.keys()].filter((k) => k.endsWith(".png")).length).toBe(10);
+    expect([...r2.keys()].filter((k) => k.endsWith(".png") && !k.includes("-detail")).length).toBe(10);
 
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toEqual(["owner@shop.test"]);
@@ -286,7 +289,7 @@ describe("design bot", () => {
     expect(sampleTask.variant_ids).toHaveLength(1);
     expect(await bot.collectStyleSamples()).toBe(false);
     const tee = (await bot.botSettings()).styleSamples!.tee!;
-    expect(tee.images!.map((i) => i.option)).toEqual(["Lifestyle 2", "Back"]);
+    expect(tee.images!.map((i) => i.option)).toEqual(["Lifestyle 2", "Back", "Front", "Label inside"]);
     expect(tee.images![0].url).toMatch(/^\/uploads\/designs\/styles\/tee-/);
 
     await expect(bot.setMockupView("tee", "add", { group: "Flat", option: "Back" })).rejects.toThrow(/main photo first/);
@@ -307,6 +310,135 @@ describe("design bot", () => {
     expect(after.error).toBeNull();
     const [p2] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
     expect(p2.images.filter((u) => u.includes("-mockup-"))).toHaveLength(4); // main photo per ink (dark, light) + each ink's back view
+  });
+
+  it("takes sharp photos of the front, back and label by default, and redoes old photos once", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    const task = calls.find((c) => c.url.includes("/mockup-generator/create-task/"))!.body as { width: number; option_groups: string[]; options: string[] };
+    expect(task.width).toBe(2000);
+    expect(task.option_groups).toEqual(["Lifestyle", "Flat"]);
+    expect(task.options).toEqual(["Front", "Back", "Label inside"]);
+    calls.length = 0;
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    const fetched = calls.filter((c) => c.url.startsWith("https://printful.test/")).map((c) => c.url.replace(/.*task-\d+/, ""));
+    expect(fetched).toEqual(expect.arrayContaining(["-front.jpg", "-back.jpg", "-label.jpg"]));
+    expect(fetched).not.toContain(".jpg"); // the old default photo isn't used when a front view came back
+    expect((await bot.botSettings()).photosV3At).toBeTruthy();
+  });
+
+  it("asks for simpler photos when Printful fails the task", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    const realFetch = globalThis.fetch;
+    let failing = true;
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (failing && url.includes("/mockup-generator/task")) return Response.json({ code: 200, result: { status: "failed", error: "Bad options" } });
+      return realFetch(input, init);
+    });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    let [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.garment, "tee"));
+    expect(d.error).toBe("Retrying photos without the label picture");
+    calls.length = 0;
+    await bot.runDesignBot(new Date("2026-12-20T17:55:00Z"));
+    const second = calls.find((c) => c.url.includes("/mockup-generator/create-task/71"))!.body as { files: { placement: string }[]; options?: string[] };
+    expect(second.files.map((f) => f.placement)).toEqual(["front_large"]);
+    expect(second.options).toBeDefined();
+    await bot.runDesignBot(new Date("2026-12-20T18:15:00Z"));
+    [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.id, d.id));
+    expect(d.error).toBe("Retrying photos in Printful's basic style");
+    calls.length = 0;
+    failing = false;
+    await bot.runDesignBot(new Date("2026-12-20T18:35:00Z"));
+    const third = calls.find((c) => c.url.includes("/mockup-generator/create-task/71"))!.body as { options?: string[]; width: number };
+    expect(third.options).toBeUndefined();
+    expect(third.width).toBe(2000);
+    await bot.runDesignBot(new Date("2026-12-20T18:55:00Z"));
+    [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.id, d.id));
+    expect(d.error).toBeNull();
+    expect(d.status).not.toBe("draft");
+  });
+
+  it("adds sharp artwork close-ups to live designs and keeps them when photos are redone", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    const [d] = await db.select().from(schema.designDrafts).where(eq(schema.designDrafts.garment, "tee"));
+    let [p] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
+    const details = p.images.filter((u) => u.includes("-detail"));
+    expect(details).toEqual([`/uploads/designs/2026-12-20/${d.phraseId}-dark-detail.png`, `/uploads/designs/2026-12-20/${d.phraseId}-light-detail.png`]);
+    expect(r2.has(`designs/2026-12-20/${d.phraseId}-dark-detail.png`)).toBe(true);
+    await bot.redoPhotos("tee");
+    await bot.runDesignBot(new Date("2026-12-20T17:55:00Z"));
+    await bot.runDesignBot(new Date("2026-12-20T18:15:00Z"));
+    [p] = await db.select().from(schema.products).where(eq(schema.products.id, d.productId!));
+    expect(p.images.filter((u) => u.includes("-detail"))).toEqual(details);
+  });
+
+  it("treats Printful's rate limit as a pause, not a failed design", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    const realFetch = globalThis.fetch;
+    let limited = true;
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (limited && url.endsWith("/store/products") && init.method === "POST")
+        return Response.json({ code: 429, error: { message: "You've recently sent too many requests. Please try again after 57 seconds." } }, { status: 429 });
+      return realFetch(input, init);
+    });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(0); // nothing marked failed, phrases free again
+    // An old failure from the rate limit is cleared and made again.
+    await db.insert(schema.designDrafts).values({ day: "2026-12-20", category: "faith", phraseId: "fai-099", layout: "verse", garment: "tee", serial: 99, status: "failed", error: "You've recently sent too many requests. Please try again after 57 seconds." });
+    limited = false;
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    const rows = await db.select().from(schema.designDrafts);
+    expect(rows.some((d) => d.status === "failed")).toBe(false);
+    expect(rows.length).toBe(5);
+  });
+
+  it("pauses new designs once (Arsh, Dec 24) and resumes from the admin setting", async () => {
+    await db.delete(schema.settings);
+    await bot.saveBotSettings({ perDay: 5, removeBots: { mode: "delete", at: "x", done: "x" } });
+    expect(await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"))).toMatchObject({ paused: true });
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(0);
+    await bot.saveBotSettings({ paused: false });
+    await bot.runDesignBot(new Date("2026-12-20T17:35:00Z"));
+    expect(await db.select().from(schema.designDrafts)).toHaveLength(5);
+  });
+
+  it("removes all bot products: hide keeps them in Printful, delete removes them everywhere", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.approveAllWaiting();
+    const productIds = (await db.select().from(schema.designDrafts)).map((d) => d.productId!);
+    expect(await bot.removeBotProducts("hide")).toEqual({ left: 0, kept: [] });
+    const hidden = await db.select().from(schema.products).where(inArray(schema.products.id, productIds));
+    expect(hidden).toHaveLength(5);
+    expect(hidden.every((p) => !p.visible)).toBe(true);
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    await db.update(schema.designDrafts).set({ status: "approved" });
+    calls.length = 0;
+    expect((await bot.removeBotProducts("delete", 3)).left).toBe(2);
+    expect((await bot.removeBotProducts("delete", 3)).left).toBe(0);
+    expect(await db.select().from(schema.products).where(inArray(schema.products.id, productIds))).toHaveLength(0);
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(5);
+  });
+
+  it("deletes every bot product once (Arsh chose delete, Dec 24) and stays paused", async () => {
+    await bot.saveBotSettings({ perDay: 5 });
+    await bot.runDesignBot(new Date("2026-12-20T17:15:00Z"));
+    await bot.approveAllWaiting();
+    await db.delete(schema.settings);
+    await bot.saveBotSettings({ pauseAppliedAt: "x" });
+    expect(await bot.runDesignBot(new Date("2026-12-24T07:00:00Z"))).toMatchObject({ removed: { mode: "delete", left: 0, kept: 0 } });
+    expect((await db.select().from(schema.designDrafts)).every((d) => d.status === "skipped" && !d.productId)).toBe(true);
+    expect((await bot.botSettings()).paused).toBe(true);
+    expect((await bot.botSettings()).removeBots?.done).toBeTruthy();
+    // Later runs don't delete again or make new designs.
+    expect(await bot.runDesignBot(new Date("2026-12-24T07:20:00Z"))).toMatchObject({ paused: true });
+    expect((await db.select().from(schema.designDrafts)).filter((d) => d.status !== "skipped")).toHaveLength(0);
   });
 
   it("is off with DESIGN_BOT=0", async () => {

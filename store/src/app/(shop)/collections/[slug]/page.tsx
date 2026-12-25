@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { findCollection, SHOP_MENU } from "@/lib/collections";
+import { findCollection, productsIn, SHOP_MENU } from "@/lib/collections";
 import { slugify } from "@/lib/money";
 import { listProducts, newestFirst, priceRanges, productTypes } from "@/server/catalog";
 import { getSite } from "@/server/site";
+import { collectionBanner } from "@/server/collection-banner";
+import { getTheme } from "@/server/theme";
+import { CollectionBanner } from "@/components/collection-banner";
 import { ProductGrid } from "@/components/product-grid";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 
@@ -45,19 +48,13 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
   let products = await listProducts(site.brands, type);
   let heading = type ?? "Products";
   if (collection) {
-    // The live site's collection in its order, with newer products of the same category in front.
-    const byHandle = new Map(products.map((p) => [p.handle, p]));
-    const listed = collection.handles.map((h) => byHandle.get(h)).filter((p) => !!p);
-    // Newer products join by category, or by a tag naming the collection (the design bot tags its designs this way).
-    const extra = products.filter((p) => !collection.handles.includes(p.handle) && ((collection.type && p.productType === collection.type) || p.tags.includes(collection.slug)));
-    // New designs first, so they're seen straight away.
-    products = [...extra, ...listed];
+    products = productsIn(collection, products);
     heading = collection.title;
   } else if (slug !== "all" && !type) {
     // Old Shopify collections were often tag based (e.g. /collections/love-tees).
     products = products.filter((p) => p.tags.some((t) => slugify(t) === wanted));
     if (!products.length) redirect("/collections/all");
-    heading = decodeURIComponent(slug).replace(/-/g, " ");
+    heading = decodeURIComponent(slug).replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
   }
   if (brandFilter === "wellness" || brandFilter === "attire") {
     products = products.filter((p) => p.brand === brandFilter);
@@ -84,22 +81,30 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
     });
   }
 
+  const banner = site.brand === "attire" && !q && !brandFilter ? await collectionBanner(await getTheme(), wanted, products) : null;
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12">
-      <h1 className="heading-neon text-4xl md:text-5xl">{heading}</h1>
-      {collection?.description && <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/80">{collection.description}</p>}
-      <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className="panel-neon mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl px-4 py-3">
+    <div className={`mx-auto shop-wide px-4 ${banner ? "pt-3 pb-12" : "py-12"}`}>
+      {banner ? (
+        <CollectionBanner title={collection ? heading : "All products"} banner={banner} />
+      ) : (
+        <>
+          <h1 className="shop-heading text-4xl md:text-5xl">{heading}</h1>
+          {collection?.description && <p className="mt-6 max-w-2xl text-lg leading-relaxed text-mute">{collection.description}</p>}
+        </>
+      )}
+      <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className={`filter-bar ${banner ? "mt-6" : "mt-10"} flex flex-wrap items-center gap-x-8 gap-y-3 border-y border-line py-3`}>
         {q && <input type="hidden" name="q" value={q} />}
         {brandFilter && <input type="hidden" name="brand" value={brandFilter} />}
         {collection && (
           <div className="flex items-center gap-3">
-            <span className="font-display text-xs font-bold tracking-wider text-white/80 uppercase">{collection.group}:</span>
+            <span className="shop-label">{collection.group}:</span>
             <span className="flex flex-wrap gap-1.5">
               {(SHOP_MENU.find((g) => g.title === collection.group)?.collections ?? []).map((c) => (
                 <Link
                   key={c.slug}
                   href={`/collections/${c.slug}`}
-                  className={`rounded-full px-3 py-1 text-xs tracking-wider uppercase ${c.slug === collection.slug ? "bg-white/10 text-white" : "text-white/70 hover:text-white"}`}
+                  className={`rounded-full px-3 py-1 text-sm ${c.slug === collection.slug ? "bg-tile text-bark" : "text-mute hover:text-bark"}`}
                 >
                   {c.label}
                 </Link>
@@ -109,18 +114,19 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
         )}
         {!collection && types.length > 1 && (
           <div className="flex items-center gap-3">
-            <span className="font-display text-xs font-bold tracking-wider text-white/80 uppercase">Filter:</span>
+            <span className="shop-label">Filter:</span>
             <TypeLinks types={types} current={type} />
           </div>
         )}
         <div className="ml-auto flex items-center gap-6">
           <AutoSubmitSelect name="sort" label="Sort by:" defaultValue={sort} options={SORTS} />
-          <span className="font-display text-xs font-bold tracking-wider text-white/50 uppercase">{products.length} products</span>
+          <span className="text-sm font-medium text-mute">{products.length} products</span>
         </div>
       </form>
       <div className="mt-8">
         <ProductGrid products={products} />
       </div>
+      {banner && collection?.description && <p className="mx-auto mt-16 max-w-2xl text-center leading-relaxed text-mute">{collection.description}</p>}
     </div>
   );
 }
@@ -128,14 +134,14 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
 function TypeLinks({ types, current }: { types: string[]; current?: string }) {
   return (
     <span className="flex flex-wrap gap-1.5">
-      <Link href="/collections/all" className={`rounded-full px-3 py-1 text-xs tracking-wider uppercase ${!current ? "bg-white/10 text-white" : "text-white/70 hover:text-white"}`}>
+      <Link href="/collections/all" className={`rounded-full px-3 py-1 text-sm ${!current ? "bg-tile text-bark" : "text-mute hover:text-bark"}`}>
         All
       </Link>
       {types.map((t) => (
         <Link
           key={t}
           href={`/collections/${slugify(t)}`}
-          className={`rounded-full px-3 py-1 text-xs tracking-wider uppercase ${t === current ? "bg-white/10 text-white" : "text-white/70 hover:text-white"}`}
+          className={`rounded-full px-3 py-1 text-sm ${t === current ? "bg-tile text-bark" : "text-mute hover:text-bark"}`}
         >
           {t}
         </Link>

@@ -173,3 +173,10 @@ export async function redoPhotosAction(_: ActionState, form: FormData): Promise<
     return { error: msg(e) };
   }
 }
+
+/** Pauses or resumes new designs (photos of existing designs keep going). */
+export async function setPausedAction(form: FormData) {
+  await requireAdmin();
+  await saveBotSettings({ paused: form.get("paused") === "1", pauseAppliedAt: new Date().toISOString() });
+  revalidatePath("/admin/designs");
+}

@@ -1,14 +1,21 @@
 import { requireAdmin } from "@/lib/admin-auth";
-import { COLLECTIONS } from "@/lib/collections";
-import { listProducts } from "@/server/catalog";
+import { COLLECTION_BANNERS, MAX_ON_BANNER, originalPicks } from "@/lib/collection-banners";
+import { COLLECTIONS, findCollection, productsIn } from "@/lib/collections";
+import { colourPhotos, listProducts } from "@/server/catalog";
 import { mediaBucket } from "@/server/media";
 import { DEFAULT_THEME, getTheme } from "@/server/theme";
 import { ActionForm } from "../ui";
 import { inputClass } from "../input-class";
 import { resetThemeAction, saveThemeAction } from "./actions";
+import { RailPicker } from "./rail-picker";
 import { UploadField } from "./upload-field";
 
 export const metadata = { title: "Theme", robots: { index: false } };
+
+const LOOKS = [
+  { style: "stone", name: "Soft Stone", about: "Light, warm and calm.", colours: ["#f3f1ed", "#d6d0c5", "#2c2a27"] },
+  { style: "night", name: "Original dark", about: "Navy night sky with stars and neon buttons.", colours: ["#060918", "#4fb8ff", "#9b7cf6"] },
+];
 
 const VIDEO = "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v";
 const IMAGE = "image/jpeg,image/png,image/webp,image/gif,image/avif";
@@ -40,13 +47,16 @@ export default async function AdminTheme() {
   // Ticked products first (in their order), then the rest.
   const productList = [...products].sort((a, b) => (picked.get(a.handle) ?? 999) - (picked.get(b.handle) ?? 999));
   const tiles = [...theme.collections.tiles, ...Array.from({ length: Math.max(0, 6 - theme.collections.tiles.length) }, () => ({ slug: "", title: "", image: "" }))];
+  const photos = await colourPhotos(products);
+  const choicesOf = (list: typeof products) => list.flatMap((p) => (photos.has(p.id) ? [{ handle: p.handle, title: p.title, colours: photos.get(p.id)! }] : []));
+  const railChoices = choicesOf(products);
   const d = DEFAULT_THEME;
 
   return (
     <>
       <h1 className="text-2xl font-bold tracking-tight">Theme</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Change the homepage and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
+        Change the homepage, collection banners and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
       </p>
       {!uploads && (
         <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -54,8 +64,43 @@ export default async function AdminTheme() {
         </p>
       )}
 
+      {/* After saving, the browser puts each box back to its first value; the keys make choices start from the saved one. */}
       <ActionForm action={saveThemeAction} submit="Save theme" pendingText="Saving…" className="mt-6 space-y-6">
-        <Section title="Hero video" open>
+        <Section title="Store look" open>
+          <fieldset key={theme.look.style} className="grid gap-3 sm:grid-cols-2">
+            <legend className="sr-only">Store look</legend>
+            {LOOKS.map((l) => (
+              <label key={l.style} className="flex cursor-pointer items-start gap-3 rounded-xl border border-black/10 p-4 has-checked:border-black">
+                <input type="radio" name="look.style" value={l.style} defaultChecked={theme.look.style === l.style} className="mt-1 h-4 w-4 accent-black" />
+                <span>
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    {l.name}
+                    <span className="flex" aria-hidden="true">
+                      {l.colours.map((c) => (
+                        <span key={c} className="-ml-1 h-4 w-4 rounded-full border border-black/15 first:ml-0" style={{ background: c }} />
+                      ))}
+                    </span>
+                  </span>
+                  <span className="mt-1 block text-xs text-neutral-500">{l.about}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-xs text-neutral-500">Changes every page of the shop and the emails customers get. Your products, orders and other settings stay the same.</p>
+        </Section>
+
+        <Section title="Top of the homepage" open>
+          <Field label="What to show" hint="For Soft Stone. The original dark look always shows the video.">
+            <select key={theme.hero.style} name="hero.style" defaultValue={theme.hero.style} className={inputClass}>
+              <option value="wardrobe">Clothes on the wardrobe rail</option>
+              <option value="video">Video</option>
+            </select>
+          </Field>
+          <div>
+            <p className="text-sm font-semibold">Clothes on the rail</p>
+            <p className="text-xs text-neutral-500">The first ones show without sliding: about five on a computer, one or two on a phone. Tees and hoodies photographed on white look best.</p>
+            <RailPicker name="hero.rail" saved={theme.hero.rail} original={d.hero.rail} choices={railChoices} />
+          </div>
           <Field label="Desktop video (wide, 16:9)" hint="MP4 works everywhere. Keep it under about 40 MB so it loads fast.">
             <UploadField name="hero.desktopVideo" defaultValue={theme.hero.desktopVideo} accept={VIDEO} kind="video" placeholder={d.hero.desktopVideo} />
           </Field>
@@ -66,11 +111,34 @@ export default async function AdminTheme() {
             <UploadField name="hero.poster" defaultValue={theme.hero.poster} accept={IMAGE} kind="image" placeholder="No picture" />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Button text" hint="Leave empty to use the default.">
+            <Field label="Video button text" hint="Leave empty to use the default.">
               <input name="hero.buttonText" defaultValue={theme.hero.buttonText} placeholder={d.hero.buttonText} className={inputClass} />
             </Field>
-            <Field label="Button link" hint="e.g. /collections/love-hoodies or /products/rose-hoodie-attiregeeks">
+            <Field label="Video button link" hint="e.g. /collections/love-hoodies or /products/rose-hoodie-attiregeeks">
               <input name="hero.buttonLink" defaultValue={theme.hero.buttonLink} placeholder={d.hero.buttonLink} className={inputClass} />
+            </Field>
+          </div>
+        </Section>
+
+        <Section title="New Launches" open>
+          <Field label="New Launches on the homepage" hint="Shows your 8 newest products that have photos.">
+            <select key={String(theme.launches.show)} name="launches.show" defaultValue={theme.launches.show ? "show" : "hide"} className={inputClass}>
+              <option value="show">Show</option>
+              <option value="hide">Hide</option>
+            </select>
+          </Field>
+        </Section>
+
+        <Section title="New visitor offer" open>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Pop-up bar" hint="Shows after 5 seconds. New visitors leave their email and get their own code, for their first order only.">
+              <select key={String(theme.offer.show)} name="offer.show" defaultValue={theme.offer.show ? "show" : "hide"} className={inputClass}>
+                <option value="show">Show</option>
+                <option value="hide">Hide</option>
+              </select>
+            </Field>
+            <Field label="Percent off" hint="From 1 to 50. Codes already sent keep the percent they were sent with.">
+              <input name="offer.percent" type="number" min={1} max={50} defaultValue={theme.offer.percent} className={`${inputClass} max-w-24`} />
             </Field>
           </div>
         </Section>
@@ -115,7 +183,7 @@ export default async function AdminTheme() {
           {tiles.map((t, i) => (
             <div key={i} className="grid gap-3 rounded-xl border border-black/10 bg-white p-4 sm:grid-cols-[1fr_1fr]">
               <Field label={`Tile ${i + 1}: collection`}>
-                <select name={`tile${i}.slug`} defaultValue={t.slug} className={inputClass}>
+                <select key={t.slug} name={`tile${i}.slug`} defaultValue={t.slug} className={inputClass}>
                   <option value="">None</option>
                   {COLLECTIONS.map((c) => (
                     <option key={c.slug} value={c.slug}>
@@ -136,6 +204,47 @@ export default async function AdminTheme() {
           ))}
         </Section>
 
+        <Section title="Collection banners">
+          <Field label="Banners on the collection pages" hint="Hidden, each collection shows only its name and description.">
+            <select key={String(theme.banners.show)} name="banners.show" defaultValue={theme.banners.show ? "show" : "hide"} className={inputClass}>
+              <option value="show">Show</option>
+              <option value="hide">Hide</option>
+            </select>
+          </Field>
+          <p className="text-xs text-neutral-500">Pick which products each banner shows, or add your own picture to show that instead (a wide photo with the product near the middle works best). Empty boxes use the original.</p>
+          {[{ slug: "all", group: "", label: "All products" }, ...COLLECTIONS].map((c) => {
+            const original = COLLECTION_BANNERS[c.slug];
+            const changed = theme.banners.changed[c.slug];
+            const collection = findCollection(c.slug);
+            const choices = collection ? choicesOf(productsIn(collection, products)) : railChoices;
+            const picks = original ? originalPicks(original) : [];
+            return original ? (
+              <details key={c.slug} className="rounded-xl border border-black/10 bg-white p-4">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  {c.group && `${c.group} › `}
+                  {c.label}
+                  {changed && <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600">Changed</span>}
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <Field label="Short line">
+                    <input name={`banner.${c.slug}.line`} defaultValue={changed?.line || original.line} placeholder={original.line} maxLength={200} className={inputClass} />
+                  </Field>
+                  {(choices.length > 1 || (choices[0]?.colours.length ?? 0) > 1) && (
+                    <div>
+                      <p className="text-sm font-semibold">{original.image ? "Product in the picture" : "Clothes on the banner"}</p>
+                      <p className="text-xs text-neutral-500">{original.image ? "Pick one." : `Up to ${MAX_ON_BANNER}, left to right.`} Not shown while the banner has your own picture.</p>
+                      <RailPicker name={`banner.${c.slug}.rail`} saved={changed?.rail.length ? changed.rail : picks} original={picks} choices={choices} max={original.image ? 1 : MAX_ON_BANNER} />
+                    </div>
+                  )}
+                  <Field label="Your own picture (optional)">
+                    <UploadField name={`banner.${c.slug}.image`} defaultValue={changed?.image ?? ""} accept={IMAGE} kind="image" placeholder="No picture" />
+                  </Field>
+                </div>
+              </details>
+            ) : null;
+          })}
+        </Section>
+
         <Section title="Text: announcement bar and “Believe in God” strip">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Announcement bar (top of every page)">
@@ -144,7 +253,7 @@ export default async function AdminTheme() {
             <Field label="Announcement link">
               <input name="announcement.link" defaultValue={theme.announcement.link} placeholder={d.announcement.link} className={inputClass} />
             </Field>
-            <Field label="Small gold line">
+            <Field label="Small line">
               <input name="strip.eyebrow" defaultValue={theme.strip.eyebrow} placeholder={d.strip.eyebrow} className={inputClass} />
             </Field>
             <Field label="Big line">
@@ -163,7 +272,7 @@ export default async function AdminTheme() {
               <input name="strip.secondaryLink" defaultValue={theme.strip.secondaryLink} placeholder={d.strip.secondaryLink} className={inputClass} />
             </Field>
           </div>
-          <Field label="Selling points (✦)" hint="Empty boxes are hidden.">
+          <Field label="Selling points" hint="Empty boxes are hidden.">
             <div className="grid gap-2 sm:grid-cols-3">
               {[0, 1, 2].map((i) => (
                 <input key={i} name={`strip.point${i}`} defaultValue={theme.strip.points[i] ?? ""} className={inputClass} aria-label={`Selling point ${i + 1}`} />
