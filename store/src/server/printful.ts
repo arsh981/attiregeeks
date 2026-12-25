@@ -165,6 +165,7 @@ export function buildPrintfulOrder(input: {
   items: PrintfulOrderItem[];
   shippingCents?: number;
   discountCents?: number;
+  packingSlip?: { message: string; logo_url: string; store_name: string; email: string; custom_order_id: string };
 }) {
   const a = input.address;
   return {
@@ -199,13 +200,23 @@ export function buildPrintfulOrder(input: {
       ...(input.discountCents ? { discount: (input.discountCents / 100).toFixed(2) } : {}),
       shipping: ((input.shippingCents ?? 0) / 100).toFixed(2),
     },
+    ...(input.packingSlip ? { packing_slip: input.packingSlip } : {}),
   };
 }
 
 /** Create the order and (unless PRINTFUL_CONFIRM_ORDERS=0) submit it for fulfilment straight away. */
 export async function createPrintfulOrder(body: ReturnType<typeof buildPrintfulOrder>) {
   const confirm = process.env.PRINTFUL_CONFIRM_ORDERS !== "0";
-  return printful<PrintfulOrder>(`/orders?confirm=${confirm ? "true" : "false"}`, { method: "POST", body });
+  const create = (b: object) => printful<PrintfulOrder>(`/orders?confirm=${confirm ? "true" : "false"}`, { method: "POST", body: b });
+  try {
+    return await create(body);
+  } catch (e) {
+    // A 400 means no order was made. The branded packing slip is only a nicety, so it must never hold an order up.
+    if (!body.packing_slip || !(e instanceof PrintfulError) || e.status !== 400) throw e;
+    const order = await create({ ...body, packing_slip: undefined });
+    console.error("Printful refused the branded packing slip, sent the order without it:", e.message);
+    return order;
+  }
 }
 
 /** Look up an order by our external id. Returns null if Printful doesn't have it. */

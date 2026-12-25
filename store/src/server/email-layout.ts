@@ -1,6 +1,7 @@
 import "server-only";
 import { BRANDS, type Brand } from "@/lib/brand";
-import { logoFor, SOCIALS } from "@/lib/storefront";
+import { MOTTO, SIGNED_AS, SIGNED_BY } from "@/lib/after-order";
+import { absoluteUrl, logoFor, SOCIALS } from "@/lib/storefront";
 import { appUrl } from "./config";
 
 /** Email colours for each store look (picked in /admin/theme, see globals.css for the shop's own). */
@@ -120,8 +121,56 @@ function body(text: string, c: Palette) {
     .join("");
 }
 
+/** The parts a designed email (order emails) is put together from. */
+export type EmailBlock =
+  | { type: "text"; text: string; small?: boolean }
+  | { type: "steps"; labels: string[]; current: number }
+  | { type: "items"; items: { title: string; detail: string; price?: string; imageUrl?: string | null }[]; totals?: [label: string, value: string][] }
+  | { type: "button"; label: string; href: string; quiet?: boolean }
+  | { type: "heading"; text: string }
+  | { type: "signature" };
+export type EmailContent = { heading: string; blocks: EmailBlock[] };
+
+function renderBlock(b: EmailBlock, c: Palette): string {
+  const words = (size: number, colour: string) => `font-family:${FONT};font-size:${size}px;line-height:1.6;color:${colour}`;
+  const serif = (size: number) => `font-family:${c.titleFont || FONT};font-size:${size}px;line-height:1.35;color:${c.title}`;
+  switch (b.type) {
+    case "text":
+      return `<p style="margin:0 0 18px;${b.small ? words(13, c.mute) : words(15, c.ink)}">${b.text.split("\n").map((l) => inline(l, c)).join("<br>")}</p>`;
+    case "heading":
+      return `<h2 style="margin:14px 0 8px;font-weight:400;${serif(19)}">${esc(b.text)}</h2>`;
+    case "steps":
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 26px"><tr>${b.labels
+        .map((label, i) => {
+          const reached = i <= b.current;
+          const gap = i < b.labels.length - 1 ? "padding-right:6px" : "";
+          return `<td width="${Math.floor(100 / b.labels.length)}%" valign="top" style="${gap}"><div style="height:4px;line-height:4px;font-size:0;border-radius:4px;background:${reached ? c.button : c.line}">&nbsp;</div><div style="padding-top:8px;${words(13, reached ? c.ink : c.mute)};${i === b.current ? "font-weight:600" : ""}">${esc(label)}</div></td>`;
+        })
+        .join("")}</tr></table>`;
+    case "items": {
+      const row = `border-top:1px solid ${c.line}`;
+      const items = b.items.map(
+        (i) =>
+          `<tr><td width="76" valign="middle" style="${row};padding:14px 16px 14px 0">${i.imageUrl ? `<img src="${esc(absoluteUrl(i.imageUrl))}" width="76" height="76" alt="" style="display:block;width:76px;height:76px;object-fit:cover;border:0;border-radius:12px;background:#ffffff">` : ""}</td><td valign="middle" style="${row};padding:14px 0;${words(15, c.ink)}">${esc(i.title)}${i.detail ? `<br><span style="font-size:13px;color:${c.mute}">${esc(i.detail)}</span>` : ""}</td><td align="right" valign="middle" style="${row};padding:14px 0 14px 12px;white-space:nowrap;${words(15, c.ink)}">${esc(i.price ?? "")}</td></tr>`,
+      );
+      const totals = (b.totals ?? []).map(([label, value], i, all) => {
+        const last = i === all.length - 1;
+        const cell = `${i === 0 ? `${row};padding-top:14px` : "padding-top:4px"};${last ? `padding-bottom:4px;font-weight:600;${words(15, c.ink)}` : words(14, c.mute)}`;
+        return `<tr><td colspan="2" style="${cell}">${esc(label)}</td><td align="right" style="${cell};white-space:nowrap">${esc(value)}</td></tr>`;
+      });
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px${totals.length ? "" : `;border-bottom:1px solid ${c.line}`}">${items.join("")}${totals.join("")}</table>`;
+    }
+    case "button":
+      return b.quiet
+        ? `<p style="margin:0 0 20px;${words(15, c.link)}"><a href="${esc(b.href)}" style="color:${c.link};text-decoration:underline">${esc(b.label)}</a></p>`
+        : button(b.label, b.href, c);
+    case "signature":
+      return `<div style="margin:12px 0 22px;border-top:1px solid ${c.line};padding-top:22px"><div style="${serif(21)}">${esc(MOTTO)}</div><div style="padding-top:10px;${words(14, c.mute)}">With gratitude,<br><span style="color:${c.ink}">${esc(SIGNED_BY)}</span><br>${esc(SIGNED_AS)}</div></div>`;
+  }
+}
+
 /** The branded HTML version of an email: logo, the store look's colours, footer with shop links and socials. */
-export function renderEmailHtml({ subject, text, brand = "attire", unsubscribeUrl, look = "stone" }: { subject: string; text: string; brand?: Brand; unsubscribeUrl?: string; look?: Look }) {
+export function renderEmailHtml({ subject, text, content, brand = "attire", unsubscribeUrl, look = "stone" }: { subject: string; text: string; content?: EmailContent; brand?: Brand; unsubscribeUrl?: string; look?: Look }) {
   const c = PALETTES[look];
   const name = BRANDS[brand].name;
   const shop = appUrl("/");
@@ -144,8 +193,8 @@ export function renderEmailHtml({ subject, text, brand = "attire", unsubscribeUr
       <a href="${esc(shop)}" style="text-decoration:none"><img src="${esc(logoFor(brand))}" width="220" alt="${esc(name)}" style="display:block;width:220px;max-width:70%;height:auto;border:0;margin:0 auto;font-family:${FONT};font-size:24px;font-weight:800;color:#111"></a>
     </td></tr>
     <tr><td style="background:${c.card};padding:32px 32px 18px;border-left:1px solid ${c.line};border-right:1px solid ${c.line}">
-      <h1 style="margin:0 0 20px;font-family:${c.titleFont || FONT};line-height:1.3;color:${c.title};${c.titleStyle}">${esc(subject)}</h1>
-      ${body(text, c)}
+      <h1 style="margin:0 0 20px;font-family:${c.titleFont || FONT};line-height:1.3;color:${c.title};${c.titleStyle}">${esc(content?.heading ?? subject)}</h1>
+      ${content ? content.blocks.map((b) => renderBlock(b, c)).join("") : body(text, c)}
     </td></tr>
     <tr><td align="center" style="background:${c.card};border:1px solid ${c.line};border-top:1px solid ${c.line};border-radius:0 0 16px 16px;padding:20px 24px 24px;font-family:${FONT};font-size:13px;line-height:1.7;color:${c.mute}">
       <div style="margin-bottom:6px">${links}</div>

@@ -5,15 +5,18 @@ import type Stripe from "stripe";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Address } from "@/db/schema";
+import { CARE_TIP, deliveryDays, firstName, HELP_EMAIL, MOTTO, orderSteps, packingSlipMessage, SIGNED_BY, withName } from "@/lib/after-order";
 import { BRANDS } from "@/lib/brand";
 import { cartDiscountCents } from "@/lib/discount";
 import { formatMoney } from "@/lib/money";
 import { appUrl, orderAlertEmails, ownerEmails } from "./config";
 import { sendWhatsApp } from "./whatsapp";
 import { sendEmail } from "./email";
+import type { EmailBlock } from "./email-layout";
 import { buildPrintfulOrder, createPrintfulOrder, getPrintfulOrder, type PrintfulOrder } from "./printful";
 
 type Order = typeof schema.orders.$inferSelect;
+type Item = typeof schema.orderItems.$inferSelect;
 type Fulfillment = typeof schema.fulfillments.$inferSelect;
 
 export const printfulExternalId = (orderNumber: number) => `AG-${orderNumber}`;
@@ -86,25 +89,66 @@ async function afterPaid(orderNumber: number) {
     if (f.kind === "printful") await submitToPrintful(f.id);
   }
   if (fulfillments.some((f) => f.kind === "manual")) await alertTeamToShip(order, items);
-  if (order.email) {
-    await sendEmail({
-      to: order.email,
-      brand: order.brand,
-      subject: `Thanks for your order #${order.number}`,
-      text: [
-        `Thanks for shopping with ${BRANDS[order.brand].name}!`,
-        "",
-        ...items.map((i) => `${i.quantity} × ${i.productTitle}${variantSuffix(i.variantTitle)}`),
-        "",
-        ...(order.discountCents ? [`Discount (${order.discountCode}): −${formatMoney(order.discountCents, order.currency)}`] : []),
-        `Total: ${formatMoney(order.totalCents, order.currency)}`,
-        "",
-        "We'll email you tracking as soon as it ships.",
-        "",
-        `View your order: ${orderUrl(order)}`,
-      ].join("\n"),
-    });
-  }
+  if (order.email) await sendEmail(receiptEmail(order, items, order.email));
+}
+
+const signOff = (order: Order) => (order.brand === "attire" ? [MOTTO, "", "With gratitude,", SIGNED_BY, ""] : []);
+const signature = (order: Order): EmailBlock[] => (order.brand === "attire" ? [{ type: "signature" }] : []);
+const itemDetail = (i: Item) => [i.variantTitle === "Default Title" ? "" : i.variantTitle, i.quantity > 1 ? `Quantity ${i.quantity}` : ""].filter(Boolean).join(" · ");
+
+/** "Thank you" email, sent once the payment is through. */
+export function receiptEmail(order: Order, items: Item[], to: string) {
+  const name = firstName(order.shippingAddress?.name);
+  const money = (cents: number) => formatMoney(cents, order.currency);
+  const madeToOrder = items.some((i) => i.fulfillment === "printful");
+  const intro = madeToOrder
+    ? "Your order is in, and we're making it just for you. Nothing comes off a warehouse shelf here: each piece is printed or embroidered after you order it."
+    : "Your order is in, and our team is packing it for you by hand.";
+  const days = deliveryDays(order.shippingCountry);
+  const next = madeToOrder
+    ? `Making it usually takes a few business days, then delivery is usually ${days} business days. We'll email your tracking the moment it ships.`
+    : "We'll email your tracking the moment it ships.";
+  const steps = orderSteps({ kind: madeToOrder ? "printful" : "manual", status: "submitted" })!;
+  const totals: [string, string][] = [
+    ...(order.discountCents ? [[`Discount (${order.discountCode})`, `−${money(order.discountCents)}`] as [string, string]] : []),
+    ["Shipping", money(order.shippingCents)],
+    ["Total", money(order.totalCents)],
+  ];
+  const help = "Something not right with your order? Reply to this email and we'll sort it out.";
+  return {
+    to,
+    brand: order.brand,
+    subject: `Thanks for your order #${order.number}`,
+    text: [
+      `${withName("Thank you", name)}!`,
+      "",
+      intro,
+      "",
+      ...items.map((i) => `${i.quantity} × ${i.productTitle}${variantSuffix(i.variantTitle)}`),
+      "",
+      ...totals.map(([label, value]) => `${label}: ${value}`),
+      "",
+      next,
+      "",
+      `View your order: ${orderUrl(order)}`,
+      "",
+      ...signOff(order),
+      help,
+    ].join("\n"),
+    content: {
+      heading: withName("Thank you", name),
+      blocks: [
+        { type: "text", text: intro },
+        { type: "steps", ...steps },
+        { type: "heading", text: `Order #${order.number}` },
+        { type: "items", items: items.map((i) => ({ title: i.productTitle, detail: itemDetail(i), price: money(i.unitPriceCents * i.quantity), imageUrl: i.imageUrl })), totals },
+        { type: "text", text: next },
+        { type: "button", label: "View your order", href: orderUrl(order) },
+        ...signature(order),
+        { type: "text", text: help, small: true },
+      ] satisfies EmailBlock[],
+    },
+  };
 }
 
 const variantSuffix = (t: string) => (t && t !== "Default Title" ? ` (${t})` : "");
@@ -174,6 +218,13 @@ export async function submitToPrintful(fulfillmentId: string) {
           email: order.email,
           currency: order.currency,
           shippingCents: pfShipping,
+          packingSlip: {
+            message: packingSlipMessage(firstName(order.shippingAddress.name)),
+            logo_url: appUrl("/media/brand/attiregeeks-slip.png"),
+            store_name: BRANDS.attire.name,
+            email: HELP_EMAIL,
+            custom_order_id: `#${order.number}`,
+          },
           discountCents: cartDiscountCents(pfItems.map((i) => ({ priceCents: i.unitPriceCents, quantity: i.quantity })), order.discountPercent),
           items: pfItems.map((i) => {
             const v = i.variantId ? byId.get(i.variantId) : undefined;
@@ -286,27 +337,58 @@ async function notifyShipped(f: Fulfillment, order: Order) {
     .select()
     .from(schema.orderItems)
     .where(and(eq(schema.orderItems.orderNumber, order.number), eq(schema.orderItems.fulfillment, f.kind)));
-  await sendEmail({
-    to: order.email,
+  await sendEmail(shippedEmail(f, order, items, order.email));
+}
+
+/** "It's on its way" email, one for each parcel. */
+export function shippedEmail(f: Pick<Fulfillment, "kind" | "carrier" | "trackingNumber" | "trackingUrl">, order: Order, items: Item[], to: string) {
+  const name = firstName(order.shippingAddress?.name);
+  const clothes = f.kind === "printful";
+  const intro = clothes ? "It's made, packed and on its way to you." : "It's packed and on its way to you.";
+  const tracking = [f.carrier ? `Carrier: ${f.carrier}` : "", f.trackingNumber ? `Tracking number: ${f.trackingNumber}` : ""].filter(Boolean);
+  const review = "Once it arrives, we'd love to hear what you think.";
+  const help = "Arrived damaged, or not what you ordered? Reply to this email with a photo and we'll make it right.";
+  return {
+    to,
     brand: order.brand,
     subject: `Your order #${order.number} has shipped`,
     text: [
-      "Good news, it's on the way:",
+      `${withName("Good news", name)}. ${intro}`,
       "",
       ...items.map((i) => `${i.quantity} × ${i.productTitle}${variantSuffix(i.variantTitle)}`),
       "",
-      f.carrier ? `Carrier: ${f.carrier}` : "",
-      f.trackingNumber ? `Tracking number: ${f.trackingNumber}` : "",
+      ...tracking,
       f.trackingUrl ? `Track it: ${f.trackingUrl}` : "",
       "",
       `View your order: ${orderUrl(order)}`,
       "",
-      "Once it arrives, we'd love to hear what you think.",
+      ...(clothes ? [`Before the first wash: ${CARE_TIP}`, ""] : []),
+      review,
       `Leave a review: ${orderUrl(order)}#review`,
+      "",
+      ...signOff(order),
+      help,
     ]
       .filter((l, i, arr) => l !== "" || arr[i - 1] !== "")
       .join("\n"),
-  });
+    content: {
+      heading: withName("It's on its way", name),
+      blocks: [
+        { type: "text", text: intro },
+        { type: "steps", ...orderSteps({ kind: f.kind, status: "shipped" })! },
+        ...(tracking.length ? [{ type: "text" as const, text: tracking.join("\n") }] : []),
+        f.trackingUrl ? { type: "button", label: "Track your parcel", href: f.trackingUrl } : { type: "button", label: "View your order", href: orderUrl(order) },
+        { type: "heading", text: `In this parcel, from order #${order.number}` },
+        { type: "items", items: items.map((i) => ({ title: i.productTitle, detail: itemDetail(i), imageUrl: i.imageUrl })) },
+        ...(clothes ? [{ type: "heading" as const, text: "Before the first wash" }, { type: "text" as const, text: CARE_TIP }] : []),
+        { type: "heading", text: "Tell us what you think" },
+        { type: "text", text: review },
+        { type: "button", label: "Leave a review", href: `${orderUrl(order)}#review`, quiet: true },
+        ...signature(order),
+        { type: "text", text: help, small: true },
+      ] satisfies EmailBlock[],
+    },
+  };
 }
 
 /** Daily safety net: retry Printful sends that failed and pick up tracking we missed. */
