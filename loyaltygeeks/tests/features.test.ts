@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { combinedBonusPct, FEATURE_DEFAULTS, FEATURE_KEYS, parseCoordinates, pointsMultiplier, weekStreak, type FeatureKey } from "@/lib/features";
+import { combinedBonusPct, FEATURE_DEFAULTS, FEATURE_KEYS, isBirthday, localDate, parseCoordinates, pointsMultiplier, weekStreak, type FeatureKey } from "@/lib/features";
 import { upsertCustomer } from "@/server/customers";
 import { applyCloverOrder } from "@/server/clover";
 import { recordReferral, findReferrer } from "@/server/extras";
@@ -11,7 +11,7 @@ import { setTransportForTests } from "@/server/messaging";
 import { templateOfferIdeas } from "@/server/ai";
 import { createOffer, endOffer, listOffers, offerStats, sendPending } from "@/server/offers";
 import { placeOrder, recordInStoreSale, setOrderStatus } from "@/server/orders";
-import { staffPurchase, staffSellVip, staffUseOffer, staffUseStamps, type Actor } from "@/server/staff";
+import { staffPurchase, staffSellVip, staffUseBirthday, staffUseOffer, staffUseStamps, type Actor } from "@/server/staff";
 import { applePassJson, getCardData, googleLoyaltyClass, googleLoyaltyObject, memberNumber } from "@/server/wallet";
 
 const NAME = "Features Test Cafe";
@@ -45,7 +45,7 @@ describe("switches", () => {
     for (const k of FEATURE_KEYS) expect(f[k].enabled).toBe(false);
     expect((await buy(ana.id)).points).toBe(100);
     const x = await getCardExtras(org, ana);
-    expect(x).toEqual({ offers: null, stamps: null, vip: null, challenges: [], referral: null, boost: null, nearby: null });
+    expect(x).toEqual({ offers: null, stamps: null, vip: null, birthday: null, challenges: [], referral: null, boost: null, nearby: null });
   });
 
   it("keeps settings when switched off and on", async () => {
@@ -94,6 +94,52 @@ describe("double points", () => {
     await setFeatureEnabled(org.id, "double_points", false);
     await applyCloverOrder({ conn, cloverOrderId: "O1", earnableCents: 0, contact });
     expect(await points(ana.id)).toBe(0);
+  });
+});
+
+describe("birthday discount", () => {
+  const TZ = "America/Vancouver";
+  const bornOn = (birthday: string | null) => db.update(schema.customers).set({ birthday }).where(eq(schema.customers.id, ana.id)).returning().then((r) => r[0]!);
+  const born = (monthDay: string) => bornOn(`1992-${monthDay}`);
+  const today = () => localDate(new Date(), TZ);
+
+  it("matches the day in the business time zone, and 29 February in other years", () => {
+    expect(localDate(new Date("2026-07-26T06:59:00Z"), TZ)).toBe("2026-07-25");
+    expect(localDate(new Date("2026-07-26T07:00:00Z"), TZ)).toBe("2026-07-26");
+    expect(isBirthday("1990-12-25", "2026-12-25")).toBe(true);
+    expect(isBirthday("1990-12-25", "2026-12-26")).toBe(false);
+    expect(isBirthday(null, "2026-12-25")).toBe(false);
+    expect(isBirthday("2000-02-29", "2027-02-28")).toBe(true);
+    expect(isBirthday("2000-02-29", "2028-02-28")).toBe(false);
+    expect(isBirthday("2000-02-29", "2028-02-29")).toBe(true);
+  });
+  it("shows on the day and works once, even when two staff press at the same time", async () => {
+    await saveFeatureConfig(org.id, "birthday", { percent: 20 });
+    const me = await born(today().slice(5));
+    expect((await getCardExtras(org, me)).birthday).toBeNull();
+    await expect(staffUseBirthday(actor, { customerId: ana.id })).rejects.toThrow("turned off");
+    await on("birthday");
+    expect((await getCardExtras(org, me)).birthday).toEqual({ percent: 20, ready: true });
+    const both = await Promise.allSettled([staffUseBirthday(actor, { customerId: ana.id }), staffUseBirthday(actor, { customerId: ana.id })]);
+    expect(both.filter((r) => r.status === "fulfilled")).toEqual([{ status: "fulfilled", value: 20 }]);
+    expect((await getCardExtras(org, me)).birthday).toEqual({ percent: 20, ready: false });
+    await expect(staffUseBirthday(actor, { customerId: ana.id })).rejects.toThrow("already used");
+  });
+  it("comes back next year, and not on other days or for another business", async () => {
+    await on("birthday");
+    await born("06-15");
+    const use = (at: string) => staffUseBirthday(actor, { customerId: ana.id }, new Date(at));
+    await expect(use("2026-06-14T19:00:00Z")).rejects.toThrow("isn't this customer's birthday");
+    expect(await use("2026-06-15T19:00:00Z")).toBe(10);
+    await expect(use("2026-06-15T20:00:00Z")).rejects.toThrow("already used");
+    expect(await use("2027-06-15T19:00:00Z")).toBe(10);
+    await expect(staffUseBirthday({ ...actor, orgId: randomUUID() }, { customerId: ana.id })).rejects.toThrow();
+  });
+  it("is on the wallet cards while switched on", async () => {
+    const text = async () => JSON.stringify(applePassJson((await getCardData(ana.id))!, { passTypeId: "p", teamId: "t" })) + JSON.stringify(googleLoyaltyObject((await getCardData(ana.id))!, "1"));
+    expect(await text()).not.toContain("Birthday treat");
+    await on("birthday");
+    expect((await text()).match(/10% off on your birthday/g)).toHaveLength(2);
   });
 });
 

@@ -5,6 +5,8 @@ import {
   challengeGoal,
   combinedBonusPct,
   doublePointsText,
+  isBirthday,
+  localDate,
   pointsMultiplier,
   resolveFeatures,
   weekStreak,
@@ -105,6 +107,20 @@ export async function stampCard(customerId: string, config: FeatureConfigs["stam
   return { ...base, have, ready: Math.floor(have / config.needed) };
 }
 
+// ---------- Birthday discount ----------
+
+/** Written on the staff activity row, whose clientRef is unique: one birthday discount per customer per year. */
+export const birthdayRef = (customerId: string, today: string) => `birthday:${today.slice(0, 4)}:${customerId}`;
+
+/** Can this customer have the birthday discount today: is it their birthday, and is it still unused? */
+export async function birthdayReady(customer: Pick<Customer, "id" | "birthday">, tx: Db = db, now = new Date()) {
+  const today = localDate(now, BUSINESS_TZ);
+  if (!isBirthday(customer.birthday, today)) return false;
+  const A = schema.staffActions;
+  const [used] = await tx.select({ id: A.id }).from(A).where(eq(A.clientRef, birthdayRef(customer.id, today)));
+  return !used;
+}
+
 // ---------- Challenges ----------
 
 export type Challenge = typeof schema.challenges.$inferSelect;
@@ -192,6 +208,8 @@ export type CardExtras = {
   offers: OpenOffer[] | null;
   stamps: StampCard | null;
   vip: { name: string; perk: string; bonusPct: number; expiresAt: Date | null } | null;
+  /** ready: it's their birthday today and they haven't used it yet. */
+  birthday: { percent: number; ready: boolean } | null;
   challenges: { id: string; name: string; goal: string; have: number; target: number; done: boolean; points: number; label: string }[];
   referral: { referrerPoints: number; friendPoints: number } | null;
   /** "2x points on Tuesday", and whether it's running right now. */
@@ -208,17 +226,19 @@ export function nearbyExtras(f: Features["nearby"]): CardExtras["nearby"] {
 export async function getCardExtras(org: Org, customer: Customer): Promise<CardExtras> {
   const f = await getFeatures(org.id);
   const money = (c: number) => formatMoney(c, org.currency);
-  const [offers, stamps, vip, progress] = await Promise.all([
+  const [offers, stamps, vip, progress, birthday] = await Promise.all([
     f.offers.enabled ? openOffers(customer.id) : null,
     f.stamps.enabled ? stampCard(customer.id, f.stamps.config) : null,
     f.vip.enabled ? activeVip(customer.id) : null,
     f.challenges.enabled ? challengeProgress(org.id, customer.id) : [],
+    f.birthday.enabled ? birthdayReady(customer) : null,
   ]);
   const { name, perk, bonusPct } = f.vip.config;
   return {
     offers,
     stamps,
     vip: f.vip.enabled ? { name, perk, bonusPct, expiresAt: vip?.expiresAt ?? null } : null,
+    birthday: birthday === null ? null : { percent: f.birthday.config.percent, ready: birthday },
     challenges: progress.map(({ challenge: c, have, done }) => ({
       id: c.id,
       name: c.name,

@@ -23,6 +23,13 @@ export function CardExtrasView({ extras: x, orgName, inviteUrl }: { extras: Card
           {x.boost.text}
         </p>
       )}
+      {x.birthday?.ready && (
+        <div className="mt-4 rounded-3xl bg-amber-50 p-6 ring-1 ring-amber-200">
+          <div className="text-xs font-medium text-amber-800">Happy birthday!</div>
+          <div className="mt-1 text-lg font-bold text-amber-950">{x.birthday.percent}% off today</div>
+          <p className="mt-2 text-xs text-amber-800">Show this card at the counter today to use it once.</p>
+        </div>
+      )}
       {x.offers?.map((o) => (
         <div key={o.id} className="mt-4 rounded-3xl bg-emerald-50 p-6 ring-1 ring-emerald-200">
           <div className="text-xs font-medium text-emerald-800">Offer for you, until {shortDate(o.expiresAt)}</div>

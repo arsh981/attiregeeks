@@ -15,6 +15,7 @@ import {
   spendStoreCredit,
   staffPurchase,
   staffSellVip,
+  staffUseBirthday,
   staffUseOffer,
   staffUseStamps,
   staffRedeem,
@@ -123,6 +124,20 @@ export async function applyOffer(fd: FormData) {
   let msg = "";
   try {
     msg = `Offer used: ${await staffUseOffer(actor, { customerId: id, offerId: str(fd, "offerId") })}. Take it off at your till`;
+  } catch (e) {
+    back(here, errMsg(e), "error");
+  }
+  back(here, msg);
+}
+
+/** Use the customer's birthday discount. */
+export async function applyBirthday(fd: FormData) {
+  const id = str(fd, "id");
+  const here = `/scanner/c/${id}`;
+  const { actor } = await scannerContext(here);
+  let msg = "";
+  try {
+    msg = `Birthday discount used. Take ${await staffUseBirthday(actor, { customerId: id })}% off at your till`;
   } catch (e) {
     back(here, errMsg(e), "error");
   }

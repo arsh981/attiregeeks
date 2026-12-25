@@ -13,7 +13,7 @@ All-in-one platform for local businesses and franchises: online ordering, loyalt
 | CRM | One contact per person per business (matched by phone or email), tags, birthdays, opt-in, visit and spend history, rule-based segments. |
 | Reviews | Review requests by SMS/email, a feedback page that always offers the public Google link, AI-drafted replies in the brand voice (Claude), template fallback without an API key. |
 | Automations | Win-back (lapsed customers + bonus points), birthday treats, review requests after orders. Opt-in only, deduped so nobody gets the same message twice. |
-| Optional features | Dashboard > Features: offers, AI offer ideas, refer a friend, double points days, challenges, stamp card, VIP membership and nearby reminders. All off until the owner turns them on. |
+| Optional features | Dashboard > Features: offers, AI offer ideas, refer a friend, double points days, challenges, stamp card, VIP membership, birthday discount and nearby reminders. All off until the owner turns them on. |
 | Rewards fund | Monthly report for brands with different store owners: each store pays in for points it gives and gets back what its redeemed rewards cost. Owners settle outside the app. |
 | Multi-location / franchise | Many locations per business, franchise flag, per-location Google link and order pause, staff roles (owner / manager / staff) and logins limited to one location. |
 

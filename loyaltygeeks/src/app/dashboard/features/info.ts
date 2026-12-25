@@ -10,5 +10,6 @@ export const FEATURE_INFO: Record<FeatureKey, { title: string; blurb: string; ic
   challenges: { title: "Challenges and streaks", icon: "chart", blurb: "Bonus points for a goal, like four visits this month or three weeks in a row." },
   stamps: { title: "Stamp card", icon: "check", blurb: "Buy 9, get 1 free. Each purchase adds a stamp by itself, next to normal points." },
   vip: { title: "VIP membership", icon: "star", blurb: "Customers pay you for extra points and perks. You take the payment at your till, then start it in the staff scanner." },
+  birthday: { title: "Birthday discount", icon: "gift", blurb: "Give customers a percentage off on their birthday. It shows on their card, and staff use it once in the staff scanner." },
   nearby: { title: "Nearby reminders", icon: "pin", blurb: "The wallet card comes up on a customer's phone when they're close to your store." },
 };

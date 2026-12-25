@@ -3,12 +3,13 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, schema, type Tx } from "@/db";
+import { isBirthday, localDate } from "@/lib/features";
 import { formatMoney, withBonusPct } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
 import { inStoreSaleTx, redeemTx } from "./orders";
 import { claimOfferTx, sellVipTx, spendStampsTx } from "./extras";
-import { earnBonusPct } from "./features";
+import { birthdayRef, BUSINESS_TZ, earnBonusPct, getFeatures } from "./features";
 import { sendReviewRequest } from "./reviews";
 import { deliveryConfigured } from "./messaging";
 
@@ -219,6 +220,23 @@ export async function staffUseOffer(actor: Actor, input: { customerId: string; o
     await finish(tx, id, { note });
     return note;
   });
+}
+
+/** Use the birthday discount: only on the day, once a year. Staff take it off at their own till. */
+export async function staffUseBirthday(actor: Actor, input: { customerId: string }, now = new Date()) {
+  const r = await run(async (tx) => {
+    const { birthday } = await getFeatures(actor.orgId, tx);
+    if (!birthday.enabled) throw new Error("The birthday discount is turned off");
+    const c = await loadCustomer(tx, actor.orgId, input.customerId);
+    const today = localDate(now, BUSINESS_TZ);
+    if (!isBirthday(c.birthday, today)) throw new Error("It isn't this customer's birthday today");
+    const id = await begin(tx, actor, "offer_use", { customerId: c.id, meta: { clientRef: birthdayRef(c.id, today) } });
+    const { percent } = birthday.config;
+    await finish(tx, id, { note: `Birthday: ${percent}% off` });
+    return { percent };
+  });
+  if (isDuplicate(r)) throw new Error("This customer already used their birthday discount this year");
+  return r.percent;
 }
 
 /** Hand over the free item for a full stamp card. */
