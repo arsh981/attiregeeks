@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { letterSizes } from "@/lib/fit";
 import { isColourOption, swatchFor } from "@/lib/storefront";
+import type { SizeGuide as Guide } from "@/lib/size-guide";
 import { FitFinder } from "./fit-finder";
+import { SizeGuide } from "./size-guide";
 import { formatPrice } from "./product-card";
 import { useCart } from "./cart";
 
@@ -42,6 +44,8 @@ export function AddToCart(props: {
   currency: string;
   picked: string[];
   onChoose: (i: number, value: string) => void;
+  sizeGuide: Guide | null;
+  metric: boolean;
 }) {
   const { add } = useCart();
   const picked = props.picked;
@@ -123,15 +127,18 @@ export function AddToCart(props: {
                 );
               })}
             </div>
-            {sizes && (
-              <div className="mt-3">
-                <FitFinder
-                  title={props.title}
-                  image={variant?.imageUrl ?? props.fallbackImage}
-                  price={variant ? formatPrice(variant.priceCents, props.currency) : ""}
-                  sizes={sizes}
-                  onSelect={(size) => choose(i, size)}
-                />
+            {/^size$/i.test(name) && (sizes || props.sizeGuide) && (
+              <div className="mt-3 flex flex-wrap gap-x-6">
+                {sizes && (
+                  <FitFinder
+                    title={props.title}
+                    image={variant?.imageUrl ?? props.fallbackImage}
+                    price={variant ? formatPrice(variant.priceCents, props.currency) : ""}
+                    sizes={sizes}
+                    onSelect={(size) => choose(i, size)}
+                  />
+                )}
+                {props.sizeGuide && <SizeGuide guide={props.sizeGuide} title={props.title} sizes={values} selected={picked[i]} metric={props.metric} />}
               </div>
             )}
           </fieldset>
