@@ -3,10 +3,12 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, schema, type Tx } from "@/db";
-import { formatMoney, tierFor, withTierBonus } from "@/lib/loyalty";
+import { formatMoney, withBonusPct } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
 import { inStoreSaleTx, redeemTx } from "./orders";
+import { claimOfferTx, sellVipTx, spendStampsTx } from "./extras";
+import { earnBonusPct } from "./features";
 import { sendReviewRequest } from "./reviews";
 import { deliveryConfigured } from "./messaging";
 
@@ -158,7 +160,7 @@ export async function staffPurchase(
     const org = await loadOrg(tx, actor.orgId);
     if (org.requireReceiptPhoto && !receipt) throw new Error("Take a photo of the receipt first");
     const id = await begin(tx, actor, "purchase", { customerId: input.customerId, meta: input });
-    const r = await inStoreSaleTx(tx, { orgId: actor.orgId, locationId: actor.locationId, amountCents, customer: { id: input.customerId } });
+    const r = await inStoreSaleTx(tx, { orgId: actor.orgId, locationId: actor.locationId, amountCents, customer: { id: input.customerId }, at: happenedAt(input.at) });
     await finish(tx, id, { points: r.points, amountCents, orderId: r.order.id }, receipt, actor.orgId);
     return { points: r.points, amountCents };
   });
@@ -190,7 +192,7 @@ export async function staffVisit(actor: Actor, input: { customerId: string; rece
       }
     }
     const id = await begin(tx, actor, "visit", { customerId: c.id, meta: input });
-    const points = withTierBonus(org.visitPoints, tierFor(c.lifetimePoints, org.tiers).tier);
+    const points = withBonusPct(org.visitPoints, await earnBonusPct(tx, org, c, happenedAt(input.at)));
     await applyPoints(tx, { orgId: org.id, customerId: c.id, points, type: "earn", locationId: actor.locationId, note: "Visit check-in" });
     await recordVisit(tx, c.id, 0);
     await finish(tx, id, { points }, receipt, actor.orgId);
@@ -204,6 +206,38 @@ export async function staffRedeem(actor: Actor, input: { customerId: string; rew
     const r = await redeemTx(tx, { orgId: actor.orgId, locationId: actor.locationId, customerId: input.customerId, rewardId: input.rewardId });
     await finish(tx, id, { points: -r.cost, note: r.note });
     return r;
+  });
+}
+
+// ---------- Optional features (see features.ts) ----------
+
+/** Mark a customer's offer as used. Staff take the discount off at their own till. */
+export async function staffUseOffer(actor: Actor, input: { customerId: string; offerId: string }) {
+  return db.transaction(async (tx) => {
+    const id = await begin(tx, actor, "offer_use", { customerId: input.customerId });
+    const note = await claimOfferTx(tx, actor.orgId, input.customerId, input.offerId);
+    await finish(tx, id, { note });
+    return note;
+  });
+}
+
+/** Hand over the free item for a full stamp card. */
+export async function staffUseStamps(actor: Actor, input: { customerId: string }) {
+  return db.transaction(async (tx) => {
+    const id = await begin(tx, actor, "stamp_redeem", { customerId: input.customerId });
+    const note = await spendStampsTx(tx, actor.orgId, input.customerId);
+    await finish(tx, id, { note });
+    return note;
+  });
+}
+
+/** Start or renew a VIP membership, after taking payment at the till. */
+export async function staffSellVip(actor: Actor, input: { customerId: string }) {
+  return db.transaction(async (tx) => {
+    const id = await begin(tx, actor, "vip_sell", { customerId: input.customerId });
+    const vip = await sellVipTx(tx, actor.orgId, input.customerId);
+    await finish(tx, id, { amountCents: vip.priceCents, note: `${vip.name}, ${vip.days} days` });
+    return vip;
   });
 }
 

@@ -20,6 +20,7 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
     items: [
       { href: "/dashboard/customers", label: "Customers", icon: "users" },
       { href: "/dashboard/program", label: "Loyalty program", icon: "sparkle" },
+      { href: "/dashboard/features", label: "Features", icon: "plus" },
       { href: "/dashboard/wallet", label: "Wallet cards", icon: "gift" },
       { href: "/dashboard/gift-cards", label: "Gift cards & credit", icon: "card" },
       { href: "/dashboard/segments", label: "Segments", icon: "filter" },
@@ -29,6 +30,7 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
   {
     section: "Marketing",
     items: [
+      { href: "/dashboard/offers", label: "Offers", icon: "message" },
       { href: "/dashboard/automations", label: "Automations", icon: "zap" },
       { href: "/dashboard/messages", label: "Messages", icon: "mail" },
     ],

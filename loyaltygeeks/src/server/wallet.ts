@@ -7,6 +7,7 @@ import { db, schema } from "@/db";
 import { currencySymbol, nextRewardText, rewardOptions, tierFor, type RewardOption } from "@/lib/loyalty";
 import { appUrl } from "@/server/messaging";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { getCardExtras, getFeatures, nearbyExtras, shortDate, type CardExtras } from "@/server/features";
 import { PASS_IMAGES } from "@/server/wallet-images";
 import { getCardDesign, getCardImageFiles, hexToRgb, APPLE_IMAGE_NAMES, DEFAULT_DESIGN, type CardDesign } from "@/server/card-design";
 
@@ -24,7 +25,7 @@ import { getCardDesign, getCardImageFiles, hexToRgb, APPLE_IMAGE_NAMES, DEFAULT_
 
 type Customer = typeof schema.customers.$inferSelect;
 type Org = typeof schema.organizations.$inferSelect;
-export type CardData = { customer: Customer; org: Org; rewards: RewardOption[]; design?: CardDesign };
+export type CardData = { customer: Customer; org: Org; rewards: RewardOption[]; design?: CardDesign; /** Optional features that are on for this business. */ extras?: CardExtras };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID.test(s);
@@ -149,14 +150,15 @@ export async function getCardData(customerId: string): Promise<CardData | null> 
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.customers.orgId))
     .where(eq(schema.customers.id, customerId));
   if (!row) return null;
-  const [design, menu] = await Promise.all([
+  const [design, extras, menu] = await Promise.all([
     getCardDesign(row.org.id),
+    getCardExtras(row.org, row.customer),
     db
       .select()
       .from(schema.rewards)
       .where(and(eq(schema.rewards.orgId, row.org.id), eq(schema.rewards.active, true))),
   ]);
-  return { ...row, rewards: rewardOptions(row.org, menu), design };
+  return { ...row, rewards: rewardOptions(row.org, menu), design, extras };
 }
 
 export function cardSummary({ customer, org, rewards }: CardData) {
@@ -177,6 +179,22 @@ export function cardSummary({ customer, org, rewards }: CardData) {
   };
 }
 
+const offerLine = (o: { title: string; expiresAt: Date }) => `${o.title} (until ${shortDate(o.expiresAt)})`;
+
+/** The optional features as short lines for the wallet cards, in the order they matter. */
+function extraLines(data: CardData): { id: string; label: string; value: string }[] {
+  const x = data.extras;
+  if (!x) return [];
+  return [
+    ...(x.stamps
+      ? [{ id: "stamps", label: "Stamp card", value: x.stamps.ready ? `${x.stamps.reward} ready!` : `${x.stamps.have} of ${x.stamps.needed} stamps to ${x.stamps.reward}` }]
+      : []),
+    ...(x.vip?.expiresAt ? [{ id: "vip", label: x.vip.name, value: `Until ${shortDate(x.vip.expiresAt)}${x.vip.perk ? `. ${x.vip.perk}` : ""}` }] : []),
+    ...(x.boost ? [{ id: "boost", label: "Extra points", value: x.boost.text }] : []),
+    ...(x.challenges.length ? [{ id: "challenges", label: "Challenges", value: x.challenges.map((c) => `${c.name}: ${c.label}`).join("\n") }] : []),
+  ];
+}
+
 // ---------- Apple Wallet ----------
 
 /** Shared secret the iPhone sends back when it registers or fetches the pass (Apple needs 16+ chars). */
@@ -193,6 +211,13 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
   const d = data.design ?? DEFAULT_DESIGN;
   const serviceUrl = appUrl("/api/wallet/apple");
   const hasBanner = d.images.some((n) => n.startsWith("strip"));
+  const x = data.extras;
+  const offer = x?.offers?.[0];
+  // The short versions on the front, where Apple fits four small fields at most.
+  const front = [
+    ...(offer ? [{ key: "offerFront", label: "OFFER", value: offer.title }] : []),
+    ...(x?.stamps ? [{ key: "stampsFront", label: "STAMPS", value: x.stamps.ready ? "Free one ready" : `${x.stamps.have} / ${x.stamps.needed}` }] : []),
+  ];
   const balanceField = { key: "balance", label: "POINTS", value: s.balance, changeMessage: "You now have %@ points" };
   return {
     formatVersion: 1,
@@ -215,6 +240,8 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
         altText: `Member ${s.member}`,
       },
     ],
+    // Shows the card on the lock screen near these places.
+    ...(x?.nearby && { locations: x.nearby.places.map((p) => ({ latitude: p.lat, longitude: p.lng, relevantText: x.nearby!.message })) }),
     storeCard: {
       headerFields: s.tier
         ? [{ key: "tier", label: "TIER", value: s.tier, changeMessage: "You're now %@!" }]
@@ -228,7 +255,7 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
               balanceField,
               { key: "reward", label: "NEXT REWARD", value: s.nextReward, changeMessage: "%@" },
             ],
-            auxiliaryFields: [{ key: "name", label: "NAME", value: s.name }],
+            auxiliaryFields: [...(front.length < 2 ? [{ key: "name", label: "NAME", value: s.name }] : []), ...front],
           }
         : {
             primaryFields: [balanceField],
@@ -236,8 +263,22 @@ export function applePassJson(data: CardData, cfg: { passTypeId: string; teamId:
               { key: "name", label: "NAME", value: s.name },
               { key: "reward", label: "NEXT REWARD", value: s.nextReward, changeMessage: "%@" },
             ],
+            ...(front.length && { auxiliaryFields: front }),
           }),
       backFields: [
+        // Always there while offers are on: iPhones only announce a change to a field the card
+        // already had. Only people who agreed to offers get the announcement.
+        ...(x?.offers
+          ? [
+              {
+                key: "offer",
+                label: "Latest offer",
+                value: offer ? offerLine(offer) : "No offers right now",
+                ...(offer && data.customer.marketingOptIn && { changeMessage: "%@" }),
+              },
+            ]
+          : []),
+        ...extraLines(data).map((l) => ({ key: l.id, label: l.label, value: l.value })),
         ...(s.tierLine ? [{ key: "tierLine", label: "Your tier", value: s.tierLine }] : []),
         { key: "how", label: "How it works", value: s.howItWorks },
         { key: "link", label: "Your card", value: cardUrl(data.customer.id) },
@@ -457,6 +498,8 @@ export function googleLoyaltyClass(data: CardData, issuerId: string) {
         contentDescription: { defaultValue: { language: "en-US", value: `${data.org.name}` } },
       },
     }),
+    // Google sends its own "nearby" notification around these places.
+    ...(data.extras?.nearby && { merchantLocations: data.extras.nearby.places.map((p) => ({ latitude: p.lat, longitude: p.lng })) }),
     hexBackgroundColor: d.backgroundColor,
     reviewStatus: "UNDER_REVIEW",
   };
@@ -472,6 +515,8 @@ function googleObjectFields(data: CardData) {
     textModulesData: [
       ...(s.tier ? [{ id: "tier", header: "Tier", body: s.tierLine ? `${s.tier} · ${s.tierLine}` : s.tier }] : []),
       { id: "reward", header: "Next reward", body: s.nextReward },
+      ...(data.extras?.offers ?? []).slice(0, 3).map((o, i) => ({ id: `offer${i}`, header: "Offer", body: offerLine(o) })),
+      ...extraLines(data).map((l) => ({ id: l.id, header: l.label, body: l.value })),
       { id: "how", header: "How it works", body: s.howItWorks },
     ],
   };
@@ -551,7 +596,8 @@ export async function updateGoogleClass(orgId: string) {
   if (!cfg) return;
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, orgId));
   if (!org) return;
-  const data = { org, design: await getCardDesign(orgId) } as CardData;
+  const nearby = nearbyExtras((await getFeatures(orgId)).nearby);
+  const data = { org, design: await getCardDesign(orgId), extras: { nearby } } as CardData;
   const cls = googleLoyaltyClass(data, cfg.issuerId);
   const token = await googleAccessToken();
   const res = await fetch(`https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(cls.id)}`, {
@@ -561,6 +607,28 @@ export async function updateGoogleClass(orgId: string) {
   });
   // 404: no customer has saved a Google card yet, so the design is created on first save.
   if (!res.ok && res.status !== 404) console.error(`[wallet] Google card design update failed (${res.status})`);
+}
+
+/**
+ * Put a new offer on one customer's saved wallet cards. iPhones announce it through the changed
+ * "Latest offer" field, Android through a message. People who didn't agree to offers get no alert.
+ */
+export async function announceOfferOnCard(
+  customer: Pick<Customer, "id" | "orgId" | "marketingOptIn" | "googleWalletAt">,
+  offer: { id: string; title: string; body: string },
+) {
+  await db.update(schema.customers).set({ walletUpdatedAt: sql`now()` }).where(eq(schema.customers.id, customer.id));
+  await syncWalletCard(customer.id);
+  const cfg = googleConfig();
+  if (!cfg || !customer.googleWalletAt || !customer.marketingOptIn) return;
+  const objectId = `${cfg.issuerId}.lg-${customer.id}`;
+  const res = await fetch(`https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objectId)}/addMessage`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${await googleAccessToken()}`, "content-type": "application/json" },
+    // Google allows three of these alerts per card in 24 hours.
+    body: JSON.stringify({ message: { id: offer.id, header: offer.title, body: offer.body || "Show your card to use it.", messageType: "TEXT_AND_NOTIFY" } }),
+  });
+  if (!res.ok && res.status !== 404) console.error(`[wallet] Google offer message failed (${res.status})`);
 }
 
 export async function markGoogleCardIssued(customerId: string) {

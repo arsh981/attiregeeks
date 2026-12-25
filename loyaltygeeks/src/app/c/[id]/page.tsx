@@ -1,6 +1,8 @@
 import Link from "next/link";
 import QRCode from "qrcode";
+import { CardExtrasView } from "@/components/card-extras";
 import { WalletButtons } from "@/components/wallet-buttons";
+import { appUrl } from "@/server/messaging";
 import { cardImageUrl, cardSummary, getCardData, scanUrl, verifyCardToken, walletStatus } from "@/server/wallet";
 
 /** A customer's loyalty card: points, progress to the next reward, QR code and wallet buttons. */
@@ -70,6 +72,10 @@ export default async function CardPage({ params, searchParams }: PageProps<"/c/[
             <p className="mt-4 text-xs text-slate-400">Tip: bookmark this page or add it to your home screen.</p>
           )}
         </div>
+
+        {data.extras && (
+          <CardExtrasView extras={data.extras} orgName={org.name} inviteUrl={appUrl(`/s/${org.slug}/join?ref=${s.member}`)} />
+        )}
 
         {(rewards.length > 1 || s.tierLine) && (
           <div className="mt-4 rounded-3xl bg-white p-6 shadow-card ring-1 ring-slate-900/5">

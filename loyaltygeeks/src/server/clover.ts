@@ -1,7 +1,6 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { tierFor } from "@/lib/loyalty";
 import {
   cloverHosts,
   cloverOrderPoints,
@@ -13,6 +12,8 @@ import {
   type CloverRegion,
 } from "@/lib/clover";
 import { applyPoints, recordVisit, upsertCustomer } from "./customers";
+import { afterPurchase, undoPurchaseBonuses } from "./extras";
+import { earnBonusPct } from "./features";
 import { orgHasAccess, setFreeViaClover } from "./platform";
 import { appUrl } from "./messaging";
 
@@ -337,9 +338,13 @@ export async function applyCloverOrder(input: {
     if (rec.customerId && rec.customerId !== customer.id && awarded > 0) {
       await takeBack(tx, org.id, rec.customerId, conn.locationId, order?.id ?? null, awarded, "Clover POS: moved to another customer");
       awarded = 0;
+      if (order) await undoPurchaseBonuses(tx, order.id);
+    } else if (order && earnable === 0) {
+      await undoPurchaseBonuses(tx, order.id);
     }
 
-    const bonusPct = order ? rec.tierBonusPct : (tierFor(customer.lifetimePoints, org.tiers).tier?.bonusPct ?? 0);
+    // Tier, VIP and double points as they were at the sale, so a later refund uses the same rate.
+    const bonusPct = order ? rec.tierBonusPct : await earnBonusPct(tx, org, customer);
     const target = cloverOrderPoints(earnable, org.pointsPerDollar, bonusPct);
     const diff = target - awarded;
 
@@ -398,6 +403,7 @@ export async function applyCloverOrder(input: {
         updatedAt: sql`now()`,
       })
       .where(eq(schema.cloverOrders.id, rec.id));
+    if (order && earnable > 0) await afterPurchase(tx, order.id);
     return { points: diff, customerId: customer.id, skipped: null };
   });
 }
