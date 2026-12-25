@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_THEME, getTheme, mergeTheme, saveTheme } from "@/server/theme";
+import { COLLECTION_BANNERS } from "@/lib/collection-banners";
+import { COLLECTIONS } from "@/lib/collections";
+import { hasCutout } from "@/components/hung-garment";
+import { bannerFor, DEFAULT_THEME, getTheme, mergeTheme, saveTheme } from "@/server/theme";
 import { uploadKey } from "@/server/media";
 import { themeFromForm } from "@/app/admin/theme/actions";
 import { resetDb } from "./helpers";
@@ -67,6 +70,35 @@ describe("theme settings", () => {
     const f = new FormData();
     f.set("hero.rail", "[]");
     expect((await themeFromForm(f)).hero.rail).toEqual(DEFAULT_THEME.hero.rail);
+  });
+
+  it("saves only the collection banners that were changed, and falls back to the originals", async () => {
+    const f = new FormData();
+    f.set("banner.faith.line", "Trust God.");
+    f.set("banner.gym-hoodies.line", COLLECTION_BANNERS["gym-hoodies"].line);
+    f.set("banner.love-hoodies.line", "");
+    f.set("banner.love-hoodies.image", "/uploads/theme/1-love.jpg");
+    await saveTheme(await themeFromForm(f));
+    const theme = await getTheme();
+    expect(Object.keys(theme.banners.changed).sort()).toEqual(["faith", "love-hoodies"]);
+    expect(bannerFor(theme, "faith")).toEqual({ ...COLLECTION_BANNERS.faith, line: "Trust God.", image: undefined });
+    expect(bannerFor(theme, "love-hoodies")).toMatchObject({ line: COLLECTION_BANNERS["love-hoodies"].line, image: "/uploads/theme/1-love.jpg" });
+    expect(bannerFor(theme, "hoodies")).toBeNull();
+
+    f.set("banners.show", "hide");
+    await saveTheme(await themeFromForm(f));
+    expect(bannerFor(await getTheme(), "faith")).toBeNull();
+  });
+
+  it("has a banner for every collection, with a cut-out for everything on its rail", () => {
+    for (const c of COLLECTIONS) {
+      const banner = COLLECTION_BANNERS[c.slug];
+      expect(banner?.image || banner?.rail?.length, c.slug).toBeTruthy();
+      for (const [handle, colour] of banner.rail ?? []) {
+        expect(hasCutout(handle, colour), `${handle} ${colour}`).toBe(true);
+        expect(c.handles).toContain(handle);
+      }
+    }
   });
 
   it("names uploads safely and refuses other file types", () => {

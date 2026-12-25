@@ -3,6 +3,7 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
+import { COLLECTION_BANNERS, type CollectionBanner } from "@/lib/collection-banners";
 
 /**
  * The homepage look, edited by the owner in /admin/theme and stored in the settings table.
@@ -37,6 +38,8 @@ export const themeSchema = z.object({
   offer: z.object({ show: z.boolean(), percent: z.number().int().min(1).max(50) }),
   featured: z.object({ title: short, handles: z.array(short).max(24), count: z.number().int().min(1).max(24), buttonText: short, buttonLink: link }),
   collections: z.object({ title: short, tiles: z.array(tileSchema).max(9) }),
+  /** Collection page banners the owner changed, by collection slug. Anything blank or missing uses lib/collection-banners.ts. */
+  banners: z.object({ show: z.boolean(), changed: z.record(short, z.object({ line: short, image: link })) }),
   // Tracking IDs go into an inline script, so only their exact shapes are accepted. "off" turns one off.
   tracking: z.object({
     ga: z.string().trim().regex(/^(G-[A-Z0-9]{4,20}|off)$/i, "Google Analytics ID looks like G-XXXXXXX (or off)"),
@@ -87,9 +90,18 @@ export const DEFAULT_THEME: Theme = {
       { slug: "motivational-hoodies", title: "Motivational Hoodies", image: "" },
     ],
   },
+  banners: { show: true, changed: {} },
   // The IDs from the old Shopify store.
   tracking: { ga: "G-1V0C74P3Y6", ads: "AW-17501535170", meta: "2000468010712008" },
 };
+
+/** A collection's banner with the owner's changes, or null when it has none or banners are off. */
+export function bannerFor(theme: Theme, slug: string): CollectionBanner | null {
+  const original = COLLECTION_BANNERS[slug];
+  if (!theme.banners.show || !original) return null;
+  const changed = theme.banners.changed[slug];
+  return { ...original, line: changed?.line || original.line, image: changed?.image || original.image };
+}
 
 /** Saved values over the defaults. Blank text falls back; lists (featured picks, tiles, points) are kept as saved. */
 type EnvDefaults = Partial<{ desktopVideo: string; mobileVideo: string; announcement: string; ga: string; ads: string; meta: string }>;

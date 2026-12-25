@@ -266,6 +266,30 @@ html:has(.size-guide[open]) { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .rail-photo, .hero-rail a:hover { animation: none; } }
 
+/* ---------- Collection banners: the name and a short line, beside clothes on the rail or a photo ---------- */
+.collection-banner { --tone: #dfd9cf; position: relative; display: grid; grid-template: 100% / minmax(0, 1fr) auto; height: clamp(300px, 27vw, 380px); overflow: hidden; border-radius: 18px; background: var(--tone); }
+.collection-banner[data-tone="gold"] { --tone: #e5dbc4; }
+.collection-banner[data-tone="clay"] { --tone: #e3cfc0; }
+.collection-banner[data-tone="rose"] { --tone: #e4d0cb; }
+.collection-banner[data-tone="sage"] { --tone: #d2d6c4; }
+.collection-banner[data-tone="slate"] { --tone: #cdd2d2; }
+.collection-banner-text { align-self: end; padding: 0 32px 36px 40px; }
+.collection-banner-photo { width: min(50vw, 680px); height: 100%; object-fit: cover; object-position: 50% 30%; }
+.collection-banner .shop-heading { font-size: clamp(2rem, 4.4vw, 4rem); }
+.collection-banner .hero-rail { --g: clamp(130px, 16.5vw, 230px); position: static; background: none; }
+.collection-banner .hero-rail::before { top: calc(30px - var(--g) * 0.0175); }
+.collection-banner .hero-rail ul { height: 100%; padding: 20px 28px 0 0; overflow: visible; cursor: auto; }
+@media (max-width: 1023px) { .collection-banner .hero-rail { --g: 130px; } .collection-banner .shop-heading { font-size: 1.65rem; } }
+@media (max-width: 749px) {
+  .collection-banner .shop-heading { font-size: 2.25rem; }
+  .collection-banner { grid-template: auto / minmax(0, 1fr); height: auto; }
+  .collection-banner-text { padding: 22px 20px 26px; }
+  .collection-banner-photo { order: -1; width: 100%; height: auto; aspect-ratio: 3 / 2; }
+  .collection-banner .hero-rail { --g: 29vw; order: -1; }
+  .collection-banner .hero-rail::before { top: calc(26px - var(--g) * 0.0175); }
+  .collection-banner .hero-rail ul { height: auto; justify-content: center; padding: 16px 0 0; }
+}
+
 /* Ask Ayra launcher */
 .ayra-orb { background: var(--color-bark); color: var(--color-paper); box-shadow: 0 6px 20px rgb(60 50 35 / 0.22); transition: background-color 0.2s; }
 .ayra-orb:hover { background: #47433d; }
@@ -373,6 +397,11 @@ body:has(> .shop[data-look="night"]) { background: #060918; }
   .shop[data-look="night"] .site-header.is-scrolled > div { padding-top: 10px; padding-bottom: 10px; }
   .shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 105px; }
 }
+
+.shop[data-look="night"] .collection-banner { border: 1px solid var(--shop-line); background: linear-gradient(90deg, var(--color-night-900) 15%, color-mix(in srgb, var(--tone) 55%, var(--color-night-700))); }
+.shop[data-look="night"] .collection-banner .shop-heading { font-size: clamp(1.6rem, 2.7vw, 2.4rem); }
+@media (min-width: 750px) { .shop[data-look="night"] .collection-banner .hero-rail { --g: clamp(135px, 14vw, 195px); } }
+@media (max-width: 749px) { .shop[data-look="night"] .collection-banner { background: linear-gradient(color-mix(in srgb, var(--tone) 45%, var(--color-night-700)), var(--color-night-900) 70%); } }
 
 /* The new visitor offer (offer-bar.tsx) slides up from the bottom. */
 .offer-bar { animation: offer-in 0.45s ease-out; }
