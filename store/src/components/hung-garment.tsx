@@ -28,6 +28,8 @@ const READY: Record<string, Ready> = {
   "attiregeeks-romantic-blossom|Military Green": { image: "/media/banners/romantic-blossom-military-green.webp", neck: NECKS.cropped, crop: [0.4, 13.8, 96.8] },
   "attiregeeks-original-crop-hoodie|Storm": { image: "/media/banners/original-crop-hoodie-storm.webp", neck: NECKS.cropped, crop: [0.7, 13.5, 98.8] },
   "attiregeeks-original-stay-weird-edition|Black": { image: "/media/banners/original-stay-weird-edition-black.webp", neck: NECKS.cropped, crop: [0.7, 13.5, 98.8] },
+  "attiregeeks-premium-button-shirt|Black": { image: "/media/banners/button-shirt-black.webp", hang: [50, 7.1], crop: [2.2, 5.8, 95.2] },
+  "attiregeeks-button-shirt|White": { image: "/media/banners/button-shirt-white.webp", hang: [50, 5.9], crop: [2.2, 5.8, 95.2] },
   "blessed-t-shirt|Oxblood Black": { image: "/media/banners/blessed-t-shirt-oxblood-black.webp", neck: NECKS.staple, crop: [4.9, 2.8, 90.2] },
   "holy-spirit-hoodie|Dusty Rose": { image: "/media/banners/holy-spirit-hoodie-dusty-rose.webp", neck: NECKS.hoodUp, crop: [11.9, 1.9, 75.9] },
   "holy-spirit-hoodie|Navy Blazer": { image: "/media/banners/holy-spirit-hoodie-navy-blazer.webp", neck: NECKS.hoodUp, crop: [11.9, 1.9, 75.9] },

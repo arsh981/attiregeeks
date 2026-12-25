@@ -1,6 +1,7 @@
 /**
  * The banner on top of each collection page: a short line, and either clothes from the collection on the
  * wardrobe rail or a photo. The owner can change the line and add a photo in /admin/theme.
+ * No faces in the original photos (Arsh, Dec 2026).
  */
 export type CollectionBanner = {
   line: string;
@@ -26,7 +27,7 @@ export const COLLECTION_BANNERS: Record<string, CollectionBanner> = {
     line: "The hoodie you reach for first, with a quiet reminder: Believe in God.",
     rail: [["attiregeeks-originals-hoodie", "Charcoal Melange"], ["attiregeeks-i-am-the-danger-edition", "Burgundy"], ["attiregeeks-originals", "White"]],
   },
-  "men-buttoned-essentials-shirts": { line: "For the days you want to look sharp and still feel like yourself.", image: "/media/banners/button-up.webp" },
+  "men-buttoned-essentials-shirts": { line: "For the days you want to look sharp and still feel like yourself.", rail: [["attiregeeks-premium-button-shirt", "Black"], ["attiregeeks-button-shirt", "White"]] },
   "men-s-sweatshirts-street-ready-comfort-attiregeeks": {
     line: "Soft, simple layers for cool days and slow mornings.",
     rail: [["attiregeeks-premium-sweatshirt", "Vintage Black"], ["attiregeeks-premium-sweatshirt", "Latte"], ["attiregeeks-premium-sweatshirt", "Forest Green"]],
