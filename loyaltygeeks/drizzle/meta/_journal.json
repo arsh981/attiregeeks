@@ -99,6 +99,13 @@
       "when": 1798020000000,
       "tag": "0013_free_via_clover",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798177518297,
+      "tag": "0016_loyalty_extras",
+      "breakpoints": true
     }
   ]
 }

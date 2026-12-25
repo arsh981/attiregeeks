@@ -33,6 +33,9 @@ export const ACTION_LABELS: Record<StaffAction, string> = {
   credit_add: "Store credit added",
   credit_spend: "Store credit spent",
   review_request: "Review request",
+  offer_use: "Offer used",
+  stamp_redeem: "Stamp card reward",
+  vip_sell: "VIP membership sold",
 };
 
 /** Largest single amount staff can enter at the till: catches typos like 12500 for 125.00. */
