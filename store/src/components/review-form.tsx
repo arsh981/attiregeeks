@@ -8,7 +8,7 @@ export function ReviewForm({ token, handle, title, defaultName }: { token: strin
   const [state, action, pending] = useActionState(reviewAction, null);
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
-  if (state?.ok) return <p className="text-sm text-neon-sky">Thanks for reviewing {title}! It&apos;ll appear on the store once we&apos;ve checked it.</p>;
+  if (state?.ok) return <p className="text-sm text-bark">Thanks for reviewing {title}! It&apos;ll appear on the store once we&apos;ve checked it.</p>;
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="token" value={token} />
@@ -25,19 +25,19 @@ export function ReviewForm({ token, handle, title, defaultName }: { token: strin
             aria-label={`${n} star${n === 1 ? "" : "s"}`}
             onClick={() => setRating(n)}
             onMouseEnter={() => setHover(n)}
-            className={`text-2xl leading-none ${n <= (hover || rating) ? "text-yellow-300" : "text-white/25"}`}
+            className={`text-2xl leading-none ${n <= (hover || rating) ? "text-bark" : "text-bark/25"}`}
           >
             ★
           </button>
         ))}
       </div>
-      <input name="title" maxLength={120} placeholder="Title (optional)" aria-label="Review title" className="field-dark w-full" />
-      <textarea name="body" required minLength={3} maxLength={4000} rows={3} placeholder="How's the fit, feel and print?" aria-label="Your review" className="field-dark w-full" />
-      <input name="name" maxLength={60} defaultValue={defaultName} placeholder="Name shown with your review" aria-label="Your name" className="field-dark w-full" />
-      <button disabled={pending} className="btn-neon px-5 py-2">
+      <input name="title" maxLength={120} placeholder="Title (optional)" aria-label="Review title" className="shop-field w-full" />
+      <textarea name="body" required minLength={3} maxLength={4000} rows={3} placeholder="How's the fit, feel and print?" aria-label="Your review" className="shop-field w-full" />
+      <input name="name" maxLength={60} defaultValue={defaultName} placeholder="Name shown with your review" aria-label="Your name" className="shop-field w-full" />
+      <button disabled={pending} className="btn-shop px-5 py-2">
         {pending ? "Sending…" : "Post review"}
       </button>
-      {state && !state.ok && <p className="text-sm text-red-300">{state.error}</p>}
+      {state && !state.ok && <p className="text-sm text-red-700">{state.error}</p>}
     </form>
   );
 }

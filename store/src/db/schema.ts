@@ -98,6 +98,10 @@ export const orders = sqliteTable(
     subtotalCents: integer("subtotal_cents").notNull(),
     shippingCents: integer("shipping_cents").notNull().default(0),
     manualShippingCents: integer("manual_shipping_cents").notNull().default(0), // part of shipping for hand-shipped items
+    // The shopper's discount code: item prices and the subtotal are before it, the total is after it
+    discountCode: text("discount_code"),
+    discountPercent: integer("discount_percent").notNull().default(0),
+    discountCents: integer("discount_cents").notNull().default(0),
     totalCents: integer("total_cents").notNull(),
     // What the customer actually paid if Stripe converted to their currency
     paidAmount: integer("paid_amount"),
@@ -116,6 +120,7 @@ export const orders = sqliteTable(
     index("orders_payment_intent").on(t.stripePaymentIntentId),
     index("orders_customer").on(t.customerId),
     index("orders_email").on(t.email),
+    index("orders_discount_code").on(t.discountCode),
   ],
 );
 
@@ -191,6 +196,26 @@ export const subscribers = sqliteTable(
     resendSyncedAt: ts("resend_synced_at"),
   },
   (t) => [index("subscribers_created").on(t.createdAt)],
+);
+
+/**
+ * Discount codes. With an email: a new visitor's personal code, good for one first order (server/discounts.ts).
+ * Without: the owner's own, made in /admin/discounts. A paid order that carries the code counts as a use.
+ */
+export const discountCodes = sqliteTable(
+  "discount_codes",
+  {
+    code: text("code").primaryKey(), // upper case
+    email: text("email"), // lower case
+    percent: integer("percent").notNull(),
+    active: bool("active").notNull().default(true),
+    minCents: integer("min_cents").notNull().default(0), // smallest subtotal it works on
+    maxUses: integer("max_uses"), // null = no limit
+    endsAt: ts("ends_at"),
+    emailedAt: ts("emailed_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("discount_codes_email").on(t.email), index("discount_codes_emailed").on(t.emailedAt)],
 );
 
 /** Simple content pages (About, FAQ, policies). Body is plain text; blank lines start new paragraphs. */

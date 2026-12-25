@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { verifyPassword } from "@/lib/auth-hash";
 import { createBusiness } from "@/server/onboarding";
-import { createPasswordResetLink, findSetupToken, recoverAdminLogin, redeemSetupToken } from "@/server/platform";
+import { changeOwnPassword, createPasswordResetLink, findSetupToken, recoverAdminLogin, redeemSetupToken } from "@/server/platform";
 
 const newOwner = async () => {
   const email = `reset-${randomUUID()}@test.dev`;
@@ -32,6 +32,23 @@ describe("password reset", () => {
     const { email } = await newOwner();
     for (let i = 0; i < 3; i++) expect(await createPasswordResetLink(email)).not.toBeNull();
     expect(await createPasswordResetLink(email)).toBeNull();
+  });
+
+  it("lets someone change their own password, ending other logins and unused links", async () => {
+    const { email, userId } = await newOwner();
+    await db.insert(schema.sessions).values({ id: `s-${randomUUID()}`, userId, expiresAt: new Date(Date.now() + 86_400_000) });
+    const link = (await createPasswordResetLink(email))!;
+    await expect(changeOwnPassword(userId, "wrong-one", "brandnewpass1")).rejects.toThrow(/current password/);
+    await expect(changeOwnPassword(userId, "oldpassword1", "short")).rejects.toThrow(/8 characters/);
+    await expect(changeOwnPassword(userId, "oldpassword1", "oldpassword1")).rejects.toThrow(/different/);
+    expect(await db.select().from(schema.sessions).where(eq(schema.sessions.userId, userId))).toHaveLength(1);
+
+    await changeOwnPassword(userId, "oldpassword1", "brandnewpass1");
+    const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
+    expect(await verifyPassword("brandnewpass1", u.passwordHash)).toBe(true);
+    expect(await verifyPassword("oldpassword1", u.passwordHash)).toBe(false);
+    expect(await db.select().from(schema.sessions).where(eq(schema.sessions.userId, userId))).toHaveLength(0);
+    expect(await findSetupToken(link.token)).toBeNull();
   });
 
   it("lets a platform admin recover with the recovery code only", async () => {

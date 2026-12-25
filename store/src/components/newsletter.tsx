@@ -8,20 +8,20 @@ export function Newsletter({ brandName }: { brandName: string }) {
   const [state, action, pending] = useActionState(subscribeAction, null);
   return (
     <div className="md:justify-self-end">
-      <h2 className="font-display text-base font-bold text-white">Subscribe to stay updated - {brandName}</h2>
+      <h2 className="text-base font-medium text-bark">Subscribe to stay updated - {brandName}</h2>
       {state?.ok ? (
-        <p className="mt-4 text-sm text-neon-sky">Thanks, you&apos;re on the list.</p>
+        <p className="mt-4 text-sm text-bark">Thanks, you&apos;re on the list.</p>
       ) : (
         <form action={action} className="mt-4 flex max-w-sm gap-2">
-          <input name="email" type="email" required placeholder="Email" aria-label="Email" className="field-dark" />
+          <input name="email" type="email" required placeholder="Email" aria-label="Email" className="shop-field" />
           {/* Bots fill every field; people never see this one. */}
           <input name="company" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
-          <button disabled={pending} className="btn-neon px-4 py-2" aria-label="Subscribe">
+          <button disabled={pending} className="btn-shop px-4 py-2" aria-label="Subscribe">
             →
           </button>
         </form>
       )}
-      {state && !state.ok && <p className="mt-2 text-sm text-red-300">{state.error}</p>}
+      {state && !state.ok && <p className="mt-2 text-sm text-red-700">{state.error}</p>}
     </div>
   );
 }

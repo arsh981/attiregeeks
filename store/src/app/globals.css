@@ -2,13 +2,13 @@
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-montserrat), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-figtree: var(--font-figtree-face), ui-sans-serif, system-ui, sans-serif;
+  --font-title: var(--font-marcellus), Georgia, serif;
 }
 
 /*
- * ink/accent are used by the admin (light). The night/neon colours are the
- * storefront look, matched to the AttireGeeks Shopify theme: near-black navy,
- * cyan to purple gradients and gold prices.
+ * ink/accent and night/neon/gold are used by the admin.
+ * paper, tile, bark, mute and line are the storefront: warm stone, clean and calm.
  */
 @theme {
   --color-ink: #0b0b0c;
@@ -28,6 +28,13 @@
   --color-neon-purple: #9b7cf6;
   --color-gold: #f5c443;
   --color-whatsapp: #25d366;
+
+  --color-paper: #f3f1ed;
+  --color-tile: #e9e5df;
+  --color-sand: #e4dfd7;
+  --color-line: #d3cdc4;
+  --color-mute: #696259;
+  --color-bark: #2c2a27;
 }
 
 ::selection { background: var(--color-accent-100); }
@@ -42,145 +49,82 @@
 .prose-store { overflow-wrap: anywhere; }
 .prose-store img, .prose-store video, .prose-store iframe { max-width: 100%; height: auto; }
 .prose-store pre { white-space: pre-wrap; }
-.prose-store td, .prose-store th { border: 1px solid rgb(255 255 255 / 0.12); padding: 0.35em 0.7em; text-align: center; }
+.prose-store td, .prose-store th { border: 1px solid var(--color-line); padding: 0.35em 0.7em; text-align: center; }
 
-/* ---------- Storefront (dark neon) ---------- */
+/* ---------- Storefront (soft stone) ---------- */
 
+body:has(> .shop) { background: var(--color-paper); }
 .shop {
   overflow-x: clip;
-  --shop-line: rgb(79 140 255 / 0.28);
-  color: #e8ecff;
-  /* The animated star sky (components/starfield.tsx) shows through from behind. */
-  background: transparent;
   isolation: isolate;
+  font-family: var(--font-figtree);
+  color: var(--color-bark);
+  background: var(--color-paper);
 }
+.shop .prose-store { color: var(--color-mute); }
+.shop .prose-store strong, .shop .prose-store h2, .shop .prose-store h3 { color: var(--color-bark); }
 
-/* Live theme's ag_starfield section: fixed sky with two soft neon glows. */
-.ag-sky {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(900px 600px at 12% 8%, rgba(79, 195, 255, 0.1), transparent 65%),
-    radial-gradient(900px 700px at 88% 92%, rgba(122, 107, 255, 0.133), transparent 65%),
-    #060918;
+/* In a layer, so utility classes (px-4, text-xs…) can still adjust these. */
+@layer components {
+  .shop-wide { max-width: 1360px; }
+  .shop-label { font-size: 14px; font-weight: 500; color: var(--color-bark); }
+  .price { color: var(--color-bark); }
+  .shop-heading { font-family: var(--font-title); line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
+
+  .btn-shop, .btn-shop-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-bark);
+    padding: 0.85rem 1.75rem;
+    font-weight: 500;
+    font-size: 0.95rem;
+    line-height: 1.3;
+    transition: background-color 0.2s, color 0.2s, opacity 0.2s;
+  }
+  .btn-shop { background: var(--color-bark); color: var(--color-paper); }
+  .btn-shop:hover { background: #47433d; }
+  .btn-shop:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-shop-outline { color: var(--color-bark); }
+  .btn-shop-outline:hover { background: var(--color-bark); color: var(--color-paper); }
+
+  /* A quiet box: reviews, order status, checkout, forms. */
+  .shop-card, .shop-panel { border-radius: 18px; background: var(--color-tile); }
+  /* Things that open over the page: header menus, search, chat. */
+  .shop-pop { border-radius: 18px; border: 1px solid var(--color-line); background: var(--color-paper); box-shadow: 0 18px 40px -16px rgb(60 50 35 / 0.28); }
+
+  .shop-field { width: 100%; border-radius: 12px; border: 1px solid #a59d91; background: var(--color-paper); color: var(--color-bark); padding: 0.65rem 0.9rem; }
+  .shop-field::placeholder { color: var(--color-mute); }
 }
-.ag-sky canvas { width: 100%; height: 100%; display: block; }
+.shop :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--color-bark); outline-offset: 2px; }
 
-.shop .prose-store { color: rgb(220 226 255 / 0.85); }
-
-.font-display { font-family: var(--font-display); }
-
-.heading-neon {
-  font-family: var(--font-display);
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
-  color: #eef1ff;
-  text-shadow: 0 0 18px rgb(140 170 255 / 0.25);
-}
-
-.text-gradient {
-  background: linear-gradient(90deg, var(--color-neon-cyan), var(--color-neon-purple));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.btn-neon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  border-radius: 0.5rem;
-  padding: 0.85rem 1.5rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #06102a;
-  background: linear-gradient(90deg, var(--color-neon-sky), var(--color-neon-purple));
-  box-shadow: 0 0 22px rgb(90 170 255 / 0.45);
-  transition: box-shadow 0.2s, transform 0.2s, opacity 0.2s;
-}
-.btn-neon:hover { box-shadow: 0 0 32px rgb(120 150 255 / 0.7); transform: translateY(-1px); }
-.btn-neon:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-
-.btn-outline-neon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  border-radius: 0.5rem;
-  padding: 0.8rem 1.4rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-neon-sky);
-  border: 1.5px solid var(--color-neon-sky);
-  box-shadow: 0 0 14px rgb(90 190 255 / 0.3), inset 0 0 12px rgb(90 190 255 / 0.12);
-  transition: box-shadow 0.2s;
-}
-.btn-outline-neon:hover { box-shadow: 0 0 24px rgb(90 190 255 / 0.55), inset 0 0 14px rgb(90 190 255 / 0.2); }
-
-.card-neon {
-  overflow: hidden;
-  border-radius: 0.75rem;
-  border: 1px solid var(--shop-line);
-  background: linear-gradient(180deg, var(--color-night-800), var(--color-night-900));
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.02), 0 10px 30px rgb(0 0 0 / 0.35);
-}
-.card-glow { box-shadow: inset 0 -3px 0 var(--color-neon-cyan), 0 6px 18px -6px rgb(79 184 255 / 0.55); }
-
-.panel-neon {
-  border-radius: 1rem;
-  border: 1px solid rgb(90 160 255 / 0.4);
-  background: linear-gradient(180deg, rgb(17 26 68 / 0.85), rgb(8 12 36 / 0.9));
-  box-shadow: 0 0 40px rgb(70 120 255 / 0.18);
-}
-
-.field-dark {
-  width: 100%;
-  border-radius: 0.5rem;
-  border: 1px solid rgb(120 160 255 / 0.35);
-  background: var(--color-night-950);
-  color: #e8ecff;
-  padding: 0.65rem 0.75rem;
-}
-
-.logo-glow { filter: drop-shadow(0 0 10px rgb(170 210 255 / 0.55)); }
-/* The logo files are black; the live theme shows them white the same way. */
-.logo-white { filter: invert(1) brightness(2) drop-shadow(0 0 8px rgb(170 210 255 / 0.6)); }
-
-/* Show/hide the header menus on hover and keyboard focus, no JavaScript. */
-.menu-pop { display: none; }
-.menu:hover > .menu-pop,
-.menu:focus-within > .menu-pop { display: block; }
+/* Show/hide the header menus on hover and keyboard focus. */
+.menu-pop { display: none; opacity: 0; pointer-events: none; transition: opacity 0.2s ease-out, display 0.2s allow-discrete; }
+.menu:not([data-closed]):hover > .menu-pop,
+.menu:not([data-closed]):focus-within > .menu-pop { display: block; opacity: 1; pointer-events: auto; }
+/* After a link in it is clicked, a menu fades out (closeMenus in site-header.tsx). */
+.site-header details > :not(summary) { transition: opacity 0.2s ease-out; }
+.site-header details[data-closing] > :not(summary) { opacity: 0; pointer-events: none; }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* ---------- Wardrobe gallery (same look and motion as the Shopify theme) ---------- */
+/* ---------- Wardrobe gallery (same motion as the old Shopify theme) ---------- */
 .wd-stage {
-  isolation: isolate; position: relative; width: 100%; aspect-ratio: 10 / 9; border-radius: 14px; overflow: hidden; user-select: none;
-  background: radial-gradient(60% 50% at 50% 40%, rgba(255, 255, 255, 0.18), transparent 75%),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0, rgba(0, 0, 0, 0.05) 1px, transparent 1px, transparent 58px),
-    linear-gradient(#cdc8bf 0%, #c3bdb3 60%, #b6b0a5 100%);
-  border: 1px solid #a9a397;
-  box-shadow: #d6d2ca 0 0 0 6px inset, rgba(0, 0, 0, 0.12) 0 0 0 7px inset, rgba(0, 0, 0, 0.1) 24px 0 36px inset, rgba(0, 0, 0, 0.1) -24px 0 36px inset, rgba(0, 0, 0, 0.4) 0 8px 26px;
+  isolation: isolate; position: relative; width: 100%; aspect-ratio: 10 / 9; border-radius: 18px; overflow: hidden; user-select: none;
+  background: linear-gradient(#dfdad1, #d6d0c5);
 }
-.wd-stage::before { content: ""; position: absolute; left: 7px; right: 7px; top: 7px; height: 16px; background: linear-gradient(rgba(255, 255, 255, 0.35), transparent); filter: blur(2px); z-index: 0; }
-.wd-stage .wd-rod { position: absolute; left: 7px; right: 7px; height: 7px; border-radius: 4px; z-index: 1; background: linear-gradient(#fff, #c9ccd2 45%, #7a7f89); box-shadow: rgba(0, 0, 0, 0.3) 0 3px 6px; }
-.wd-stage .wd-rod::before, .wd-stage .wd-rod::after { content: ""; position: absolute; top: -6px; width: 10px; height: 18px; border-radius: 3px; background: linear-gradient(90deg, #80858f, #e2e4e8, #80858f); }
-.wd-stage .wd-rod::before { left: 4px; }
-.wd-stage .wd-rod::after { right: 4px; }
-.wd-stage .wd-shelf { position: absolute; left: 7px; right: 7px; bottom: 7px; height: 9%; z-index: 0; background: linear-gradient(#bbb5aa, #a39d91); border-top: 1px solid rgba(255, 255, 255, 0.5); box-shadow: rgba(0, 0, 0, 0.08) 0 -8px 20px; }
+.wd-stage .wd-rod { position: absolute; left: 0; right: 0; height: 7px; z-index: 1; background: linear-gradient(#c9c2b6, #8f877b 45%, #6d665b); box-shadow: rgb(60 50 35 / 0.22) 0 4px 6px; }
+.wd-stage .wd-shelf { position: absolute; left: 0; right: 0; bottom: 0; height: 9%; z-index: 0; background: #c9c2b6; }
 .wd-stage .wd-g { position: absolute; top: 0; left: 0; display: block; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 0; will-change: transform; -webkit-tap-highlight-color: transparent; }
-.wd-stage .wd-g:focus-visible { outline: 2px solid #ffc94d; outline-offset: 2px; }
+.wd-stage .wd-g:focus-visible { outline: 2px solid var(--color-bark); outline-offset: 2px; }
 .wd-stage .wd-sw { position: relative; display: block; width: 100%; height: 100%; transform-origin: 50% 0; }
-.wd-stage .wd-hanger { position: absolute; left: 22%; top: -4px; width: 56%; height: auto; z-index: 2; color: #eef0f3; filter: drop-shadow(rgba(0, 0, 0, 0.5) 0 1px 1px); }
-.wd-stage .wd-img { position: absolute; left: 0; z-index: 3; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; translate: 0 22px; transition: filter 0.45s, opacity 0.3s; filter: brightness(0.9) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
+.wd-stage .wd-hanger { position: absolute; left: 0; width: 100%; z-index: 2; pointer-events: none; }
+.wd-stage .wd-inside { z-index: 4; }
+.wd-stage .wd-hanger svg, .hero-rail .rail-garment svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(rgb(30 22 12 / 0.28) 1px 2px 1.5px); }
+.wd-stage .wd-img { position: absolute; left: 0; z-index: 3; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; transition: filter 0.45s, opacity 0.3s; filter: brightness(0.9) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
 .wd-stage .wd-g.wd-raw .wd-img { border-radius: 10px; }
 .wd-stage .wd-g:hover .wd-img { filter: brightness(0.97) drop-shadow(rgba(0, 0, 0, 0.22) 0 8px 10px); }
 .wd-stage .wd-g.wd-on .wd-img { filter: drop-shadow(rgba(0, 0, 0, 0.28) 0 14px 18px); }
@@ -189,12 +133,12 @@
 .wd-stage.wd-back .wd-g.wd-on.wd-hasb .wd-bk { opacity: 1; }
 .wd-stage.wd-turning .wd-on .wd-sw img { animation: wd-turn 0.5s ease-in-out; }
 .wd-stage.wd-loading .wd-g { opacity: 0; }
-.wd-stage .wd-hud { position: absolute; left: 18px; bottom: calc(9% + 14px); z-index: 200; padding: 6px 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.8); border: 1px solid #a9a397; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #5a5f6b; pointer-events: none; }
-.wd-stage .wd-hud b { color: #1b1f2e; }
-.wd-stage .wd-hint { position: absolute; right: 18px; bottom: calc(9% + 54px); z-index: 200; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(40, 40, 40, 0.6); pointer-events: none; }
-.wd-stage .wd-turn { position: absolute; right: 18px; bottom: calc(9% + 12px); z-index: 210; padding: 7px 12px; border-radius: 6px; background: #ffc94d; border: 1px solid #d9a12a; color: #1a1530; box-shadow: rgba(0, 0, 0, 0.25) 0 3px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.2; cursor: pointer; }
-.wd-stage .wd-turn:hover { filter: brightness(1.08); }
-.wd-stage .wd-turn[aria-pressed="true"] { background: #1a1530; color: #ffc94d; border-color: #ffc94d; }
+.wd-stage .wd-hud { position: absolute; left: 24px; bottom: calc(9% + 14px); z-index: 200; font-size: 14px; color: #5f584f; pointer-events: none; }
+.wd-stage .wd-hud b { font-weight: 500; color: var(--color-bark); }
+.wd-stage .wd-hint { position: absolute; right: 24px; bottom: calc(9% + 60px); z-index: 200; font-size: 14px; color: #5f584f; pointer-events: none; }
+.wd-stage .wd-turn { position: absolute; right: 20px; bottom: calc(9% + 10px); z-index: 210; padding: 8px 16px; border-radius: 999px; background: var(--color-paper); border: 1px solid transparent; color: var(--color-bark); font-size: 14px; font-weight: 500; line-height: 1.3; cursor: pointer; }
+.wd-stage .wd-turn:hover { border-color: var(--color-bark); }
+.wd-stage .wd-turn[aria-pressed="true"] { background: var(--color-bark); color: var(--color-paper); }
 @keyframes wd-sway {
   0% { transform: rotate(0deg); }
   20% { transform: rotate(calc(var(--dir, 1) * 6deg)); }
@@ -205,22 +149,27 @@
 }
 @keyframes wd-turn { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.04); } }
 @media (max-width: 749px) {
-  .wd-stage { aspect-ratio: 1 / 1; border-radius: 10px; }
+  .wd-stage { aspect-ratio: 1 / 1; }
   .wd-stage .wd-hint { display: none; }
-  .wd-stage .wd-hud { left: 12px; font-size: 12px; }
-  .wd-stage .wd-turn { right: 12px; font-size: 12px; }
+  .wd-stage .wd-hud { left: 16px; }
+  .wd-stage .wd-turn { right: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .wd-stage .wd-g, .wd-stage .wd-sw, .wd-stage img { transition: none !important; animation: none !important; }
 }
-.wd-stage .wd-hanger path { stroke-width: 2.6; }
-.wd-stage .wd-hanger path:nth-of-type(2) { display: none; }
+
+/* ---------- Size guide panel: from the right on a computer, from the bottom on a phone ---------- */
+.size-guide { position: fixed; inset: 0 0 0 auto; width: min(480px, 100%); height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--color-paper); color: var(--color-bark); }
+.size-guide::backdrop { background: rgb(30 26 20 / 0.45); }
+.size-guide[open] { animation: agsfIn 0.28s ease; }
+html:has(.size-guide[open]) { overflow: hidden; }
+@media (max-width: 749px) { .size-guide { inset: auto 0 0; width: 100%; height: auto; max-height: 88dvh; border-radius: 18px 18px 0 0; } }
+@media (prefers-reduced-motion: reduce) { .size-guide[open] { animation: none; } }
 
 /* ---------- Find my size drawer (same styles as the Shopify theme) ---------- */
-.agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; color: rgba(233, 237, 255, 0.75); cursor: pointer; }
-.agsf-trigger:hover { color: #fff; }
+.agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; color: var(--color-bark); cursor: pointer; }
 .agsf-trigger svg { width: 18px; height: 18px; }
-.agsf-trigger em { font-style: normal; text-decoration: none; margin-left: 2px; padding: 1px 6px; border-radius: 4px; background: rgb(79 184 255 / 0.18); color: var(--color-neon-sky); font-size: 12px; }
+.agsf-trigger em { font-style: normal; text-decoration: none; margin-left: 2px; padding: 1px 6px; border-radius: 4px; background: var(--color-tile); color: var(--color-bark); font-size: 12px; }
 .agsf-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 2147483000; display: flex; justify-content: flex-end; font-family: var(--font-sans, Inter, sans-serif); -webkit-font-smoothing: antialiased; }
 .agsf-panel { --ink: #111; --mute: #8a8a8a; --line: #e6e6e6; --soft: #f3f3f3; background: #fff; color: var(--ink); width: min(440px, 100%); height: 100%; overflow-y: auto; padding: 22px 24px 28px; box-sizing: border-box; animation: agsfIn 0.28s ease; text-align: left; line-height: 1.4; }
 @keyframes agsfIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -270,47 +219,196 @@
 .agsf-result .agsf-big { font-size: 72px; margin: 8px 0; }
 .agsf-why { font-size: 13px; line-height: 1.5; margin: 10px 0 0; color: #333; }
 
-/* ---------- Header: see-through at the top, frosted once scrolled (like the live theme) ---------- */
-.site-header { position: sticky; top: 0; z-index: 20; background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)) no-repeat; transition: background-color 0.3s, box-shadow 0.3s; }
-.site-header.is-scrolled { background: rgba(6, 9, 24, 0.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 1px 0 #24346f; }
-.site-logo { display: block; width: 300px; max-width: 42vw; transition: width 0.3s cubic-bezier(0.52, 0, 0.61, 0.99); }
-.site-logo img { display: block; width: 100%; height: auto; filter: invert(1) brightness(2); }
-.site-header.is-scrolled .site-logo { width: 225px; }
-.site-header.is-scrolled .site-logo img { filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(79, 195, 255, 0.5)); }
+/* ---------- Header: big logo at the top, a slimmer frosted bar once scrolled ---------- */
+.site-header { position: sticky; top: 0; z-index: 20; background: var(--color-paper); border-bottom: 1px solid transparent; transition: background-color 0.3s, border-color 0.3s; }
+.site-header.is-scrolled { background: rgb(243 241 237 / 0.92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-color: var(--color-line); }
+.site-logo { display: block; width: 190px; max-width: 42vw; transition: width 0.3s cubic-bezier(0.52, 0, 0.61, 0.99); }
+.site-logo img { display: block; width: 100%; height: auto; }
+.site-header.is-scrolled .site-logo { width: 130px; }
 @media (max-width: 749px) {
-  .site-logo { width: 140px; }
-  .site-header > div { padding-top: 20px; padding-bottom: 20px; }
+  .site-logo { width: 128px; }
   .site-header.is-scrolled .site-logo { width: 105px; }
-  .site-header.is-scrolled > div { padding-top: 10px; padding-bottom: 10px; }
 }
-/* On the homepage the header floats over the top of the video, like the live site. */
+
+/* ---------- Homepage: clothes hanging on the wardrobe rail ---------- */
+.hero-rail { --g: min(18vw, 270px); position: relative; background: linear-gradient(#e0dbd2, #d5cfc4 88%, #c8c1b5 88%); }
+.hero-rail::before { content: ""; position: absolute; left: 0; right: 0; top: calc(36px - var(--g) * 0.0175); height: calc(var(--g) * 0.035); background: linear-gradient(#c9c2b6, #8f877b 45%, #6d665b); box-shadow: rgb(60 50 35 / 0.22) 0 5px 8px; }
+.hero-rail ul { position: relative; display: flex; height: clamp(300px, 33vw, 480px); padding: 26px 1.5vw 0; overflow: auto hidden; scroll-snap-type: x proximity; scroll-padding: 0 1.5vw; scrollbar-width: none; }
+.hero-rail ul::-webkit-scrollbar { display: none; }
+.hero-rail li { flex: none; width: var(--g); scroll-snap-align: start; }
+/* Centred when a very wide screen fits them all. */
+.hero-rail li:first-child { margin-left: auto; }
+.hero-rail li:last-child { margin-right: auto; }
+.hero-rail button { position: absolute; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; translate: 0 -50%; border-radius: 999px; background: var(--color-paper); color: var(--color-bark); box-shadow: 0 4px 14px rgb(60 50 35 / 0.18); cursor: pointer; transition: opacity 0.2s, background-color 0.2s; }
+.hero-rail button:hover { background: #fff; }
+.hero-rail button:disabled { opacity: 0; pointer-events: none; }
+.hero-rail-prev { left: 16px; }
+.hero-rail-next { right: 16px; }
+.hero-rail a { display: block; min-height: 90%; transform-origin: 50% 10px; -webkit-tap-highlight-color: transparent; }
+/* With a mouse the rail can be dragged, which snapping would fight. */
+@media (hover: hover) and (pointer: fine) {
+  .hero-rail ul { scroll-snap-type: none; cursor: grab; user-select: none; }
+  .hero-rail ul[data-dragging], .hero-rail ul[data-dragging] a { cursor: grabbing; }
+}
+.rail-garment { position: relative; display: flow-root; }
+/* Each picture hangs so its hanger, drawn in the coordinates of the original photo, meets the rail (10px down). */
+.hero-rail img { position: relative; display: block; width: 100%; height: auto; margin-top: calc(10px + var(--g) * var(--drop)); filter: drop-shadow(0 18px 16px rgb(60 50 35 / 0.2)); }
+.hero-rail .rail-garment svg { position: absolute; left: calc(var(--g) * -1 * var(--left)); top: calc(10px + var(--g) * (var(--drop) - var(--top))); width: calc(var(--g) * var(--k)); pointer-events: none; }
+/* Photos cut out in the browser are the whole square photo, so they are placed like the hanger. */
+.rail-photo { animation: rail-in 0.5s ease-out; }
+.hero-rail .rail-photo img { position: absolute; max-width: none; left: calc(var(--g) * -1 * var(--left)); top: calc(10px + var(--g) * (var(--drop) - var(--top))); width: calc(var(--g) * var(--k)); margin: 0; }
+@keyframes rail-in { from { opacity: 0; } }
+.hero-rail a:hover { animation: wd-sway 1.25s ease-out; }
+@media (max-width: 749px) {
+  .hero-rail { --g: 56vw; }
+  .hero-rail ul { height: 350px; }
+  .hero-rail button { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .rail-photo, .hero-rail a:hover { animation: none; } }
+/* The order page: what was just bought, on a short rail of its own. */
+.order-rail { --g: min(34vw, 210px); overflow: hidden; border-radius: 18px; }
+.order-rail ul { height: calc(var(--g) * 1.3 + 36px); }
+
+/* ---------- Collection banners: the name and a short line, beside clothes on the rail or a photo ---------- */
+.collection-banner { --tone: #dfd9cf; position: relative; display: grid; grid-template: 100% / minmax(0, 1fr) auto; height: clamp(300px, 27vw, 380px); overflow: hidden; border-radius: 18px; background: var(--tone); }
+.collection-banner[data-tone="gold"] { --tone: #e5dbc4; }
+.collection-banner[data-tone="clay"] { --tone: #e3cfc0; }
+.collection-banner[data-tone="rose"] { --tone: #e4d0cb; }
+.collection-banner[data-tone="sage"] { --tone: #d2d6c4; }
+.collection-banner[data-tone="slate"] { --tone: #cdd2d2; }
+.collection-banner-text { align-self: end; padding: 0 32px 36px 40px; }
+.collection-banner-photo { width: min(50vw, 680px); height: 100%; object-fit: cover; object-position: 50% 30%; }
+.collection-banner .shop-heading { font-size: clamp(2rem, 4.4vw, 4rem); }
+.collection-banner .hero-rail { --g: clamp(130px, 16.5vw, 230px); position: static; background: none; }
+.collection-banner .hero-rail::before { top: calc(30px - var(--g) * 0.0175); }
+.collection-banner .hero-rail ul { height: 100%; padding: 20px 28px 0 0; overflow: visible; cursor: auto; }
+@media (max-width: 1023px) { .collection-banner .hero-rail { --g: 130px; } .collection-banner .shop-heading { font-size: 1.65rem; } }
+@media (max-width: 749px) {
+  .collection-banner .shop-heading { font-size: 2.25rem; }
+  .collection-banner { grid-template: auto / minmax(0, 1fr); height: auto; }
+  .collection-banner-text { padding: 22px 20px 26px; }
+  .collection-banner-photo { order: -1; width: 100%; height: auto; aspect-ratio: 3 / 2; }
+  .collection-banner .hero-rail { --g: 29vw; order: -1; }
+  .collection-banner .hero-rail::before { top: calc(26px - var(--g) * 0.0175); }
+  .collection-banner .hero-rail ul { height: auto; justify-content: center; padding: 16px 0 0; }
+  /* Room for clothes still being cut out in the browser. */
+  .collection-banner .hero-rail ul:has(a:empty) { min-height: 46vw; }
+}
+
+/* Ask Ayra launcher */
+.ayra-orb { background: var(--color-bark); color: var(--color-paper); box-shadow: 0 6px 20px rgb(60 50 35 / 0.22); transition: background-color 0.2s; }
+.ayra-orb:hover { background: #47433d; }
+
+/* ---------- The original dark look, picked in /admin/theme ----------
+ * Same markup as Soft Stone. The colour names are re-pointed here (so "paper" is dark and "bark" is
+ * white), and the parts that differ in more than colour are restyled below.
+ */
+.shop[data-look="night"] {
+  --color-paper: #060918;
+  --color-tile: rgb(255 255 255 / 0.08);
+  --color-sand: transparent;
+  --color-line: rgb(255 255 255 / 0.18);
+  --color-mute: rgb(255 255 255 / 0.72);
+  --color-bark: #f4f6ff;
+  --shop-line: rgb(79 140 255 / 0.28);
+  font-family: var(--font-sans);
+  background: transparent;
+}
+body:has(> .shop[data-look="night"]) { background: #060918; }
+.ag-sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(900px 600px at 12% 8%, rgba(79, 195, 255, 0.1), transparent 65%),
+    radial-gradient(900px 700px at 88% 92%, rgba(122, 107, 255, 0.133), transparent 65%),
+    #060918;}
+.ag-sky canvas { width: 100%; height: 100%; display: block; }
+.shop[data-look="night"] .shop-heading { font-family: var(--font-montserrat), var(--font-sans); font-weight: 800; text-transform: uppercase; letter-spacing: 0.01em; color: #eef1ff; text-shadow: 0 0 18px rgb(140 170 255 / 0.25); }
+.shop[data-look="night"] .shop-wide { max-width: 72rem; }
+.shop[data-look="night"] .shop-label { font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-neon-sky); }
+.shop[data-look="night"] .price { font-weight: 700; color: var(--color-gold); }
+.shop[data-look="night"] .btn-shop { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; border-radius: 0.5rem; padding: 0.85rem 1.5rem; font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; color: #06102a; background: linear-gradient(90deg, var(--color-neon-sky), var(--color-neon-purple)); box-shadow: 0 0 22px rgb(90 170 255 / 0.45); transition: box-shadow 0.2s, transform 0.2s, opacity 0.2s; border: 0; }
+.shop[data-look="night"] .btn-shop:hover { box-shadow: 0 0 32px rgb(120 150 255 / 0.7); transform: translateY(-1px); }
+.shop[data-look="night"] .btn-shop:disabled { transform: none; }
+.shop[data-look="night"] .btn-shop-outline { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; border-radius: 0.5rem; padding: 0.8rem 1.4rem; font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-neon-sky); border: 1.5px solid var(--color-neon-sky); box-shadow: 0 0 14px rgb(90 190 255 / 0.3), inset 0 0 12px rgb(90 190 255 / 0.12); transition: box-shadow 0.2s; }
+.shop[data-look="night"] .btn-shop-outline:hover { background: transparent; color: var(--color-neon-sky); box-shadow: 0 0 24px rgb(90 190 255 / 0.55), inset 0 0 14px rgb(90 190 255 / 0.2); }
+.shop[data-look="night"] .shop-card, .shop[data-look="night"] .product-card, .shop[data-look="night"] .collection-tile { overflow: hidden; border-radius: 0.75rem; border: 1px solid var(--shop-line); background: linear-gradient(180deg, var(--color-night-800), var(--color-night-900)); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.02), 0 10px 30px rgb(0 0 0 / 0.35); }
+.shop[data-look="night"] .product-card { box-shadow: inset 0 -3px 0 var(--color-neon-cyan), 0 6px 18px -6px rgb(79 184 255 / 0.55); }
+.shop[data-look="night"] .shop-panel, .shop[data-look="night"] .shop-pop, .shop[data-look="night"] .buy-panel, .shop[data-look="night"] .filter-bar { border-radius: 1rem; border: 1px solid rgb(90 160 255 / 0.4); background: linear-gradient(180deg, rgb(17 26 68 / 0.85), rgb(8 12 36 / 0.9)); box-shadow: 0 0 40px rgb(70 120 255 / 0.18); }
+.shop[data-look="night"] .shop-pop { background: rgb(8 12 36 / 0.96); }
+.shop[data-look="night"] .buy-panel { padding: 1.5rem; }
+.shop[data-look="night"] .filter-bar { border-radius: 0.75rem; padding: 0.75rem 1rem; }
+.shop[data-look="night"] .buy-panel .shop-heading { text-transform: none; font-weight: 700; text-shadow: none; }
+.shop[data-look="night"] .brand-name { text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-neon-sky); }
+.shop[data-look="night"] .promises svg { color: var(--color-neon-sky); }
+.shop[data-look="night"] .size-guide { background: #0b1130; }
+.shop[data-look="night"] .shop-field { width: 100%; border-radius: 0.5rem; border: 1px solid rgb(120 160 255 / 0.35); background: var(--color-night-950); color: #e8ecff; padding: 0.65rem 0.75rem; }
+.shop[data-look="night"] select option { background: var(--color-night-900); color: #fff; }
+.shop[data-look="night"] .product-photo, .shop[data-look="night"] .product-photo > span, .shop[data-look="night"] .collection-tile > div:first-child { border-radius: 0; background: linear-gradient(#e6ecff, #a9dcff); }
+.shop[data-look="night"] .product-photo img, .shop[data-look="night"] .collection-tile img { padding: 0; }
+.shop[data-look="night"] .product-info { padding: 0.75rem 1rem 1rem; font-weight: 600; }
+.shop[data-look="night"] .collection-tile > div:last-child { padding: 1rem 1.25rem; font-family: var(--font-montserrat), var(--font-sans); font-weight: 700; }
+.shop[data-look="night"] .product-grid { gap: 0.75rem; }
+@media (min-width: 768px) { .shop[data-look="night"] .product-grid { gap: 1.25rem; } }
+.shop[data-look="night"] .swatch { --tw-ring-color: var(--color-neon-sky); }
+.shop[data-look="night"] .size-option, .shop[data-look="night"] .quantity { border-radius: 0.375rem; font-weight: 600; }
+.shop[data-look="night"] .size-option[aria-pressed="true"] { border-color: var(--color-neon-sky); background: rgb(103 212 255 / 0.1); color: #fff; box-shadow: 0 0 14px rgb(79 184 255 / 0.55); }
+.shop[data-look="night"] .text-red-700 { color: #fca5a5; }
+.shop[data-look="night"] .announce { border-bottom: 1px solid var(--shop-line); background: rgb(3 5 15 / 0.6); font-size: 14px; font-weight: 500; }
+.shop[data-look="night"] .shop-footer { margin-top: 5rem; border-top: 1px solid var(--shop-line); }
+.shop[data-look="night"] .shop-footer div { border-color: rgb(255 255 255 / 0.1); }
+.shop[data-look="night"] .site-header { border: 0; background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)) no-repeat; }
+.shop[data-look="night"] .site-header.is-scrolled { background: rgba(6, 9, 24, 0.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 1px 0 #24346f; }
+.shop[data-look="night"] .site-logo { width: 300px; }
+.shop[data-look="night"] .site-logo img { filter: invert(1) brightness(2); }
+.shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 225px; }
+.shop[data-look="night"] .site-header.is-scrolled .site-logo img { filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(79, 195, 255, 0.5)); }
+@media (max-width: 749px) {
+  .shop[data-look="night"] .site-logo { width: 140px; }
+  .shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 105px; }
+}
 /* The video runs up under the whole header; the header (and logo) stay painted on top. */
-.shop:has(.home-hero) .site-header { margin-bottom: calc(-1 * var(--hdr-h, 178px)); }
+.shop[data-look="night"]:has(.home-hero) .site-header { margin-bottom: calc(-1 * var(--hdr-h, 178px)); }
 .hero-pill { display: inline-flex; align-items: center; gap: 8px; padding: 14px 26px; border-radius: 999px; background: linear-gradient(135deg, #7b5cff, #00d4ff); color: #fff; font-family: var(--font-sans); font-size: 15px; font-weight: 800; letter-spacing: 1.8px; text-transform: uppercase; box-shadow: 0 0 24px rgba(79, 195, 255, 0.45); transition: transform 0.2s, box-shadow 0.2s; }
 .hero-pill:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(79, 195, 255, 0.7); }
 @media (max-width: 749px) { .hero-pill { padding: 10px 18px; font-size: 12px; } }
-.home-strip { background: linear-gradient(90deg, rgba(13, 19, 48, 0.92), rgba(18, 26, 63, 0.92)); }
-
-/* Ask Ayra launcher: round AI orb */
-.ayra-orb {
-  background: radial-gradient(circle at 30% 25%, #9be4ff 0%, #4fc3ff 35%, #7a6bff 75%, #5a3dd8 100%);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25) inset, 0 6px 24px rgb(79 195 255 / 0.45), 0 0 36px rgb(122 107 255 / 0.45);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  animation: ayra-glow 3.2s ease-in-out infinite;
-}
-.ayra-orb::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: 9999px;
-  border: 2px solid rgb(79 195 255 / 0.5);
-  animation: ayra-ring 3.2s ease-out infinite;
-  pointer-events: none;
-}
-.ayra-orb:hover { transform: scale(1.07); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35) inset, 0 8px 30px rgb(79 195 255 / 0.6), 0 0 48px rgb(122 107 255 / 0.6); }
-.ayra-orb:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.ayra-orb[aria-expanded="true"] { animation: none; }
-.ayra-orb[aria-expanded="true"]::after { display: none; }
+.shop[data-look="night"] .home-strip { background: linear-gradient(90deg, rgba(13, 19, 48, 0.92), rgba(18, 26, 63, 0.92)); border-bottom: 1px solid var(--shop-line); }
+.shop[data-look="night"] .home-eyebrow { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-gold); }
+.shop[data-look="night"] .wd-stage { isolation: isolate; position: relative; width: 100%; aspect-ratio: 10 / 9; border-radius: 14px; overflow: hidden; user-select: none; background: radial-gradient(60% 50% at 50% 40%, rgba(255, 255, 255, 0.18), transparent 75%), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0, rgba(0, 0, 0, 0.05) 1px, transparent 1px, transparent 58px), linear-gradient(#cdc8bf 0%, #c3bdb3 60%, #b6b0a5 100%); border: 1px solid #a9a397; box-shadow: #d6d2ca 0 0 0 6px inset, rgba(0, 0, 0, 0.12) 0 0 0 7px inset, rgba(0, 0, 0, 0.1) 24px 0 36px inset, rgba(0, 0, 0, 0.1) -24px 0 36px inset, rgba(0, 0, 0, 0.4) 0 8px 26px; }
+.shop[data-look="night"] .wd-stage::before { content: ""; position: absolute; left: 7px; right: 7px; top: 7px; height: 16px; background: linear-gradient(rgba(255, 255, 255, 0.35), transparent); filter: blur(2px); z-index: 0; }
+.shop[data-look="night"] .wd-stage .wd-rod { position: absolute; left: 7px; right: 7px; height: 7px; border-radius: 4px; z-index: 1; background: linear-gradient(#fff, #c9ccd2 45%, #7a7f89); box-shadow: rgba(0, 0, 0, 0.3) 0 3px 6px; }
+.shop[data-look="night"] .wd-stage .wd-rod::before, .shop[data-look="night"] .wd-stage .wd-rod::after { content: ""; position: absolute; top: -6px; width: 10px; height: 18px; border-radius: 3px; background: linear-gradient(90deg, #80858f, #e2e4e8, #80858f); }
+.shop[data-look="night"] .wd-stage .wd-rod::before { left: 4px; }
+.shop[data-look="night"] .wd-stage .wd-rod::after { right: 4px; }
+.shop[data-look="night"] .wd-stage .wd-shelf { position: absolute; left: 7px; right: 7px; bottom: 7px; height: 9%; z-index: 0; background: linear-gradient(#bbb5aa, #a39d91); border-top: 1px solid rgba(255, 255, 255, 0.5); box-shadow: rgba(0, 0, 0, 0.08) 0 -8px 20px; }
+.shop[data-look="night"] .wd-stage .wd-hud { position: absolute; left: 18px; bottom: calc(9% + 14px); z-index: 200; padding: 6px 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.8); border: 1px solid #a9a397; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #5a5f6b; pointer-events: none; }
+.shop[data-look="night"] .wd-stage .wd-hud b { color: #1b1f2e; }
+.shop[data-look="night"] .wd-stage .wd-hint { position: absolute; right: 18px; bottom: calc(9% + 54px); z-index: 200; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(40, 40, 40, 0.6); pointer-events: none; }
+.shop[data-look="night"] .wd-stage .wd-turn { position: absolute; right: 18px; bottom: calc(9% + 12px); z-index: 210; padding: 7px 12px; border-radius: 6px; background: #ffc94d; border: 1px solid #d9a12a; color: #1a1530; box-shadow: rgba(0, 0, 0, 0.25) 0 3px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.2; cursor: pointer; }
+.shop[data-look="night"] .wd-stage .wd-turn[aria-pressed="true"] { background: #1a1530; color: #ffc94d; border-color: #ffc94d; }
+.shop[data-look="night"] .agsf-trigger { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; color: rgba(233, 237, 255, 0.75); cursor: pointer; }
+.shop[data-look="night"] .ayra-orb { background: radial-gradient(circle at 30% 25%, #9be4ff 0%, #4fc3ff 35%, #7a6bff 75%, #5a3dd8 100%); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25) inset, 0 6px 24px rgb(79 195 255 / 0.45), 0 0 36px rgb(122 107 255 / 0.45); transition: transform 0.2s ease, box-shadow 0.2s ease; animation: ayra-glow 3.2s ease-in-out infinite; color: #fff; }
+.shop[data-look="night"] .ayra-orb::after { content: ""; position: absolute; inset: -4px; border-radius: 9999px; border: 2px solid rgb(79 195 255 / 0.5); animation: ayra-ring 3.2s ease-out infinite; pointer-events: none; }
+.shop[data-look="night"] .ayra-orb:hover { transform: scale(1.07); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35) inset, 0 8px 30px rgb(79 195 255 / 0.6), 0 0 48px rgb(122 107 255 / 0.6); }
+.shop[data-look="night"] .ayra-orb[aria-expanded="true"] { animation: none; }
+.shop[data-look="night"] .ayra-orb[aria-expanded="true"]::after { display: none; }
 @keyframes ayra-glow { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
 @keyframes ayra-ring { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.35); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ayra-orb, .ayra-orb::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .shop[data-look="night"] .ayra-orb, .shop[data-look="night"] .ayra-orb::after { animation: none; } }
+.shop[data-look="night"] .wd-hud b { font-weight: 700; }
+.shop[data-look="night"] section[aria-label="Product photos"] li button.border-bark { border-color: var(--color-neon-sky); border-width: 2px; }
+.shop[data-look="night"] .site-header > div { max-width: 1200px; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 225px; }
+@media (max-width: 749px) {
+  .shop[data-look="night"] .site-header > div { padding-top: 20px; padding-bottom: 20px; }
+  .shop[data-look="night"] .site-header.is-scrolled > div { padding-top: 10px; padding-bottom: 10px; }
+  .shop[data-look="night"] .site-header.is-scrolled .site-logo { width: 105px; }
+}
+
+.shop[data-look="night"] .collection-banner { border: 1px solid var(--shop-line); background: linear-gradient(90deg, var(--color-night-900) 15%, color-mix(in srgb, var(--tone) 55%, var(--color-night-700))); }
+.shop[data-look="night"] .collection-banner .shop-heading { font-size: clamp(1.6rem, 2.7vw, 2.4rem); }
+@media (min-width: 750px) { .shop[data-look="night"] .collection-banner .hero-rail { --g: clamp(135px, 14vw, 195px); } }
+@media (max-width: 749px) { .shop[data-look="night"] .collection-banner { background: linear-gradient(color-mix(in srgb, var(--tone) 45%, var(--color-night-700)), var(--color-night-900) 70%); } }
+
+/* The new visitor offer (offer-bar.tsx) slides up from the bottom. */
+.offer-bar { animation: offer-in 0.45s ease-out; }
+@keyframes offer-in { from { opacity: 0; transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .offer-bar { animation: none; } }

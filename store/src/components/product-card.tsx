@@ -8,23 +8,23 @@ export function formatPrice(cents: number, currency: string) {
 
 export function ProductCard(props: { handle: string; title: string; image?: string; hoverImage?: string; fromCents?: number; single?: boolean; currency: string }) {
   return (
-    <Link href={`/products/${props.handle}`} className="card-neon card-glow group flex h-full flex-col">
-      <div className="relative aspect-square overflow-hidden bg-gradient-to-b from-[#e6ecff] to-[#a9dcff]">
+    <Link href={`/products/${props.handle}`} className="product-card group flex h-full flex-col">
+      <div className="product-photo relative aspect-square overflow-hidden rounded-[18px] bg-tile">
         {props.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- images come from Printful/Shopify CDNs
-          <img src={props.image} alt={props.title} loading="lazy" className="h-full w-full object-cover mix-blend-multiply transition duration-500 group-hover:scale-105" />
+          <img src={props.image} alt={props.title} loading="lazy" className="h-full w-full object-cover p-[6%] mix-blend-multiply transition duration-500 group-hover:scale-[1.03]" />
         ) : null}
         {props.hoverImage ? (
-          <span className="absolute inset-0 bg-gradient-to-b from-[#e6ecff] to-[#a9dcff] opacity-0 transition duration-500 group-hover:opacity-100">
+          <span className="absolute inset-0 bg-tile opacity-0 transition duration-500 group-hover:opacity-100">
             {/* eslint-disable-next-line @next/next/no-img-element -- second photo shown on hover, like the live theme */}
-            <img src={props.hoverImage} alt="" loading="lazy" className="h-full w-full object-cover mix-blend-multiply" />
+            <img src={props.hoverImage} alt="" loading="lazy" className="h-full w-full object-cover p-[6%] mix-blend-multiply" />
           </span>
         ) : null}
       </div>
-      <div className="flex flex-1 flex-col px-3 pt-3 pb-4 md:px-4">
-        <div className="text-[15px] leading-snug font-semibold text-white">{props.title}</div>
+      <div className="flex flex-1 flex-col product-info px-0.5 pt-3.5">
+        <div className="text-[15px] leading-snug text-bark">{props.title}</div>
         {props.fromCents !== undefined && (
-          <div className="mt-1 text-[15px] font-bold text-gold">
+          <div className="price mt-1 text-[15px] text-mute">
             {props.single ? "" : "From "}
             {formatPrice(props.fromCents, props.currency)}
           </div>

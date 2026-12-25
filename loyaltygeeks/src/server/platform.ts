@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { hashPassword } from "@/lib/auth-hash";
+import { hashPassword, verifyPassword } from "@/lib/auth-hash";
 import { createBusiness } from "./onboarding";
 import { stripe, stripeEnabled } from "./stripe";
 
@@ -412,6 +412,27 @@ export async function redeemSetupToken(token: string, password: string) {
       .set({ usedAt: sql`now()` })
       .where(and(eq(schema.setupTokens.userId, t.userId), isNull(schema.setupTokens.usedAt)));
     return t.userId;
+  });
+}
+
+/**
+ * Someone changes their own password. Like a reset, it ends every session (the caller starts
+ * a new one for this device) and cancels unused setup and reset links, so whoever set or
+ * knew the old password can't get back in.
+ */
+export async function changeOwnPassword(userId: string, current: string, password: string) {
+  const [user] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
+  if (!user || !(await verifyPassword(current, user.passwordHash))) throw new Error("Your current password isn't right");
+  if (password.length < 8) throw new Error("Use a password with at least 8 characters");
+  if (password === current) throw new Error("Pick a password that's different from your current one");
+  const passwordHash = await hashPassword(password);
+  await db.transaction(async (tx) => {
+    await tx.update(schema.users).set({ passwordHash }).where(eq(schema.users.id, userId));
+    await tx.delete(schema.sessions).where(eq(schema.sessions.userId, userId));
+    await tx
+      .update(schema.setupTokens)
+      .set({ usedAt: sql`now()` })
+      .where(and(eq(schema.setupTokens.userId, userId), isNull(schema.setupTokens.usedAt)));
   });
 }
 
