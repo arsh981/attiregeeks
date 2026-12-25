@@ -18,6 +18,9 @@ const ICONS: Record<StaffAction, IconName> = {
   credit_add: "wallet",
   credit_spend: "wallet",
   review_request: "star",
+  offer_use: "message",
+  stamp_redeem: "check",
+  vip_sell: "star",
 };
 
 async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
