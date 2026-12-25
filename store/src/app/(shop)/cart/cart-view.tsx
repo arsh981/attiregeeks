@@ -18,10 +18,12 @@ export function CartView({ currency, countries }: { currency: string; countries:
   const subtotal = items.reduce((s, i) => s + i.priceCents * i.quantity, 0);
   const states = STATES[country];
   const [codeText, setCodeText] = useState("");
-  const [discount, setDiscount] = useState<{ code: string; percent: number } | null>(null);
+  const [discount, setDiscount] = useState<{ code: string; percent: number; minCents: number } | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [checking, startCheck] = useTransition();
-  const off = discount ? cartDiscountCents(items, discount.percent) : 0;
+  // Below the code's minimum nothing comes off yet, but the code stays for when more is added.
+  const short = discount ? Math.max(0, discount.minCents - subtotal) : 0;
+  const off = discount && !short ? cartDiscountCents(items, discount.percent) : 0;
 
   function saveCode(code: string | null) {
     try {
@@ -109,7 +111,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
               country,
               state: states ? state : null,
               remindMe,
-              discountCode: discount?.code ?? null,
+              discountCode: discount && !short ? discount.code : null,
             });
             if ("url" in res && res.url) window.location.href = res.url;
             else {
@@ -145,12 +147,16 @@ export function CartView({ currency, countries }: { currency: string; countries:
                   </button>
                 </span>
               </span>
-              <span>−{formatMoney(off, currency)}</span>
+              {!short && <span>−{formatMoney(off, currency)}</span>}
             </div>
-            <div className="flex justify-between text-base font-semibold text-bark">
-              <span>Total before shipping</span>
-              <span>{formatMoney(subtotal - off, currency)}</span>
-            </div>
+            {short ? (
+              <p>Add {formatMoney(short, currency)} more to use this code.</p>
+            ) : (
+              <div className="flex justify-between text-base font-semibold text-bark">
+                <span>Total before shipping</span>
+                <span>{formatMoney(subtotal - off, currency)}</span>
+              </div>
+            )}
           </div>
         ) : (
           <div className="text-sm">

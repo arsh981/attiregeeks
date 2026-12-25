@@ -10,7 +10,8 @@ import { addSubscriber } from "./subscribers";
 import { getTheme } from "./theme";
 
 /**
- * The new visitor offer: a shopper leaves their email in the pop-up bar and gets their own code by email.
+ * Checking discount codes, and the new visitor offer (the owner's own codes are made in discount-admin.ts).
+ * The offer: a shopper leaves their email in the pop-up bar and gets their own code by email.
  * A code belongs to one address and works once, on a first order. /admin/theme sets the percentage and turns
  * the bar off; codes already sent keep the percentage they were sent with.
  */
@@ -48,20 +49,27 @@ export async function hasOrdered(who: { email: string; customerId?: string }) {
   return !!order;
 }
 
-/** The percentage a code takes off, or a DiscountError the shopper can read. */
+/** What a code takes off and the subtotal it needs, or a DiscountError the shopper can read. */
 export async function checkCode(input: string, customer?: { id: string; email: string } | null) {
   const code = normalizeCode(input);
   const row = code ? await db.query.discountCodes.findFirst({ where: eq(schema.discountCodes.code, code) }) : null;
   if (!row) throw new DiscountError("That discount code isn't right. Check it and try again.");
-  const used = await db.query.orders.findFirst({
-    columns: { number: true },
-    where: and(eq(schema.orders.discountCode, code), inArray(schema.orders.paymentStatus, [...PAID])),
-  });
-  if (used) throw new DiscountError("That discount code has already been used.");
+  if (!row.active || (row.endsAt && row.endsAt <= new Date())) throw new DiscountError("That discount code has ended.");
+  const [used] = await db
+    .select({ n: count() })
+    .from(schema.orders)
+    .where(and(eq(schema.orders.discountCode, code), inArray(schema.orders.paymentStatus, [...PAID])));
+  const result = { code, percent: row.percent, minCents: row.minCents };
+  if (row.email === null) {
+    // The owner's own code: anyone can use it, until its limit.
+    if (row.maxUses !== null && used.n >= row.maxUses) throw new DiscountError("That discount code has been used up.");
+    return result;
+  }
+  if (used.n) throw new DiscountError("That discount code has already been used.");
   if ((await hasOrdered({ email: row.email })) || (customer && (await hasOrdered({ email: customer.email, customerId: customer.id })))) {
     throw new DiscountError("That discount code is only for a first order.");
   }
-  return { code, percent: row.percent };
+  return result;
 }
 
 async function emailedToday(now: Date) {
