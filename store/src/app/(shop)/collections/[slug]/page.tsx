@@ -5,6 +5,8 @@ import { findCollection, SHOP_MENU } from "@/lib/collections";
 import { slugify } from "@/lib/money";
 import { listProducts, newestFirst, priceRanges, productTypes } from "@/server/catalog";
 import { getSite } from "@/server/site";
+import { bannerFor, getTheme } from "@/server/theme";
+import { CollectionBanner } from "@/components/collection-banner";
 import { ProductGrid } from "@/components/product-grid";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 
@@ -84,11 +86,19 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
     });
   }
 
+  const banner = site.brand === "attire" && !q && !brandFilter ? bannerFor(await getTheme(), wanted) : null;
+
   return (
-    <div className="mx-auto shop-wide px-4 py-12">
-      <h1 className="shop-heading text-4xl md:text-5xl">{heading}</h1>
-      {collection?.description && <p className="mt-6 max-w-2xl text-lg leading-relaxed text-mute">{collection.description}</p>}
-      <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className="filter-bar mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 border-y border-line py-3">
+    <div className={`mx-auto shop-wide px-4 ${banner ? "pt-3 pb-12" : "py-12"}`}>
+      {banner ? (
+        <CollectionBanner title={collection ? heading : "All products"} banner={banner} products={products} />
+      ) : (
+        <>
+          <h1 className="shop-heading text-4xl md:text-5xl">{heading}</h1>
+          {collection?.description && <p className="mt-6 max-w-2xl text-lg leading-relaxed text-mute">{collection.description}</p>}
+        </>
+      )}
+      <form action={collection ? `/collections/${collection.slug}` : type ? `/collections/${slugify(type)}` : "/collections/all"} className={`filter-bar ${banner ? "mt-6" : "mt-10"} flex flex-wrap items-center gap-x-8 gap-y-3 border-y border-line py-3`}>
         {q && <input type="hidden" name="q" value={q} />}
         {brandFilter && <input type="hidden" name="brand" value={brandFilter} />}
         {collection && (
@@ -121,6 +131,7 @@ export default async function Collection({ params, searchParams }: PageProps<"/c
       <div className="mt-8">
         <ProductGrid products={products} />
       </div>
+      {banner && collection?.description && <p className="mx-auto mt-16 max-w-2xl text-center leading-relaxed text-mute">{collection.description}</p>}
     </div>
   );
 }

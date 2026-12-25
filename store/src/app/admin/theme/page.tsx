@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/admin-auth";
+import { COLLECTION_BANNERS } from "@/lib/collection-banners";
 import { COLLECTIONS } from "@/lib/collections";
 import { colourPhotos, listProducts } from "@/server/catalog";
 import { mediaBucket } from "@/server/media";
@@ -54,7 +55,7 @@ export default async function AdminTheme() {
     <>
       <h1 className="text-2xl font-bold tracking-tight">Theme</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Change the homepage and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
+        Change the homepage, collection banners and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
       </p>
       {!uploads && (
         <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -200,6 +201,37 @@ export default async function AdminTheme() {
               </div>
             </div>
           ))}
+        </Section>
+
+        <Section title="Collection banners">
+          <Field label="Banners on the collection pages" hint="Hidden, each collection shows only its name and description.">
+            <select key={String(theme.banners.show)} name="banners.show" defaultValue={theme.banners.show ? "show" : "hide"} className={inputClass}>
+              <option value="show">Show</option>
+              <option value="hide">Hide</option>
+            </select>
+          </Field>
+          <p className="text-xs text-neutral-500">Each banner shows clothes from its collection. Add a picture to show that instead: a wide photo with the person or product near the middle works best. Empty boxes use the original.</p>
+          {[{ slug: "all", group: "", label: "All products" }, ...COLLECTIONS].map((c) => {
+            const original = COLLECTION_BANNERS[c.slug];
+            const changed = theme.banners.changed[c.slug];
+            return original ? (
+              <details key={c.slug} className="rounded-xl border border-black/10 bg-white p-4">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  {c.group && `${c.group} › `}
+                  {c.label}
+                  {changed && <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600">Changed</span>}
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <Field label="Short line">
+                    <input name={`banner.${c.slug}.line`} defaultValue={changed?.line || original.line} placeholder={original.line} maxLength={200} className={inputClass} />
+                  </Field>
+                  <Field label="Picture (optional)">
+                    <UploadField name={`banner.${c.slug}.image`} defaultValue={changed?.image ?? ""} accept={IMAGE} kind="image" placeholder={original.image ? "Original photo" : "Clothes on the rail"} />
+                  </Field>
+                </div>
+              </details>
+            ) : null;
+          })}
         </Section>
 
         <Section title="Text: announcement bar and “Believe in God” strip">

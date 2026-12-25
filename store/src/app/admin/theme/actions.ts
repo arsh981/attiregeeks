@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-auth";
+import { COLLECTION_BANNERS } from "@/lib/collection-banners";
 import { DEFAULT_THEME, resetTheme, saveTheme, themeSchema, type Theme } from "@/server/theme";
 import type { ActionState } from "../actions";
 
@@ -27,6 +28,14 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
     const slug = str(form, `tile${i}.slug`);
     if (!slug) continue;
     tiles.push({ slug, title: str(form, `tile${i}.title`), image: str(form, `tile${i}.image`) });
+  }
+
+  // Only what differs from the original is saved.
+  const changed: Theme["banners"]["changed"] = {};
+  for (const [slug, original] of Object.entries(COLLECTION_BANNERS)) {
+    const line = str(form, `banner.${slug}.line`);
+    const image = str(form, `banner.${slug}.image`);
+    if ((line && line !== original.line) || image) changed[slug] = { line: line === original.line ? "" : line, image };
   }
 
   return themeSchema.parse({
@@ -63,6 +72,7 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
       buttonLink: str(form, "featured.buttonLink"),
     },
     collections: { title: str(form, "collections.title"), tiles },
+    banners: { show: form.get("banners.show") !== "hide", changed },
     tracking: { ga: str(form, "tracking.ga") || "off", ads: str(form, "tracking.ads") || "off", meta: str(form, "tracking.meta") || "off" },
   });
 }
@@ -78,7 +88,7 @@ export async function saveThemeAction(_: ActionState, form: FormData): Promise<A
   }
   await saveTheme(theme);
   revalidatePath("/", "layout");
-  return { ok: "Saved. The homepage shows it now (refresh attiregeeks.com)." };
+  return { ok: "Saved. The shop shows it now (refresh attiregeeks.com)." };
 }
 
 export async function resetThemeAction() {
