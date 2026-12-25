@@ -198,13 +198,20 @@ export const subscribers = sqliteTable(
   (t) => [index("subscribers_created").on(t.createdAt)],
 );
 
-/** New visitor discount codes, one per email address (see server/discounts.ts). Used once a paid order carries the code. */
+/**
+ * Discount codes. With an email: a new visitor's personal code, good for one first order (server/discounts.ts).
+ * Without: the owner's own, made in /admin/discounts. A paid order that carries the code counts as a use.
+ */
 export const discountCodes = sqliteTable(
   "discount_codes",
   {
     code: text("code").primaryKey(), // upper case
-    email: text("email").notNull(), // lower case
+    email: text("email"), // lower case
     percent: integer("percent").notNull(),
+    active: bool("active").notNull().default(true),
+    minCents: integer("min_cents").notNull().default(0), // smallest subtotal it works on
+    maxUses: integer("max_uses"), // null = no limit
+    endsAt: ts("ends_at"),
     emailedAt: ts("emailed_at"),
     createdAt: createdAt(),
   },

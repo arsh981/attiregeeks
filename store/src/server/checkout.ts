@@ -5,11 +5,11 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import type { Brand } from "@/lib/brand";
 import { cartDiscountCents, unitDiscountCents } from "@/lib/discount";
-import { toCents } from "@/lib/money";
+import { formatMoney, toCents } from "@/lib/money";
 import { absoluteUrl } from "@/lib/storefront";
 import { apparelShipping } from "@/lib/shipping-zones";
 import { manualShippingCents, storeCurrency } from "./config";
-import { checkCode } from "./discounts";
+import { checkCode, DiscountError } from "./discounts";
 import { printfulEnabled, shippingRates } from "./printful";
 import { stripe } from "./stripe";
 
@@ -128,6 +128,9 @@ export async function startCheckout(input: {
 
   const cart = await priceCart(input.lines, input.brands);
   const discount = input.discountCode ? await checkCode(input.discountCode, input.customer) : null;
+  if (discount && cart.subtotalCents < discount.minCents) {
+    throw new DiscountError(`That discount code needs a subtotal of ${formatMoney(discount.minCents, storeCurrency())} or more.`);
+  }
   const percent = discount?.percent ?? 0;
   const discountCents = cartDiscountCents(cart.lines.map((l) => ({ priceCents: l.unitPriceCents, quantity: l.quantity })), percent);
   const options = await shippingOptions(cart, country, state);
