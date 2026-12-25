@@ -6,11 +6,10 @@ import { inputClass } from "../input-class";
 type Item = { handle: string; colour: string };
 type Choice = { handle: string; title: string; colours: { colour: string; photo: string }[] };
 
-const MAX = 16;
 const small = "grid size-9 place-items-center rounded-lg border border-black/15 text-sm hover:bg-neutral-50 disabled:opacity-30";
 
-/** The homepage rail's list: product and colour per garment, in the order they hang. Sent with the form as JSON. */
-export function RailPicker({ name, saved, original, choices }: { name: string; saved: Item[]; original: Item[]; choices: Choice[] }) {
+/** A list of clothes, for the homepage rail or a collection banner: product and colour per garment, in the order they hang. Sent with the form as JSON. */
+export function RailPicker({ name, saved, original, choices, max = 16 }: { name: string; saved: Item[]; original: Item[]; choices: Choice[]; max?: number }) {
   const byHandle = new Map(choices.map((c) => [c.handle, c]));
   // Products no longer in the shop don't show on the rail, so they're dropped here too.
   const usable = (list: Item[]) => list.filter((i) => byHandle.has(i.handle)).map((i, n) => ({ ...i, key: n }));
@@ -62,13 +61,13 @@ export function RailPicker({ name, saved, original, choices }: { name: string; s
         })}
       </ol>
       <div className="flex flex-wrap items-center gap-4">
-        <button type="button" onClick={add} disabled={items.length >= MAX || !choices.length} className="rounded-full border border-black/15 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-40">
+        <button type="button" onClick={add} disabled={items.length >= max || !choices.length} className="rounded-full border border-black/15 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-40">
           Add a product
         </button>
         <button type="button" onClick={() => setItems(usable(original).map((i) => ({ ...i, key: i.key + next })))} className="text-xs text-neutral-600 underline">
           Use the original list
         </button>
-        <span className="text-xs text-neutral-500">{items.length ? `${items.length} of up to ${MAX}` : "Empty: the original list shows."}</span>
+        <span className="text-xs text-neutral-500">{items.length ? `${items.length} of up to ${max}` : "Empty: the original list shows."}</span>
       </div>
     </div>
   );

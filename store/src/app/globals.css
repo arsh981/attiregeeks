@@ -291,6 +291,8 @@ html:has(.size-guide[open]) { overflow: hidden; }
   .collection-banner .hero-rail { --g: 29vw; order: -1; }
   .collection-banner .hero-rail::before { top: calc(26px - var(--g) * 0.0175); }
   .collection-banner .hero-rail ul { height: auto; justify-content: center; padding: 16px 0 0; }
+  /* Room for clothes still being cut out in the browser. */
+  .collection-banner .hero-rail ul:has(a:empty) { min-height: 46vw; }
 }
 
 /* Ask Ayra launcher */

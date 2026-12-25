@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/admin-auth";
-import { COLLECTION_BANNERS } from "@/lib/collection-banners";
-import { COLLECTIONS } from "@/lib/collections";
+import { COLLECTION_BANNERS, MAX_ON_BANNER, originalPicks } from "@/lib/collection-banners";
+import { COLLECTIONS, findCollection, productsIn } from "@/lib/collections";
 import { colourPhotos, listProducts } from "@/server/catalog";
 import { mediaBucket } from "@/server/media";
 import { DEFAULT_THEME, getTheme } from "@/server/theme";
@@ -48,7 +48,8 @@ export default async function AdminTheme() {
   const productList = [...products].sort((a, b) => (picked.get(a.handle) ?? 999) - (picked.get(b.handle) ?? 999));
   const tiles = [...theme.collections.tiles, ...Array.from({ length: Math.max(0, 6 - theme.collections.tiles.length) }, () => ({ slug: "", title: "", image: "" }))];
   const photos = await colourPhotos(products);
-  const railChoices = products.flatMap((p) => (photos.has(p.id) ? [{ handle: p.handle, title: p.title, colours: photos.get(p.id)! }] : []));
+  const choicesOf = (list: typeof products) => list.flatMap((p) => (photos.has(p.id) ? [{ handle: p.handle, title: p.title, colours: photos.get(p.id)! }] : []));
+  const railChoices = choicesOf(products);
   const d = DEFAULT_THEME;
 
   return (
@@ -210,10 +211,13 @@ export default async function AdminTheme() {
               <option value="hide">Hide</option>
             </select>
           </Field>
-          <p className="text-xs text-neutral-500">Each banner shows clothes from its collection. Add a picture to show that instead: a wide photo with the person or product near the middle works best. Empty boxes use the original.</p>
+          <p className="text-xs text-neutral-500">Pick which products each banner shows, or add your own picture to show that instead (a wide photo with the product near the middle works best). Empty boxes use the original.</p>
           {[{ slug: "all", group: "", label: "All products" }, ...COLLECTIONS].map((c) => {
             const original = COLLECTION_BANNERS[c.slug];
             const changed = theme.banners.changed[c.slug];
+            const collection = findCollection(c.slug);
+            const choices = collection ? choicesOf(productsIn(collection, products)) : railChoices;
+            const picks = original ? originalPicks(original) : [];
             return original ? (
               <details key={c.slug} className="rounded-xl border border-black/10 bg-white p-4">
                 <summary className="cursor-pointer text-sm font-semibold">
@@ -225,8 +229,15 @@ export default async function AdminTheme() {
                   <Field label="Short line">
                     <input name={`banner.${c.slug}.line`} defaultValue={changed?.line || original.line} placeholder={original.line} maxLength={200} className={inputClass} />
                   </Field>
-                  <Field label="Picture (optional)">
-                    <UploadField name={`banner.${c.slug}.image`} defaultValue={changed?.image ?? ""} accept={IMAGE} kind="image" placeholder={original.image ? "Original photo" : "Clothes on the rail"} />
+                  {(choices.length > 1 || (choices[0]?.colours.length ?? 0) > 1) && (
+                    <div>
+                      <p className="text-sm font-semibold">{original.image ? "Product in the picture" : "Clothes on the banner"}</p>
+                      <p className="text-xs text-neutral-500">{original.image ? "Pick one." : `Up to ${MAX_ON_BANNER}, left to right.`} Not shown while the banner has your own picture.</p>
+                      <RailPicker name={`banner.${c.slug}.rail`} saved={changed?.rail.length ? changed.rail : picks} original={picks} choices={choices} max={original.image ? 1 : MAX_ON_BANNER} />
+                    </div>
+                  )}
+                  <Field label="Your own picture (optional)">
+                    <UploadField name={`banner.${c.slug}.image`} defaultValue={changed?.image ?? ""} accept={IMAGE} kind="image" placeholder="No picture" />
                   </Field>
                 </div>
               </details>

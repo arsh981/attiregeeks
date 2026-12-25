@@ -47,6 +47,14 @@ export const SHOP_MENU: MenuGroup[] = [
 
 export const COLLECTIONS = SHOP_MENU.flatMap((g) => g.collections.map((c) => ({ ...c, group: g.title })));
 
+/** A collection's products: newer ones first (they join by category, or by a tag naming the collection, like the design bot's), then its own list in order. */
+export function productsIn<T extends { handle: string; productType: string; tags: string[] }>(c: Collection, products: T[]): T[] {
+  const byHandle = new Map(products.map((p) => [p.handle, p]));
+  const listed = c.handles.map((h) => byHandle.get(h)).filter((p) => !!p);
+  const extra = products.filter((p) => !c.handles.includes(p.handle) && ((c.type && p.productType === c.type) || p.tags.includes(c.slug)));
+  return [...extra, ...listed];
+}
+
 export function findCollection(slug: string) {
   return COLLECTIONS.find((c) => c.slug === slug) ?? null;
 }
