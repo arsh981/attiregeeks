@@ -1,0 +1,12 @@
+LoyaltyGeeks Scanner is the staff app for businesses that use LoyaltyGeeks. Scan a customer's rewards card, add points for their purchase and redeem rewards, all from your phone.
+
+- Scan rewards cards and gift cards with the camera
+- No card? Find the customer by phone or email
+- Add points for a purchase, with a receipt photo if you like
+- Redeem rewards, use store credit, and sell or check gift cards
+- Keep scanning with no wifi. Scans sync when you're back online
+- See your shift: points given, sales logged and rewards redeemed
+- Choose your location if your business has more than one
+
+You need a LoyaltyGeeks staff login. Ask your manager to add you to the team.
+

@@ -29,6 +29,9 @@ Bump the version people see in `android/app/build.gradle` (`versionName`) and th
 - **iPhone:** the run signs the app and sends it to TestFlight. The app must already exist in App
   Store Connect with the App ID above.
 
+- **App Store page:** edit `store/ios/`, then run the workflow with only "Save the App Store page"
+  ticked. It saves a draft; sending it for review is done by hand in App Store Connect.
+
 ## Working on it
 
 Needs Node 24, plus Xcode 26 or Android Studio.

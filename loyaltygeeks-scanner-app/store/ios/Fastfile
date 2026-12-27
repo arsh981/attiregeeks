@@ -1,0 +1,21 @@
+# Saves the App Store page (text, screenshots, reviewer notes) as a draft. Never sends it for review.
+lane :listing do
+  app_store_connect_api_key(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    key_content: ENV.fetch("ASC_KEY_P8"),
+  )
+  here = File.expand_path("../store/ios", __dir__)
+  upload_to_app_store(
+    app_identifier: "com.attiregeeks.loyaltyscanner",
+    app_version: "1.0",
+    metadata_path: "#{here}/metadata",
+    screenshots_path: "#{here}/screenshots",
+    app_review_attachment_file: "#{here}/review/demo-card.png",
+    overwrite_screenshots: true,
+    skip_binary_upload: true,
+    submit_for_review: false,
+    run_precheck_before_submit: false,
+    force: true, # no browser preview on the build machine
+  )
+end
