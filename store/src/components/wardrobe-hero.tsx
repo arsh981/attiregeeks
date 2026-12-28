@@ -6,7 +6,8 @@ export type RailItem = { handle: string; title: string; colour: string; photo: s
 
 /**
  * Top of the homepage: clothes hanging on the wardrobe rail, like on the product pages. Slides sideways
- * by swipe, trackpad or the arrows, and each one opens its product. Picked in /admin/theme.
+ * by swipe, trackpad or the arrows, and each one opens its product. Phones get two rails, one above the
+ * other (.home-rail in globals.css). Picked in /admin/theme.
  */
 export function WardrobeHero({ items }: { items: RailItem[] }) {
   return (
@@ -14,7 +15,7 @@ export function WardrobeHero({ items }: { items: RailItem[] }) {
       {items.map((item, i) => (
         <li key={i}>
           <Link href={`/products/${item.handle}`} aria-label={item.title} draggable={false}>
-            <HungGarment handle={item.handle} colour={item.colour} photo={item.photo} eager={i < 6} first={i < 4} />
+            <HungGarment handle={item.handle} colour={item.colour} photo={item.photo} eager={i < 8} first={i < 4} />
           </Link>
         </li>
       ))}
