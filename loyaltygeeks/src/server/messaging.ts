@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Resend } from "resend";
 import { schema, db } from "@/db";
+import { checkEmailQuota } from "./usage-limits";
 
 export type OutgoingMessage = {
   orgId: string;
@@ -33,13 +34,15 @@ function resendTransport(): Transport["email"] {
   if (!key) return undefined;
   const resend = new Resend(key);
   return async (m) => {
-    const { data, error } = await resend.emails.send({
+    const { data, error, headers } = await resend.emails.send({
       from: m.from,
       to: m.to,
       subject: m.subject,
       text: m.text,
       headers: m.headers,
     });
+    // Warns the admins at 85% of the email plan. A problem here must never fail the email itself.
+    await checkEmailQuota(headers, sendAccountEmail).catch((e) => console.error("[usage] email limit check failed:", e));
     if (error || !data) return { ok: false, error: error?.message ?? "Email provider error" };
     return { ok: true, providerId: data.id };
   };

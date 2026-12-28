@@ -630,3 +630,9 @@ export const vipMembers = pgTable("vip_members", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });
+
+/** Plan limit warnings already sent, one per limit and period (key like "resend-daily:2026-12-28"). */
+export const usageAlerts = pgTable("usage_alerts", {
+  key: text("key").primaryKey(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});
