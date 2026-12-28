@@ -1,4 +1,5 @@
-import twilio from "twilio";
+// Only the signature check: the full twilio package is too big for the Worker.
+import { validateRequest } from "twilio/lib/webhooks/webhooks";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { appUrl } from "@/server/messaging";
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
   const params = Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)]));
   const signature = req.headers.get("x-twilio-signature") ?? "";
   // Validate against the public URL Twilio called (APP_URL), not the internal one.
-  if (!twilio.validateRequest(token, signature, appUrl("/api/twilio/inbound"), params)) {
+  if (!validateRequest(token, signature, appUrl("/api/twilio/inbound"), params)) {
     return new Response("Bad signature", { status: 403 });
   }
   const word = (params.Body ?? "").trim().toUpperCase();
