@@ -260,14 +260,11 @@ html:has(.size-guide[open]) { overflow: hidden; }
 @keyframes rail-in { from { opacity: 0; } }
 .hero-rail a:hover { animation: wd-sway 1.25s ease-out; }
 @media (max-width: 749px) {
-  .home-rail { --g: min(43vw, 230px); }
-  .home-rail ul { height: calc(var(--g) * 1.6 + 26px); }
+  /* Sleeves overlap a little, like in a full wardrobe, so three show at once and a fourth peeks in. */
+  .home-rail { --g: min(37vw, 215px); }
+  .home-rail ul { height: calc(var(--g) * 1.52 + 40px); padding-inline: 2vw; scroll-padding: 0 2vw; }
+  .home-rail li:not(:last-child) { margin-right: calc(var(--g) * -0.2); }
   .hero-rail button { display: none; }
-  /* Enough clothes for two rails, one above the other: about seven show at once instead of two. */
-  .home-rail:has(li:nth-child(5)) { --g: min(36vw, 170px); --row: calc(var(--g) * 1.51); isolation: isolate; }
-  .home-rail:has(li:nth-child(5))::after { content: ""; position: absolute; left: 0; right: 0; top: calc(36px + var(--row) - var(--g) * 0.0175); height: calc(var(--g) * 0.035); background: linear-gradient(#c9c2b6, #8f877b 45%, #6d665b); box-shadow: rgb(60 50 35 / 0.22) 0 5px 8px; }
-  .home-rail ul:has(li:nth-child(5)) { z-index: 1; display: grid; grid: repeat(2, var(--row)) / auto-flow calc(var(--g) * 0.83); height: calc(var(--row) * 2 + 32px); padding-inline: 2vw; scroll-padding: 0 2vw; }
-  .home-rail:has(li:nth-child(5)) li { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .rail-photo, .hero-rail a:hover { animation: none; } }
 /* The order page: what was just bought, on a short rail of its own. */

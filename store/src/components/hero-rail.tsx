@@ -11,7 +11,6 @@ const clamp = (n: number, max: number) => Math.max(-max, Math.min(max, n));
 function hangFreely(list: HTMLUListElement) {
   let items: { el: HTMLElement; mid: number; slip: number; slipV: number; angle: number; angleV: number; v: number }[] = [];
   let width = 0;
-  let rows = 1; // phones hang the clothes on two rails: 1st above 2nd, 3rd above 4th...
   let last = list.scrollLeft;
   let time = 0;
   let frame = 0;
@@ -23,9 +22,7 @@ function hangFreely(list: HTMLUListElement) {
     const moved = at - last;
     last = at;
     let busy = Math.abs(moved) > 0.1;
-    const end = Math.ceil(items.length / rows) - 1;
     items.forEach((it, i) => {
-      const place = Math.floor(i / rows); // along its rail
       // How far from the leading side of the screen, 0 to 1: the further, the later it follows.
       const across = Math.max(0, Math.min(1, (it.mid - at) / list.clientWidth));
       const late = 0.08 + 0.5 * (moved > 0 ? across : 1 - across);
@@ -33,10 +30,10 @@ function hangFreely(list: HTMLUListElement) {
       it.slipV += (-90 * it.slip - 17 * it.slipV) * dt;
       it.slip += moved * late + it.slipV * dt;
       // No further than the hangers between it and the end of the rail can squeeze together.
-      it.slip = Math.max(-place * 0.14 * width, Math.min((end - place) * 0.14 * width, it.slip));
+      it.slip = Math.max(-i * 0.14 * width, Math.min((items.length - 1 - i) * 0.14 * width, it.slip));
       // The garment lags behind its hook, then swings back. Each has a slightly different weight.
       const v = it.v + (clamp((it.slip - before - moved) / dt, 2600) - it.v) * Math.min(1, dt * 14);
-      const push = (v - it.v) * (place === end ? 0.018 : 0.036);
+      const push = (v - it.v) * (i === items.length - 1 ? 0.018 : 0.036);
       it.v = v;
       const pace = 6 + (i % 3) * 0.45;
       it.angleV += push - (pace * pace * it.angle + 2.8 * it.angleV) * dt;
@@ -68,7 +65,6 @@ function hangFreely(list: HTMLUListElement) {
       width = offsetWidth;
       return { ...(items[i] ?? { slip: 0, slipV: 0, angle: 0, angleV: 0, v: 0 }), el: li.firstElementChild as HTMLElement, mid: offsetLeft + offsetWidth / 2 };
     });
-    rows = items.filter((it) => it.mid === items[0].mid).length || 1;
   };
   const ro = new ResizeObserver(measure);
   ro.observe(list);
