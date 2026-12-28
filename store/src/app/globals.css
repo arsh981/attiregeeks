@@ -260,8 +260,10 @@ html:has(.size-guide[open]) { overflow: hidden; }
 @keyframes rail-in { from { opacity: 0; } }
 .hero-rail a:hover { animation: wd-sway 1.25s ease-out; }
 @media (max-width: 749px) {
-  .hero-rail { --g: 56vw; }
-  .hero-rail ul { height: 350px; }
+  /* Sleeves overlap a little, like in a full wardrobe, so three show at once and a fourth peeks in. */
+  .home-rail { --g: min(37vw, 215px); }
+  .home-rail ul { height: calc(var(--g) * 1.52 + 40px); padding-inline: 2vw; scroll-padding: 0 2vw; }
+  .home-rail li:not(:last-child) { margin-right: calc(var(--g) * -0.2); }
   .hero-rail button { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .rail-photo, .hero-rail a:hover { animation: none; } }

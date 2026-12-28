@@ -180,7 +180,7 @@ export function HeroRail({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="hero-rail">
+    <div className="hero-rail home-rail">
       <ul ref={list} aria-label="From the wardrobe">
         {children}
       </ul>
