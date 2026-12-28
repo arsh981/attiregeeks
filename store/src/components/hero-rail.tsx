@@ -148,24 +148,57 @@ function dragWithMouse(list: HTMLUListElement) {
   };
 }
 
+const NUDGE = 46;
+
+/** On a phone's first visit, slides the clothes a little and back to show that they move. Touching the rail stops it. */
+function nudgeOnce(list: HTMLUListElement) {
+  const timers: number[] = [];
+  const stop = () => {
+    timers.forEach(clearTimeout);
+    list.style.scrollSnapType = "";
+    list.removeEventListener("pointerdown", stop);
+  };
+  if (!matchMedia("(max-width: 749px) and (prefers-reduced-motion: no-preference)").matches) return stop;
+  try {
+    if (sessionStorage.getItem("rail-nudged")) return stop;
+  } catch {
+    return stop; // storage is blocked: better never than on every page view
+  }
+  const at = (ms: number, run: () => void) => timers.push(window.setTimeout(run, ms));
+  at(1400, () => {
+    // Already moved, scrolled out of view, or everything fits.
+    if (list.scrollLeft > 4 || list.getBoundingClientRect().bottom < 120 || list.scrollWidth - list.clientWidth < NUDGE) return stop();
+    sessionStorage.setItem("rail-nudged", "1");
+    list.style.scrollSnapType = "none"; // snapping would pull it to the next garment
+    list.scrollTo({ left: NUDGE, behavior: "smooth" });
+  });
+  at(2100, () => list.scrollTo({ left: 0, behavior: "smooth" }));
+  at(2900, stop);
+  list.addEventListener("pointerdown", stop);
+  return stop;
+}
+
 /** The homepage rail: a sideways scroller, with arrows that show only when there is more to see that way. */
 export function HeroRail({ children }: { children: React.ReactNode }) {
   const list = useRef<HTMLUListElement>(null);
-  const [more, setMore] = useState({ prev: false, next: false });
+  const [more, setMore] = useState({ prev: false, next: false, hint: false });
 
   useEffect(() => {
     const el = list.current!;
     const update = () => {
       const prev = el.scrollLeft > 4;
       const next = el.scrollLeft < el.scrollWidth - el.clientWidth - 4;
-      setMore((m) => (m.prev === prev && m.next === next ? m : { prev, next }));
+      const hint = next && el.scrollLeft < NUDGE + 10;
+      setMore((m) => (m.prev === prev && m.next === next && m.hint === hint ? m : { prev, next, hint }));
     };
     const ro = new ResizeObserver(update);
     ro.observe(el);
     el.addEventListener("scroll", update, { passive: true });
     const stopDrag = dragWithMouse(el);
     const stopHang = matchMedia("(prefers-reduced-motion: reduce)").matches ? undefined : hangFreely(el);
+    const stopNudge = nudgeOnce(el);
     return () => {
+      stopNudge();
       stopDrag();
       stopHang?.();
       ro.disconnect();
@@ -184,6 +217,11 @@ export function HeroRail({ children }: { children: React.ReactNode }) {
       <ul ref={list} aria-label="From the wardrobe">
         {children}
       </ul>
+      {/* Phones have no arrows, so this says it in words. Screen readers get the list itself. */}
+      <p className="rail-hint" aria-hidden="true" data-off={more.hint ? undefined : ""}>
+        Swipe to see more
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
+      </p>
       {([["prev", -1, "Show previous clothes", "M15 5l-7 7 7 7"], ["next", 1, "Show more clothes", "M9 5l7 7-7 7"]] as const).map(([side, dir, label, d]) => (
         <button key={side} type="button" className={`hero-rail-${side}`} aria-label={label} disabled={!more[side]} onClick={() => slide(dir)}>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>

@@ -250,6 +250,10 @@ html:has(.size-guide[open]) { overflow: hidden; }
   .hero-rail ul { scroll-snap-type: none; cursor: grab; user-select: none; }
   .hero-rail ul[data-dragging], .hero-rail ul[data-dragging] a { cursor: grabbing; }
 }
+.rail-hint { display: none; position: absolute; inset: auto 0 11px; align-items: center; justify-content: center; gap: 8px; color: var(--color-bark); font-size: 14px; line-height: 20px; pointer-events: none; transition: opacity 0.3s; }
+.rail-hint[data-off] { opacity: 0; }
+.rail-hint svg { animation: rail-nudge 1.6s ease-in-out 4; }
+@keyframes rail-nudge { 50% { translate: 6px; } }
 .rail-garment { position: relative; display: flow-root; }
 /* Each picture hangs so its hanger, drawn in the coordinates of the original photo, meets the rail (10px down). */
 .hero-rail img { position: relative; display: block; width: 100%; height: auto; margin-top: calc(10px + var(--g) * var(--drop)); filter: drop-shadow(0 18px 16px rgb(60 50 35 / 0.2)); }
@@ -262,11 +266,13 @@ html:has(.size-guide[open]) { overflow: hidden; }
 @media (max-width: 749px) {
   /* Sleeves overlap a little, like in a full wardrobe, so three show at once and a fourth peeks in. */
   .home-rail { --g: min(37vw, 215px); }
-  .home-rail ul { height: calc(var(--g) * 1.52 + 40px); padding-inline: 2vw; scroll-padding: 0 2vw; }
+  .home-rail ul { height: calc(var(--g) * 1.52 + 64px); padding-inline: 2vw; scroll-padding: 0 2vw; }
+  /* Says that the rail slides, until it has been slid. */
+  .home-rail .rail-hint { display: flex; }
   .home-rail li:not(:last-child) { margin-right: calc(var(--g) * -0.2); }
   .hero-rail button { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .rail-photo, .hero-rail a:hover { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rail-photo, .rail-hint svg, .hero-rail a:hover { animation: none; } }
 /* The order page: what was just bought, on a short rail of its own. */
 .order-rail { --g: min(34vw, 210px); overflow: hidden; border-radius: 18px; }
 .order-rail ul { height: calc(var(--g) * 1.3 + 36px); }
