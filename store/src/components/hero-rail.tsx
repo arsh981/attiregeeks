@@ -184,6 +184,11 @@ export function HeroRail({ children }: { children: React.ReactNode }) {
       <ul ref={list} aria-label="From the wardrobe">
         {children}
       </ul>
+      {/* Phones have no arrows, so this says it in words. Screen readers get the list itself. */}
+      <p className="rail-hint" aria-hidden="true" data-off={more.next && !more.prev ? undefined : ""}>
+        Slide to see more
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
+      </p>
       {([["prev", -1, "Show previous clothes", "M15 5l-7 7 7 7"], ["next", 1, "Show more clothes", "M9 5l7 7-7 7"]] as const).map(([side, dir, label, d]) => (
         <button key={side} type="button" className={`hero-rail-${side}`} aria-label={label} disabled={!more[side]} onClick={() => slide(dir)}>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
