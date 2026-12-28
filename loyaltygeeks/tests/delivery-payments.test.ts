@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db, schema } from "@/db";
@@ -78,6 +78,9 @@ describe("email and SMS delivery", () => {
     expect(verifyUnsubscribeToken(c.id, unsubscribeToken(c.id))).toBe(true);
     expect(verifyUnsubscribeToken(c.id, "nope")).toBe(false);
     expect(verifyUnsubscribeToken(randomUUID(), unsubscribeToken(c.id))).toBe(false);
+    // The repo is public, so links must never be signed with the built-in dev value.
+    const guess = createHmac("sha256", "dev-unsubscribe-secret").update(`unsub:${c.id}`).digest("base64url").slice(0, 32);
+    expect(verifyUnsubscribeToken(c.id, guess)).toBe(false);
     await unsubscribeCustomer(c.id);
     expect(await sendMessage({ orgId: org.id, customerId: c.id, channel: "email", to: "u@x.test", body: "x" })).toBe(false);
     expect(sent).toHaveLength(0);

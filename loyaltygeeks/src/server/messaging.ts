@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Resend } from "resend";
 import { schema, db } from "@/db";
@@ -100,7 +100,11 @@ export function deliveryConfigured() {
 // ---------- Unsubscribe links ----------
 
 function secret() {
-  return process.env.UNSUBSCRIBE_SECRET ?? process.env.CRON_SECRET ?? "dev-unsubscribe-secret";
+  const s = process.env.UNSUBSCRIBE_SECRET ?? process.env.CRON_SECRET;
+  if (s) return s;
+  // Never fall back to a public constant when a real database is configured.
+  if (process.env.DATABASE_URL) return createHash("sha256").update(`lg-unsub:${process.env.DATABASE_URL}`).digest("hex");
+  return "dev-unsubscribe-secret";
 }
 export function unsubscribeToken(customerId: string) {
   return createHmac("sha256", secret()).update(`unsub:${customerId}`).digest("base64url").slice(0, 32);
