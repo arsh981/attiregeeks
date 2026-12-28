@@ -16,6 +16,7 @@ import { currentCustomer } from "@/lib/customer-auth";
 import { hasOrdered } from "@/server/discounts";
 import { getSite } from "@/server/site";
 import { getTheme } from "@/server/theme";
+import { CHANNEL_LABEL } from "@/lib/whatsapp-channel";
 import {
   announcement,
   FOOTER_ABOUT,
@@ -227,7 +228,15 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
                 ))}
               </ul>
             </div>
-            <Newsletter brandName={site.name} />
+            <div className="md:justify-self-end">
+              <Newsletter brandName={site.name} />
+              {site.brand === "attire" && theme.whatsapp.channel && (
+                <a href={theme.whatsapp.channel} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm text-bark underline-offset-4 hover:underline">
+                  <SocialIcon name="WhatsApp" className="h-5 w-5" />
+                  {CHANNEL_LABEL}
+                </a>
+              )}
+            </div>
           </div>
           <div className="border-t border-[#d0c9be]">
             <div className="mx-auto flex shop-wide flex-col gap-4 px-4 py-6 text-xs text-mute md:flex-row md:items-center md:justify-between">

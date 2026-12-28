@@ -1,6 +1,7 @@
 import "server-only";
 import { Resend } from "resend";
 import type { Brand } from "@/lib/brand";
+import { CHANNEL_LABEL } from "@/lib/whatsapp-channel";
 import { renderEmailHtml, type EmailContent } from "./email-layout";
 import { getTheme } from "./theme";
 
@@ -17,13 +18,17 @@ export async function sendEmail(email: Email): Promise<boolean> {
     console.info(`[email not sent: RESEND_API_KEY/EMAIL_FROM_ADDRESS unset] to=${to.join(",")} subject=${email.subject}`);
     return false;
   }
+  const theme = await getTheme();
+  // Order emails (the designed ones) also point to the WhatsApp Channel.
+  const channelUrl = email.content && (email.brand ?? "attire") === "attire" ? theme.whatsapp.channel : "";
+  const text = channelUrl ? `${email.text}\n\n${CHANNEL_LABEL}: ${channelUrl}` : email.text;
   client ??= new Resend(process.env.RESEND_API_KEY);
   const { error } = await client.emails.send({
     from: process.env.EMAIL_FROM_ADDRESS,
     to,
     subject: email.subject,
-    text: email.unsubscribeUrl ? `${email.text}\n\n---\nDon't want these reminders? Unsubscribe: ${email.unsubscribeUrl}` : email.text,
-    html: renderEmailHtml({ ...email, look: (await getTheme()).look.style }),
+    text: email.unsubscribeUrl ? `${text}\n\n---\nDon't want these reminders? Unsubscribe: ${email.unsubscribeUrl}` : text,
+    html: renderEmailHtml({ ...email, look: theme.look.style, channelUrl }),
     ...(email.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } } : {}),
     replyTo: email.replyTo ?? process.env.EMAIL_REPLY_TO ?? undefined,
   });
