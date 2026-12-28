@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { MAX_ON_BANNER } from "@/lib/collection-banners";
+import { CHANNEL_RE } from "@/lib/whatsapp-channel";
 
 /**
  * The homepage look, edited by the owner in /admin/theme and stored in the settings table.
@@ -36,6 +37,8 @@ export const themeSchema = z.object({
   launches: z.object({ show: z.boolean() }),
   /** The new visitor offer: the bar that pops up and the percentage new codes take off. */
   offer: z.object({ show: z.boolean(), percent: z.number().int().min(1).max(50) }),
+  /** The WhatsApp Channel customers can follow for offers. Empty hides every link to it. */
+  whatsapp: z.object({ channel: z.string().refine((v) => !v || CHANNEL_RE.test(v), "The WhatsApp Channel link looks like https://whatsapp.com/channel/0029Va…") }),
   featured: z.object({ title: short, handles: z.array(short).max(24), count: z.number().int().min(1).max(24), buttonText: short, buttonLink: link }),
   collections: z.object({ title: short, tiles: z.array(tileSchema).max(9) }),
   /** Collection page banners the owner changed, by collection slug. Anything blank or missing uses lib/collection-banners.ts. */
@@ -80,6 +83,7 @@ export const DEFAULT_THEME: Theme = {
   },
   launches: { show: true },
   offer: { show: true, percent: 10 },
+  whatsapp: { channel: "" },
   // No handles picked = the first few products of the button's collection (Essential Hoodies), like before.
   featured: { title: "Wear What You Believe", handles: [], count: 4, buttonText: "View all", buttonLink: "/collections/essential-hoodies" },
   collections: {

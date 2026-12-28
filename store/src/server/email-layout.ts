@@ -2,6 +2,7 @@ import "server-only";
 import { BRANDS, type Brand } from "@/lib/brand";
 import { MOTTO, SIGNED_AS, SIGNED_BY } from "@/lib/after-order";
 import { absoluteUrl, logoFor, SOCIALS } from "@/lib/storefront";
+import { CHANNEL_LABEL } from "@/lib/whatsapp-channel";
 import { appUrl } from "./config";
 
 /** Email colours for each store look (picked in /admin/theme, see globals.css for the shop's own). */
@@ -170,7 +171,7 @@ function renderBlock(b: EmailBlock, c: Palette): string {
 }
 
 /** The branded HTML version of an email: logo, the store look's colours, footer with shop links and socials. */
-export function renderEmailHtml({ subject, text, content, brand = "attire", unsubscribeUrl, look = "stone" }: { subject: string; text: string; content?: EmailContent; brand?: Brand; unsubscribeUrl?: string; look?: Look }) {
+export function renderEmailHtml({ subject, text, content, brand = "attire", unsubscribeUrl, channelUrl, look = "stone" }: { subject: string; text: string; content?: EmailContent; brand?: Brand; unsubscribeUrl?: string; channelUrl?: string; look?: Look }) {
   const c = PALETTES[look];
   const name = BRANDS[brand].name;
   const shop = appUrl("/");
@@ -199,6 +200,7 @@ export function renderEmailHtml({ subject, text, content, brand = "attire", unsu
     <tr><td align="center" style="background:${c.card};border:1px solid ${c.line};border-top:1px solid ${c.line};border-radius:0 0 16px 16px;padding:20px 24px 24px;font-family:${FONT};font-size:13px;line-height:1.7;color:${c.mute}">
       <div style="margin-bottom:6px">${links}</div>
       ${socials ? `<div style="margin-bottom:10px">${socials}</div>` : ""}
+      ${channelUrl ? `<div style="margin-bottom:10px"><a href="${esc(channelUrl)}" style="color:${c.link};text-decoration:underline">${CHANNEL_LABEL}</a></div>` : ""}
       <div style="${c.tagline}">${esc(name)} · ${brand === "attire" ? "Believe in God" : "Pure Himalayan shilajit"}</div>
       ${unsubscribeUrl ? `<div style="margin-top:12px;font-size:12px">Don't want these reminders? <a href="${esc(unsubscribeUrl)}" style="color:${c.mute};text-decoration:underline">Unsubscribe</a></div>` : ""}
     </td></tr>

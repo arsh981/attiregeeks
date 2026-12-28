@@ -7,7 +7,7 @@ import { subscribeAction } from "@/app/(shop)/actions";
 export function Newsletter({ brandName }: { brandName: string }) {
   const [state, action, pending] = useActionState(subscribeAction, null);
   return (
-    <div className="md:justify-self-end">
+    <div>
       <h2 className="text-base font-medium text-bark">Subscribe to stay updated - {brandName}</h2>
       {state?.ok ? (
         <p className="mt-4 text-sm text-bark">Thanks, you&apos;re on the list.</p>

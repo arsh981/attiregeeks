@@ -10,6 +10,8 @@ import { ReviewForm } from "@/components/review-form";
 import { CARE_TIP, deliveryDays, firstName, HELP_EMAIL, MOTTO, SIGNED_AS, SIGNED_BY, withName } from "@/lib/after-order";
 import { formatMoney } from "@/lib/money";
 import { SOCIALS } from "@/lib/storefront";
+import { CHANNEL_LABEL } from "@/lib/whatsapp-channel";
+import { getTheme } from "@/server/theme";
 import { orderCanBeReviewed, reviewableProducts } from "@/server/reviews";
 
 export const metadata = { title: "Your order", robots: { index: false } };
@@ -22,6 +24,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   if (!order) notFound();
   const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderNumber, order.number));
   const fulfillments = await db.select().from(schema.fulfillments).where(eq(schema.fulfillments.orderNumber, order.number));
+  const { whatsapp } = await getTheme();
   const justPaid = paid === "1";
   const toReview = (await orderCanBeReviewed(order)) ? await reviewableProducts(order.number) : [];
   const name = firstName(order.shippingAddress?.name);
@@ -191,6 +194,15 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
                 Instagram
               </a>
               .
+              {whatsapp.channel && (
+                <>
+                  {" "}
+                  <a href={whatsapp.channel} target="_blank" rel="noreferrer" className="text-bark underline">
+                    {CHANNEL_LABEL}
+                  </a>
+                  .
+                </>
+              )}
             </p>
           )}
         </section>

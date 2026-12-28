@@ -3,12 +3,14 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { CODE_PARAM } from "@/lib/discount";
 import { formatMoney } from "@/lib/money";
 import { adminTimeZone } from "@/server/admin-stats";
+import { offerMessage } from "@/lib/whatsapp-channel";
 import { appUrl, storeCurrency } from "@/server/config";
 import { listCodes, offerStats } from "@/server/discount-admin";
 import { getTheme } from "@/server/theme";
 import { Badge, Card, EmptyState, PageHeader, tableClass, theadClass } from "../_ui/kit";
 import { inputClass } from "../input-class";
 import { ActionForm } from "../ui";
+import { ShareOffer } from "./share-offer";
 import { createCodeAction, deleteCodeAction, setCodeActiveAction } from "./actions";
 
 export const metadata = { title: "Discounts", robots: { index: false } };
@@ -30,6 +32,8 @@ export default async function AdminDiscounts() {
   const now = new Date();
   // endsAt is the first moment after the last day.
   const lastDay = (end: Date) => new Date(end.getTime() - 1).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric", timeZone: adminTimeZone() });
+
+  const usable = (c: (typeof codes)[number]) => c.active && !(c.endsAt && c.endsAt <= now) && !(c.maxUses !== null && c.uses >= c.maxUses);
 
   function status(c: (typeof codes)[number]) {
     if (!c.active) return <Badge>Off</Badge>;
@@ -100,6 +104,18 @@ export default async function AdminDiscounts() {
                       <td className="px-5">{status(c)}</td>
                       <td className="px-5">
                         <div className="flex justify-end gap-4 text-xs whitespace-nowrap">
+                          {usable(c) && (
+                            <ShareOffer
+                              channel={theme.whatsapp.channel}
+                              message={offerMessage({
+                                code: c.code,
+                                percent: c.percent,
+                                minimum: c.minCents ? `${money(c.minCents)} ${storeCurrency().toUpperCase()}` : "",
+                                lastDay: c.endsAt ? lastDay(c.endsAt) : "",
+                                link: appUrl(`/?${CODE_PARAM}=${c.code}`),
+                              })}
+                            />
+                          )}
                           <form action={setCodeActiveAction}>
                             <input type="hidden" name="code" value={c.code} />
                             <input type="hidden" name="active" value={c.active ? "0" : "1"} />

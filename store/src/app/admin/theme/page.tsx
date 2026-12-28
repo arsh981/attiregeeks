@@ -143,6 +143,12 @@ export default async function AdminTheme() {
           </div>
         </Section>
 
+        <Section title="WhatsApp Channel" open>
+          <Field label="Channel link" hint="In WhatsApp, open your channel, tap its name, then Copy link. Adds “Get offers on WhatsApp” to the footer, the thank-you page and order emails. Empty hides it.">
+            <input name="whatsapp.channel" defaultValue={theme.whatsapp.channel} placeholder="https://whatsapp.com/channel/…" className={inputClass} />
+          </Field>
+        </Section>
+
         <Section title="Featured items">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Heading">

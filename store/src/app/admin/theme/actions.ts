@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin-auth";
 import { COLLECTION_BANNERS, originalPicks } from "@/lib/collection-banners";
+import { cleanChannelLink } from "@/lib/whatsapp-channel";
 import { DEFAULT_THEME, resetTheme, saveTheme, themeSchema, type Theme } from "@/server/theme";
 import type { ActionState } from "../actions";
 
@@ -67,6 +68,7 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
       show: form.get("offer.show") !== "hide",
       percent: Math.min(50, Math.max(1, Math.round(Number(form.get("offer.percent"))) || DEFAULT_THEME.offer.percent)),
     },
+    whatsapp: { channel: cleanChannelLink(str(form, "whatsapp.channel")) },
     featured: {
       title: str(form, "featured.title"),
       handles,
