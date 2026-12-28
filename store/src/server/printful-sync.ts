@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { slugify, toCents } from "@/lib/money";
 import { storeCurrency } from "./config";
 import { absoluteUrl } from "@/lib/storefront";
-import { createStoreProduct, getCatalogProduct, getSizeGuideHtml, getStoreProduct, listStoreProducts, orderableFiles, type PrintfulStoreVariant } from "./printful";
+import { createStoreProduct, getCatalogProduct, getSizeGuideHtml, getStoreProduct, listStoreProducts, orderableFiles, withLabelFallback, type PrintfulStoreVariant } from "./printful";
 
 /** Colour and size of a Printful variant, from its fields or its name ("Faith Hoodie - Black / M"). */
 export function variantOptions(v: Pick<PrintfulStoreVariant, "name" | "color" | "size">, productName: string) {
@@ -153,7 +153,7 @@ export async function syncFromPrintful() {
  * "Sync from Printful" updates them in place instead of adding duplicates.
  */
 export async function copyToPrintful(limit = 15, origin = process.env.APP_URL || "https://attiregeeks.com") {
-  const summary = { copied: 0, left: 0, failed: [] as string[] };
+  const summary = { copied: 0, left: 0, failed: [] as string[], noLabel: [] as string[] };
   const inStore = new Set((await listStoreProducts()).map((p) => String(p.id)));
   const products = (
     await db
@@ -178,20 +178,20 @@ export async function copyToPrintful(limit = 15, origin = process.env.APP_URL ||
     if (!variants.length) continue;
     const colourAt = p.optionNames.indexOf("Color");
     try {
-      const created = await createStoreProduct({
+      const { result: created, label } = await withLabelFallback((mode) => createStoreProduct({
         sync_product: { external_id: p.id, name: p.title, ...(p.images[0] ? { thumbnail: absoluteUrl(p.images[0], origin) } : {}) },
         sync_variants: variants.map((v) => ({
           external_id: v.id,
           variant_id: v.printfulVariantId!,
           retail_price: (v.priceCents / 100).toFixed(2),
-          files: orderableFiles(v.printfulFiles, colourAt >= 0 ? v.options[colourAt] : null).map((f) => ({
+          files: orderableFiles(v.printfulFiles, colourAt >= 0 ? v.options[colourAt] : null, mode).map((f) => ({
             ...(f.id ? { id: f.id } : { url: f.url }),
             ...(f.type ? { type: f.type } : {}),
             ...(f.options?.length ? { options: f.options } : {}),
           })),
           ...(v.printfulOptions.length ? { options: v.printfulOptions } : {}),
         })),
-      });
+      }));
       const { sync_variants } = await getStoreProduct(created.id);
       await db.batch([
         db.update(schema.products).set({ printfulSyncProductId: String(created.id) }).where(eq(schema.products.id, p.id)),
@@ -200,6 +200,7 @@ export async function copyToPrintful(limit = 15, origin = process.env.APP_URL ||
           .map((sv) => db.update(schema.variants).set({ printfulSyncVariantId: String(sv.id) }).where(eq(schema.variants.id, sv.external_id!))),
       ]);
       summary.copied++;
+      if (label === "none") summary.noLabel.push(p.title);
     } catch (e) {
       summary.failed.push(`${p.title}: ${e instanceof Error ? e.message : String(e)}`);
     }

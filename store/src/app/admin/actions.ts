@@ -86,6 +86,7 @@ export async function copyToPrintfulAction(): Promise<ActionState> {
     const parts = [`Copied ${s.copied} products to Printful.`];
     if (s.left) parts.push(`${s.left} still to go: press the button again.`);
     else if (!s.failed.length) parts.push("All products are in Printful now.");
+    if (s.noLabel.length) parts.push(`Copied without the inside neck label, because Printful refused it: ${s.noLabel.join("; ")}.`);
     if (s.failed.length) parts.push(`Couldn't copy: ${s.failed.join("; ")}`);
     return s.failed.length && !s.copied ? { error: parts.join(" ") } : { ok: parts.join(" ") };
   } catch (e) {

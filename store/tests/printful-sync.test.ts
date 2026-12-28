@@ -136,10 +136,12 @@ describe("Printful order body", () => {
 describe("copyToPrintful", () => {
   let posted: { sync_product: Record<string, unknown>; sync_variants: Record<string, unknown>[] }[] = [];
   let storeIds: number[] = [];
+  let refuse: (file: { type: string; options?: unknown[] }) => boolean = () => false;
   beforeEach(async () => {
     await resetDb();
     posted = [];
     storeIds = [];
+    refuse = () => false;
     process.env.PRINTFUL_API_TOKEN = "pf_test";
     vi.stubGlobal("fetch", async (url: string, init?: { method?: string; body?: string }) => {
       const path = new URL(url).pathname + new URL(url).search;
@@ -147,6 +149,8 @@ describe("copyToPrintful", () => {
       if (path.startsWith("/store/products?")) return json(storeIds.map((id) => ({ id, external_id: null, name: "x" })));
       if (path === "/store/products" && init?.method === "POST") {
         const body = JSON.parse(init.body!);
+        if (body.sync_variants.some((v: { files: { type: string }[] }) => v.files.some(refuse)))
+          return new Response(JSON.stringify({ code: 400, error: { message: "Unsupported file type: label_inside" } }), { status: 400 });
         posted.push(body);
         const id = 900 + posted.length;
         storeIds.push(id);
@@ -175,7 +179,7 @@ describe("copyToPrintful", () => {
   });
 
   it("copies printful products once and links them for later syncs", async () => {
-    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 1, left: 0, failed: [] });
+    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 1, left: 0, failed: [], noLabel: [] });
     expect(posted).toHaveLength(1);
     expect(posted[0].sync_product).toMatchObject({ name: "Faith Tee", thumbnail: "https://shop.test/media/products/tee.png" });
     expect(posted[0].sync_variants).toEqual([
@@ -190,7 +194,29 @@ describe("copyToPrintful", () => {
     const vs = await db.select().from(schema.variants).where(eq(schema.variants.productId, p.id));
     expect(vs.find((v) => v.title === "Black / M")?.printfulSyncVariantId).toBe("5000");
 
-    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 0, left: 0, failed: [] });
+    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 0, left: 0, failed: [], noLabel: [] });
     expect(posted).toHaveLength(1);
+  });
+
+  const useDtgLabel = () => db.update(schema.variants).set({ printfulFiles: [{ type: "default", id: 11 }, { type: "label_inside", id: 12 }] }).where(eq(schema.variants.title, "Black / M"));
+
+  it("uses Printful's own label template when the saved neck label is refused", async () => {
+    await useDtgLabel();
+    refuse = (f) => f.type === "label_inside" && !f.options;
+    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 1, left: 0, failed: [], noLabel: [] });
+    expect(posted[0].sync_variants[0].files).toEqual([{ type: "default", id: 11 }, { type: "label_inside", id: 659919572, options: [{ id: "template_type", value: "native" }] }]);
+  });
+
+  it("copies the product without a neck label when Printful takes none", async () => {
+    await useDtgLabel();
+    refuse = (f) => f.type === "label_inside";
+    expect(await copyToPrintful(15, "https://shop.test")).toEqual({ copied: 1, left: 0, failed: [], noLabel: ["Faith Tee"] });
+    expect(posted[0].sync_variants[0].files).toEqual([{ type: "default", id: 11 }]);
+  });
+
+  it("keeps the saved label when Printful accepts it", async () => {
+    await useDtgLabel();
+    await copyToPrintful(15, "https://shop.test");
+    expect(posted[0].sync_variants[0].files).toEqual([{ type: "default", id: 11 }, { type: "label_inside", id: 12 }]);
   });
 });

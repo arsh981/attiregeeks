@@ -142,14 +142,40 @@ export function isDarkGarment(colour: string | null | undefined): boolean {
   return /black|navy|charcoal|dark|forest|maroon|burgundy|chocolate|brown|purple|royal|military|olive|asphalt|graphite|heather|red|green/i.test(colour);
 }
 
+/**
+ * How to send the neck label. "saved" keeps a "label_inside" file as it is (all-over-print garments take it),
+ * "native" puts our logo on Printful's own label template instead, and "none" leaves the neck label out.
+ */
+export type LabelMode = "saved" | "native" | "none";
+
+/** True when Printful refused a request because of the neck label, e.g. "Unsupported file type: label_inside". */
+export function isLabelRefusal(e: unknown) {
+  return e instanceof PrintfulError && e.status === 400 && /label|template_type/i.test(e.message);
+}
+
+/** Runs a Printful request, and if the neck label is refused tries the next way of sending it. The label must never block a product or an order. */
+export async function withLabelFallback<T>(send: (label: LabelMode) => Promise<T>): Promise<{ result: T; label: LabelMode }> {
+  for (const label of ["saved", "native"] as const) {
+    try {
+      return { result: await send(label), label };
+    } catch (e) {
+      if (!isLabelRefusal(e)) throw e;
+      console.error(`Printful refused the ${label} neck label:`, (e as Error).message);
+    }
+  }
+  return { result: await send("none"), label: "none" };
+}
+
 /** The print files to send with an order: no mockup previews, and the neck label swapped for a library logo. */
-export function orderableFiles(files: PrintfulFile[], garmentColour?: string | null): PrintfulFile[] {
+export function orderableFiles(files: PrintfulFile[], garmentColour?: string | null, label: LabelMode = "saved"): PrintfulFile[] {
   return files.flatMap((f): PrintfulFile[] => {
     if (f.type === "preview") return [];
-    if (f.type === "label_inside_dtf") {
+    const isLabel = f.type === "label_inside_dtf" || f.type === "label_inside";
+    if (isLabel && label === "none") return [];
+    if (f.type === "label_inside_dtf" || (isLabel && label === "native")) {
       const id = labelFileId(isDarkGarment(garmentColour));
       // Printful only takes a logo file here on its "native" label template (a "custom" label is refused).
-      return id ? [{ type: "label_inside_dtf", id, options: [{ id: "template_type", value: "native" }] }] : [];
+      return id ? [{ type: f.type, id, options: [{ id: "template_type", value: "native" }] }] : [];
     }
     return [f];
   });
@@ -166,6 +192,7 @@ export function buildPrintfulOrder(input: {
   shippingCents?: number;
   discountCents?: number;
   packingSlip?: { message: string; logo_url: string; store_name: string; email: string; custom_order_id: string };
+  label?: LabelMode;
 }) {
   const a = input.address;
   return {
@@ -188,7 +215,7 @@ export function buildPrintfulOrder(input: {
       quantity: i.quantity,
       name: i.name,
       retail_price: (i.retailPriceCents / 100).toFixed(2),
-      files: orderableFiles(i.files, i.garmentColour).map((f) => ({
+      files: orderableFiles(i.files, i.garmentColour, input.label).map((f) => ({
         ...(f.id ? { id: f.id } : { url: f.url }),
         ...(f.type ? { type: f.type } : {}),
         ...(f.options?.length ? { options: f.options } : {}),
@@ -212,7 +239,7 @@ export async function createPrintfulOrder(body: ReturnType<typeof buildPrintfulO
     return await create(body);
   } catch (e) {
     // A 400 means no order was made. The branded packing slip is only a nicety, so it must never hold an order up.
-    if (!body.packing_slip || !(e instanceof PrintfulError) || e.status !== 400) throw e;
+    if (!body.packing_slip || !(e instanceof PrintfulError) || e.status !== 400 || isLabelRefusal(e)) throw e;
     const order = await create({ ...body, packing_slip: undefined });
     console.error("Printful refused the branded packing slip, sent the order without it:", e.message);
     return order;

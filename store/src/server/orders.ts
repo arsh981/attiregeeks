@@ -13,7 +13,7 @@ import { appUrl, orderAlertEmails, ownerEmails } from "./config";
 import { sendWhatsApp } from "./whatsapp";
 import { sendEmail } from "./email";
 import type { EmailBlock } from "./email-layout";
-import { buildPrintfulOrder, createPrintfulOrder, getPrintfulOrder, type PrintfulOrder } from "./printful";
+import { buildPrintfulOrder, createPrintfulOrder, getPrintfulOrder, withLabelFallback, type PrintfulOrder } from "./printful";
 
 type Order = typeof schema.orders.$inferSelect;
 type Item = typeof schema.orderItems.$inferSelect;
@@ -210,38 +210,37 @@ export async function submitToPrintful(fulfillmentId: string) {
       const vs = variantIds.length ? await db.select().from(schema.variants).where(inArray(schema.variants.id, variantIds)) : [];
       const byId = new Map(vs.map((v) => [v.id, v]));
       const pfShipping = Math.max(0, order.shippingCents - order.manualShippingCents);
-      p = await createPrintfulOrder(
-        buildPrintfulOrder({
-          externalId,
-          shippingMethod: order.shippingMethod,
-          address: order.shippingAddress,
-          email: order.email,
-          currency: order.currency,
-          shippingCents: pfShipping,
-          packingSlip: {
-            message: packingSlipMessage(firstName(order.shippingAddress.name)),
-            logo_url: appUrl("/media/brand/attiregeeks-slip.png"),
-            store_name: BRANDS.attire.name,
-            email: HELP_EMAIL,
-            custom_order_id: `#${order.number}`,
-          },
-          discountCents: cartDiscountCents(pfItems.map((i) => ({ priceCents: i.unitPriceCents, quantity: i.quantity })), order.discountPercent),
-          items: pfItems.map((i) => {
-            const v = i.variantId ? byId.get(i.variantId) : undefined;
-            if (!v?.printfulVariantId) throw new Error(`${i.productTitle} (${i.variantTitle}) isn't linked to a Printful product`);
-            return {
-              externalId: i.id.replace(/-/g, "").slice(0, 32),
-              variantId: v.printfulVariantId,
-              quantity: i.quantity,
-              files: v.printfulFiles,
-              garmentColour: garmentColour(i.variantTitle),
-              options: v.printfulOptions,
-              name: `${i.productTitle}${variantSuffix(i.variantTitle)}`,
-              retailPriceCents: i.unitPriceCents,
-            };
-          }),
+      const input = {
+        externalId,
+        shippingMethod: order.shippingMethod,
+        address: order.shippingAddress,
+        email: order.email,
+        currency: order.currency,
+        shippingCents: pfShipping,
+        packingSlip: {
+          message: packingSlipMessage(firstName(order.shippingAddress.name)),
+          logo_url: appUrl("/media/brand/attiregeeks-slip.png"),
+          store_name: BRANDS.attire.name,
+          email: HELP_EMAIL,
+          custom_order_id: `#${order.number}`,
+        },
+        discountCents: cartDiscountCents(pfItems.map((i) => ({ priceCents: i.unitPriceCents, quantity: i.quantity })), order.discountPercent),
+        items: pfItems.map((i) => {
+          const v = i.variantId ? byId.get(i.variantId) : undefined;
+          if (!v?.printfulVariantId) throw new Error(`${i.productTitle} (${i.variantTitle}) isn't linked to a Printful product`);
+          return {
+            externalId: i.id.replace(/-/g, "").slice(0, 32),
+            variantId: v.printfulVariantId,
+            quantity: i.quantity,
+            files: v.printfulFiles,
+            garmentColour: garmentColour(i.variantTitle),
+            options: v.printfulOptions,
+            name: `${i.productTitle}${variantSuffix(i.variantTitle)}`,
+            retailPriceCents: i.unitPriceCents,
+          };
         }),
-      );
+      };
+      p = (await withLabelFallback((label) => createPrintfulOrder(buildPrintfulOrder({ ...input, label })))).result;
     }
     return await applyPrintfulOrder(f, order, p);
   } catch (e) {
