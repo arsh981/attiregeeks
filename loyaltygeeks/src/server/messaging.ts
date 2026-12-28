@@ -2,7 +2,6 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Resend } from "resend";
-import twilio from "twilio";
 import { schema, db } from "@/db";
 
 export type OutgoingMessage = {
@@ -52,15 +51,23 @@ function twilioTransport(): Transport["sms"] {
   const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
   const from = process.env.TWILIO_FROM_NUMBER;
   if (!sid || !token || (!messagingServiceSid && !from)) return undefined;
-  const client = twilio(sid, token);
+  // Plain API call: the twilio package adds megabytes to the Worker and slows its
+  // startup, which Cloudflare limits to 1 second.
   return async (m) => {
     try {
-      const msg = await client.messages.create({
-        to: m.to,
-        body: m.body,
-        ...(messagingServiceSid ? { messagingServiceSid } : { from: from! }),
+      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+        method: "POST",
+        headers: { authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` },
+        body: new URLSearchParams({
+          To: m.to,
+          Body: m.body,
+          ...(messagingServiceSid ? { MessagingServiceSid: messagingServiceSid } : { From: from! }),
+        }),
+        signal: AbortSignal.timeout(30_000),
       });
-      return { ok: true, providerId: msg.sid };
+      const data = (await res.json().catch(() => null)) as { sid?: string; message?: string } | null;
+      if (!res.ok || !data?.sid) return { ok: false, error: data?.message ?? `SMS provider error (${res.status})` };
+      return { ok: true, providerId: data.sid };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "SMS provider error" };
     }
