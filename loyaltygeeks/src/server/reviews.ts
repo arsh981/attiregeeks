@@ -2,12 +2,15 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { appUrl, sendMessage } from "./messaging";
+import { appUrl, reachableBy, sendMessage } from "./messaging";
 import { draftReviewReply } from "./ai";
 import { renderTemplate } from "@/lib/loyalty";
 
 export const DEFAULT_REVIEW_MESSAGE =
   "Hi {name}, thanks for visiting {business}! How did we do? It takes 10 seconds: {link}";
+
+/** Don't ask the same customer for a review more often than this. */
+export const REVIEW_COOLDOWN_DAYS = 30;
 
 /** Create a review request link for a customer and send it. */
 export async function sendReviewRequest(args: {
@@ -23,7 +26,8 @@ export async function sendReviewRequest(args: {
     .from(schema.customers)
     .where(and(eq(schema.customers.id, args.customerId), eq(schema.customers.orgId, args.orgId)));
   if (!org || !cust) throw new Error("Customer not found");
-  const to = cust.phone ?? cust.email;
+  const channel = reachableBy(cust, "sms") ?? (cust.phone ? "sms" : "email");
+  const to = channel === "sms" ? cust.phone : cust.email;
   if (!to) throw new Error("Customer has no phone or email");
 
   const token = randomBytes(16).toString("base64url");
@@ -42,9 +46,9 @@ export async function sendReviewRequest(args: {
   return sendMessage({
     orgId: org.id,
     customerId: cust.id,
-    channel: cust.phone ? "sms" : "email",
+    channel,
     to,
-    subject: cust.phone ? null : `How was your visit to ${org.name}?`,
+    subject: channel === "sms" ? null : `How was your visit to ${org.name}?`,
     body,
     automationType: "review_request",
     dedupeKey: args.orderId ? `review:${args.orderId}` : null,
