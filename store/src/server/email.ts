@@ -4,6 +4,7 @@ import type { Brand } from "@/lib/brand";
 import { CHANNEL_LABEL } from "@/lib/whatsapp-channel";
 import { renderEmailHtml, type EmailContent } from "./email-layout";
 import { getTheme } from "./theme";
+import { warnNearEmailLimit } from "./email-quota";
 
 let client: Resend | null = null;
 
@@ -23,7 +24,7 @@ export async function sendEmail(email: Email): Promise<boolean> {
   const channelUrl = email.content && (email.brand ?? "attire") === "attire" ? theme.whatsapp.channel : "";
   const text = channelUrl ? `${email.text}\n\n${CHANNEL_LABEL}: ${channelUrl}` : email.text;
   client ??= new Resend(process.env.RESEND_API_KEY);
-  const { error } = await client.emails.send({
+  const { error, headers } = await client.emails.send({
     from: process.env.EMAIL_FROM_ADDRESS,
     to,
     subject: email.subject,
@@ -32,6 +33,7 @@ export async function sendEmail(email: Email): Promise<boolean> {
     ...(email.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } } : {}),
     replyTo: email.replyTo ?? process.env.EMAIL_REPLY_TO ?? undefined,
   });
+  await warnNearEmailLimit(headers, sendEmail);
   if (error) {
     console.error("Email failed", error);
     return false;
