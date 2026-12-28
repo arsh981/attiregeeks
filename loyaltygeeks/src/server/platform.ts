@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { envAdminEmails, normEmail } from "@/lib/admin-emails";
 import { hashPassword, verifyPassword } from "@/lib/auth-hash";
 import { createBusiness } from "./onboarding";
 import { stripe, stripeEnabled } from "./stripe";
@@ -12,13 +13,6 @@ const SETUP_LINK_DAYS = 7;
 
 const org = schema.organizations;
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
-
-const normEmail = (e: string) => e.trim().toLowerCase();
-
-/** Admins listed in PLATFORM_ADMIN_EMAILS (comma separated). They can't be removed from the UI. */
-export function envAdminEmails() {
-  return (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",").map(normEmail).filter(Boolean);
-}
 
 export function isEnvAdmin(email: string) {
   return envAdminEmails().includes(normEmail(email));

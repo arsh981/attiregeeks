@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { envAdminEmails } from "./platform";
+import { envAdminEmails } from "@/lib/admin-emails";
 
 /**
  * Emails the platform admins (PLATFORM_ADMIN_EMAILS) once when a hosting plan is 85% used, so
