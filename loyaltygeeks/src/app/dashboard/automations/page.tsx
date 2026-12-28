@@ -18,7 +18,7 @@ export default async function AutomationsPage({ searchParams }: PageProps<"/dash
     <>
       <PageHeader
         title="Automations"
-        subtitle="Runs every hour for customers who agreed to receive offers. Placeholders: {name}, {business}, {points}, {link}."
+        subtitle="Sends once a day, in the morning, to customers who agreed to receive offers. Run now also messages everyone who was already due before you turned it on. Placeholders: {name}, {business}, {points}, {link}."
       />
       <Flash {...flash} />
       <div className="grid gap-6 lg:grid-cols-3">
@@ -50,7 +50,7 @@ export default async function AutomationsPage({ searchParams }: PageProps<"/dash
                   </>
                 )}
                 {type === "review_request" && (
-                  <Field label="Hours after the order">
+                  <Field label="Hours to wait after the order (sends the next morning after that)">
                     <Input name="delayHours" type="number" min={0} defaultValue={cfg.delayHours} />
                   </Field>
                 )}

@@ -97,6 +97,15 @@ export function deliveryConfigured() {
   return { email: !!t.email, sms: !!t.sms };
 }
 
+/** The channel that can really reach this customer now, or null. `prefer` wins when both work. */
+export function reachableBy(c: { email: string | null; phone: string | null }, prefer: "email" | "sms"): "email" | "sms" | null {
+  const can = deliveryConfigured();
+  const ok = { email: can.email && !!c.email, sms: can.sms && !!c.phone };
+  if (ok[prefer]) return prefer;
+  const other = prefer === "email" ? "sms" : "email";
+  return ok[other] ? other : null;
+}
+
 // ---------- Unsubscribe links ----------
 
 function secret() {

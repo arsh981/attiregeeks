@@ -10,8 +10,8 @@ import { applyPoints, recordVisit } from "./customers";
 import { inStoreSaleTx, redeemTx } from "./orders";
 import { claimOfferTx, sellVipTx, spendStampsTx } from "./extras";
 import { birthdayRef, BUSINESS_TZ, earnBonusPct, getFeatures } from "./features";
-import { sendReviewRequest } from "./reviews";
-import { deliveryConfigured } from "./messaging";
+import { REVIEW_COOLDOWN_DAYS, sendReviewRequest } from "./reviews";
+import { deliveryConfigured, reachableBy } from "./messaging";
 
 /** Who is acting, for which business and at which location. */
 export type Actor = { orgId: string; userId: string | null; locationId: string; /** Business currency, for messages. */ currency?: string };
@@ -44,7 +44,6 @@ export const ACTION_LABELS: Record<StaffAction, string> = {
 /** Largest single amount staff can enter at the till: catches typos like 12500 for 125.00. */
 export const MAX_TILL_CENTS = 5_000_00;
 /** One review request per customer in this many days. */
-export const REVIEW_COOLDOWN_DAYS = 30;
 /** Receipt photos are downscaled on the phone; this caps the base64 payload (~450 KB image). */
 const MAX_RECEIPT_CHARS = 600_000;
 
@@ -395,7 +394,7 @@ export async function reviewAskStatus(orgId: string, customerId: string) {
     .orderBy(desc(schema.reviewRequests.createdAt))
     .limit(1);
   if (recent) return { ok: false as const, reason: recent.days < 1 ? "Asked today" : `Asked ${recent.days} days ago` };
-  return { ok: true as const, channel: c.phone ? ("text" as const) : ("email" as const) };
+  return { ok: true as const, channel: (reachableBy(c, "sms") ?? (c.phone ? "sms" : "email")) === "sms" ? ("text" as const) : ("email" as const) };
 }
 
 export async function staffReviewRequest(actor: Actor, input: { customerId: string }) {

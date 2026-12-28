@@ -46,7 +46,7 @@ Fill in the matching block of `.env.example`:
 
 Without these keys the app still runs: messages wait in the outbox as "queued" and orders are pay-at-pickup.
 
-Automations run when something calls `POST /api/cron/automations` with `Authorization: Bearer $CRON_SECRET` (hourly is plenty), or from **Run now** on the Automations page.
+Automations run when something calls `POST /api/cron/automations` with `Authorization: Bearer $CRON_SECRET`, or from **Run now** on the Automations page.
 
 ## Deploy (Cloudflare Workers, at hub.attiregeeks.com/loyalty)
 
@@ -57,8 +57,8 @@ The app runs as its own Cloudflare Worker named `loyaltygeeks` (built with OpenN
    - **Build command**: `npx opennextjs-cloudflare build` (its `npm run build` runs `scripts/migrate.mjs` first, so code never goes live before its database changes)
    - **Deploy command**: `npx opennextjs-cloudflare deploy`
    - **Build variables**: `DATABASE_URL` (required for migrations; without it the build skips them) and `BASE_PATH=/loyalty`, `ALLOWED_ORIGINS=hub.attiregeeks.com` (read at build time).
-2. Worker **Settings > Variables and Secrets** (type *Secret*): `DATABASE_URL`, `CRON_SECRET`, and any keys from `.env.example` you use. Plain settings (`BASE_PATH`, `APP_URL`, `ALLOWED_ORIGINS`, `HUB_URL`) are in `wrangler.jsonc`.
-3. The daily automations run from the cron trigger in `wrangler.jsonc` (17:00 UTC), which calls `/api/cron/automations` inside the Worker with `CRON_SECRET`.
+2. Worker **Settings > Variables and Secrets** (type *Secret*): `DATABASE_URL`, and any keys from `.env.example` you use. `CRON_SECRET` is not needed (don't add it later: customer card links would change). Plain settings (`BASE_PATH`, `APP_URL`, `ALLOWED_ORIGINS`, `HUB_URL`) are in `wrangler.jsonc`.
+3. The daily automations run from the cron trigger in `wrangler.jsonc` (17:00 UTC), which calls `/api/cron/automations` inside the Worker with a key derived from `DATABASE_URL` (or `CRON_SECRET` if set). The daily run only messages people who became due in the last few days; **Run now** covers everyone.
 4. In the hub Worker (repo `arsh981/signage`, `cloudflare/worker.js`), point the `/loyalty` proxy at this Worker's `*.workers.dev` address.
 5. Webhook URLs: `https://hub.attiregeeks.com/loyalty/api/stripe/webhook` and `https://hub.attiregeeks.com/loyalty/api/twilio/inbound`.
 

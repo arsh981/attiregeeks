@@ -1,12 +1,13 @@
 import "server-only";
-import { and, eq, gte, isNotNull, lt, sql, notExists, inArray } from "drizzle-orm";
+import { and, eq, gt, gte, isNotNull, lt, or, sql, notExists, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { AutomationConfig } from "@/db/schema";
 import { renderTemplate } from "@/lib/loyalty";
-import { sendMessage } from "./messaging";
+import { reachableBy, sendMessage } from "./messaging";
 import { applyPoints } from "./customers";
 import { sendAllPending } from "./offers";
-import { sendReviewRequest, DEFAULT_REVIEW_MESSAGE } from "./reviews";
+import { orgHasAccess } from "./platform";
+import { sendReviewRequest, DEFAULT_REVIEW_MESSAGE, REVIEW_COOLDOWN_DAYS } from "./reviews";
 
 export type AutomationType = "win_back" | "birthday" | "review_request";
 
@@ -39,6 +40,13 @@ export const AUTOMATION_DEFAULTS: Record<AutomationType, { title: string; blurb:
 
 const c = schema.customers;
 
+/**
+ * The daily run only looks back this far (longer than a day, so a missed run is caught up).
+ * Turning an automation on must not message everyone who ever lapsed or ordered; "Run now" does.
+ */
+const DAILY_WINBACK_DAYS = 7;
+const DAILY_REVIEW_DAYS = 2;
+
 async function getAutomation(orgId: string, type: AutomationType) {
   const [a] = await db
     .select()
@@ -55,15 +63,16 @@ async function messageWithBonus(args: {
   dedupeKey: string;
 }) {
   const { org, customer, config } = args;
-  const to = customer.email ?? customer.phone;
-  if (!to) return false;
+  // No points for a message that can't go out (e.g. phone only while texting isn't set up).
+  const channel = reachableBy(customer, "email");
+  if (!channel) return false;
   const vars = { name: customer.name?.split(" ")[0] ?? "there", business: org.name, points: config.bonusPoints ?? 0 };
   const sent = await sendMessage({
     orgId: org.id,
     customerId: customer.id,
-    channel: customer.email ? "email" : "sms",
-    to,
-    subject: customer.email ? renderTemplate(config.subject ?? "", vars) : null,
+    channel,
+    to: (channel === "email" ? customer.email : customer.phone)!,
+    subject: channel === "email" ? renderTemplate(config.subject ?? "", vars) : null,
     body: renderTemplate(config.message ?? "", vars),
     automationType: args.type,
     dedupeKey: args.dedupeKey,
@@ -82,13 +91,14 @@ async function messageWithBonus(args: {
   return sent;
 }
 
-export async function runWinBack(org: typeof schema.organizations.$inferSelect, config: AutomationConfig, now = new Date()) {
+export async function runWinBack(org: typeof schema.organizations.$inferSelect, config: AutomationConfig, daily = false, now = new Date()) {
   const days = config.inactiveDays ?? 30;
   const cutoff = new Date(now.getTime() - days * 86400_000);
+  const oldest = daily ? gte(c.lastVisitAt, new Date(cutoff.getTime() - DAILY_WINBACK_DAYS * 86400_000)) : undefined;
   const targets = await db
     .select()
     .from(c)
-    .where(and(eq(c.orgId, org.id), eq(c.marketingOptIn, true), isNotNull(c.lastVisitAt), lt(c.lastVisitAt, cutoff)));
+    .where(and(eq(c.orgId, org.id), eq(c.marketingOptIn, true), isNotNull(c.lastVisitAt), lt(c.lastVisitAt, cutoff), oldest));
   let sent = 0;
   for (const customer of targets) {
     // One win-back per lapse: a new visit resets the key.
@@ -120,12 +130,12 @@ export async function runBirthday(org: typeof schema.organizations.$inferSelect,
   return sent;
 }
 
-export async function runReviewRequests(org: typeof schema.organizations.$inferSelect, config: AutomationConfig, now = new Date()) {
+export async function runReviewRequests(org: typeof schema.organizations.$inferSelect, config: AutomationConfig, daily = false, now = new Date()) {
   const delay = (config.delayHours ?? 2) * 3600_000;
   const latest = new Date(now.getTime() - delay);
-  const earliest = new Date(now.getTime() - 7 * 86400_000);
+  const earliest = new Date(latest.getTime() - (daily ? DAILY_REVIEW_DAYS : 7) * 86400_000);
   const due = await db
-    .select({ order: schema.orders })
+    .select({ order: schema.orders, customer: c })
     .from(schema.orders)
     .innerJoin(c, eq(c.id, schema.orders.customerId))
     .where(
@@ -139,12 +149,24 @@ export async function runReviewRequests(org: typeof schema.organizations.$inferS
           db
             .select({ one: sql`1` })
             .from(schema.reviewRequests)
-            .where(eq(schema.reviewRequests.orderId, schema.orders.id)),
+            .where(
+              or(
+                eq(schema.reviewRequests.orderId, schema.orders.id),
+                and(
+                  eq(schema.reviewRequests.customerId, schema.orders.customerId),
+                  gt(schema.reviewRequests.createdAt, sql`now() - make_interval(days => ${REVIEW_COOLDOWN_DAYS})`),
+                ),
+              ),
+            ),
         ),
       ),
     );
   let sent = 0;
-  for (const { order } of due) {
+  const asked = new Set<string>();
+  for (const { order, customer } of due) {
+    // One ask per customer, however many orders they made.
+    if (asked.has(customer.id) || !reachableBy(customer, "sms")) continue;
+    asked.add(customer.id);
     if (
       await sendReviewRequest({
         orgId: org.id,
@@ -159,7 +181,7 @@ export async function runReviewRequests(org: typeof schema.organizations.$inferS
   return sent;
 }
 
-export async function runAutomation(orgId: string, type: AutomationType, opts: { force?: boolean } = {}) {
+export async function runAutomation(orgId: string, type: AutomationType, opts: { force?: boolean; daily?: boolean } = {}) {
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, orgId));
   const a = await getAutomation(orgId, type);
   if (!org || org.deletedAt || !a) return 0;
@@ -167,20 +189,25 @@ export async function runAutomation(orgId: string, type: AutomationType, opts: {
   const config = { ...AUTOMATION_DEFAULTS[type].config, ...a.config };
   const n =
     type === "win_back"
-      ? await runWinBack(org, config)
+      ? await runWinBack(org, config, opts.daily)
       : type === "birthday"
         ? await runBirthday(org, config)
-        : await runReviewRequests(org, config);
+        : await runReviewRequests(org, config, opts.daily);
   await db.update(schema.automations).set({ lastRunAt: new Date() }).where(eq(schema.automations.id, a.id));
   return n;
 }
 
-/** Called by the scheduler (e.g. hourly cron) for every business. */
+/** Called by the daily scheduler for every business. One business failing never stops the rest. */
 export async function runAllAutomations() {
   const enabled = await db.select().from(schema.automations).where(eq(schema.automations.enabled, true));
   const results: { orgId: string; type: AutomationType; sent: number }[] = [];
   for (const a of enabled) {
-    results.push({ orgId: a.orgId, type: a.type, sent: await runAutomation(a.orgId, a.type) });
+    try {
+      if (!(await orgHasAccess(a.orgId))) continue;
+      results.push({ orgId: a.orgId, type: a.type, sent: await runAutomation(a.orgId, a.type, { daily: true }) });
+    } catch (e) {
+      console.error(`[automations] ${a.type} failed for ${a.orgId}`, e);
+    }
   }
   await sendAllPending().catch((e) => console.error("[offers] daily send failed", e));
   return results;
