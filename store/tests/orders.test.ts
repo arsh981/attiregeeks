@@ -29,6 +29,7 @@ let printfulCalls: Call[] = [];
 let printfulOrders = new Map<string, { id: number; external_id: string; status: string; shipments: unknown[] }>();
 let failCreate: string | null = null;
 let refuseSlip = false;
+let refuseLabel = false;
 function fakePrintful() {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const u = new URL(url);
@@ -44,6 +45,7 @@ function fakePrintful() {
     }
     if (u.pathname === "/orders" && init.method === "POST") {
       if (refuseSlip && body.packing_slip) return json(400, "Bad request");
+      if (refuseLabel && body.items.some((i: { files: { type?: string }[] }) => i.files.some((f) => f.type === "label_inside"))) return json(400, "Unsupported file type: label_inside");
       if (failCreate) return json(400, failCreate);
       const o = { id: 77000 + printfulOrders.size, external_id: body.external_id, status: "pending", shipments: [] };
       printfulOrders.set(body.external_id, o);
@@ -241,6 +243,25 @@ describe("after payment", () => {
       expect([...printfulOrders.keys()]).toEqual([`AG-${order.number}`]);
     } finally {
       refuseSlip = false;
+    }
+  });
+
+  it("still sends the order when Printful refuses the inside neck label", async () => {
+    refuseLabel = true;
+    try {
+      const c = await seedCatalog();
+      await db.update(schema.variants).set({ printfulFiles: [{ type: "default", id: 11 }, { type: "label_inside", id: 12 }] }).where(eq(schema.variants.id, c.m.id));
+      await checkout([{ variantId: c.m.id, quantity: 1 }]);
+      const [order] = await db.select().from(schema.orders);
+      const { markOrderPaid } = await import("@/server/orders");
+      await markOrderPaid(order.number, session(order.number), "STANDARD");
+      const [pf] = await db.select().from(schema.fulfillments).where(eq(schema.fulfillments.kind, "printful"));
+      expect(pf).toMatchObject({ status: "submitted", error: null });
+      const sends = printfulCalls.filter((x) => x.method === "POST" && x.path.startsWith("/orders"));
+      expect(sends).toHaveLength(3); // as saved, on Printful's label template, then without
+      expect(sends[2].body).toMatchObject({ items: [{ files: [{ type: "default", id: 11 }] }], packing_slip: { store_name: "AttireGeeks" } });
+    } finally {
+      refuseLabel = false;
     }
   });
 
