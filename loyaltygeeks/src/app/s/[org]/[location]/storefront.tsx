@@ -1,12 +1,17 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
-import { checkout, type CheckoutState } from "../../actions";
+import { useActionState, useMemo, useState, useTransition } from "react";
+import { checkout, quoteDelivery, type CheckoutState } from "../../actions";
 import { formatMoney, priceOrder, type LoyaltyRules, type RewardOption } from "@/lib/loyalty";
+import { priceChoices, type Choice, type ItemOption } from "@/lib/menu-options";
 import { Icon } from "@/components/icons";
 import { inputCls } from "@/components/ui";
 
-type Item = { id: string; name: string; description: string | null; priceCents: number };
+type Item = { id: string; name: string; description: string | null; priceCents: number; options: ItemOption[] };
+type Line = { item: Item; choices: Choice[]; label: string | null; unitPriceCents: number; quantity: number };
+
+const NO_ADDRESS = { street: "", unit: "", city: "", region: "", postalCode: "" };
+const TIPS = [0, 10, 15, 20];
 
 export function Storefront({
   orgSlug,
@@ -17,7 +22,10 @@ export function Storefront({
   payOnline,
   payAtPickup,
   currency,
+  delivery,
 }: {
+  /** null = pickup only */
+  delivery: { minOrderCents: number; country: "CA" | "US"; test: boolean } | null;
   payOnline: boolean;
   payAtPickup: boolean;
   orgSlug: string;
@@ -28,19 +36,52 @@ export function Storefront({
   rewards: RewardOption[];
   currency: string;
 }) {
-  const [cart, setCart] = useState<Record<string, number>>({});
-  const [state, action, pending] = useActionState<CheckoutState, FormData>(checkout, {});
+  const [cart, setCart] = useState<Record<string, { itemId: string; choices: Choice[]; quantity: number }>>({});
+  const [choosing, setChoosing] = useState<string | null>(null);
+  // Kept here (not in the form) so an error doesn't wipe what they typed.
+  const [who, setWho] = useState({ name: "", phone: "", email: "" });
+  const [byDriver, setByDriver] = useState(false);
+  const [address, setAddress] = useState(NO_ADDRESS);
+  const [instructions, setInstructions] = useState("");
+  const [tipPct, setTipPct] = useState(0);
+  const [quote, setQuote] = useState<{ feeCents: number; etaMinutes: number | null } | null>(null);
+  const [quoteError, setQuoteError] = useState("");
+  const [quoting, startQuote] = useTransition();
+  const [state, action, pending] = useActionState<CheckoutState, FormData>(async (prev, fd) => {
+    const next = await checkout(prev, fd);
+    if (next?.feeCents != null) setQuote({ feeCents: next.feeCents, etaMinutes: null });
+    return next;
+  }, {});
   const all = useMemo(() => new Map(groups.flatMap((g) => g.items).map((i) => [i.id, i])), [groups]);
 
-  const lines = Object.entries(cart)
-    .filter(([, q]) => q > 0)
-    .map(([id, quantity]) => ({ item: all.get(id)!, quantity }))
-    .filter((l) => l.item);
-  const totals = priceOrder(
-    lines.map((l) => ({ unitPriceCents: l.item.priceCents, quantity: l.quantity })),
-    loyalty,
-  );
-  const add = (id: string, d: number) => setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(50, (c[id] ?? 0) + d)) }));
+  const lines = Object.entries(cart).flatMap(([key, l]): (Line & { key: string })[] => {
+    const item = all.get(l.itemId);
+    if (!item || l.quantity <= 0) return [];
+    const { extraCents, label } = priceChoices(item.options, l.choices);
+    return [{ key, item, choices: l.choices, label, unitPriceCents: item.priceCents + extraCents, quantity: l.quantity }];
+  });
+  const food = lines.reduce((n, l) => n + l.unitPriceCents * l.quantity, 0);
+  const delivering = !!delivery && byDriver;
+  const tipCents = delivering ? Math.round((food * tipPct) / 100) : 0;
+  const totals = priceOrder(lines, loyalty, { deliveryFeeCents: delivering ? quote?.feeCents : 0, tipCents });
+  const tooSmall = delivering && food < delivery.minOrderCents;
+
+  /** Same item with the same choices shares one cart line. */
+  const add = (itemId: string, d: number, choices: Choice[] = []) => {
+    const key = `${itemId}|${choices.map((c) => `${c.group}=${c.choice}`).join("|")}`;
+    setCart((c) => ({ ...c, [key]: { itemId, choices, quantity: Math.max(0, Math.min(50, (c[key]?.quantity ?? 0) + d)) } }));
+  };
+  const editAddress = (field: keyof typeof NO_ADDRESS, value: string) => {
+    setAddress((a) => ({ ...a, [field]: value }));
+    setQuote(null);
+  };
+  const checkPrice = () =>
+    startQuote(async () => {
+      setQuoteError("");
+      const r = await quoteDelivery(orgSlug, locationSlug, address, food);
+      if ("error" in r) setQuoteError(r.error);
+      else setQuote(r);
+    });
 
   const count = lines.reduce((n, l) => n + l.quantity, 0);
 
@@ -67,11 +108,12 @@ export function Storefront({
               <h2 className="mb-4 text-xl font-bold tracking-tight">{g.name}</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 {g.items.map((i) => {
-                  const q = cart[i.id] ?? 0;
+                  const q = lines.reduce((n, l) => n + (l.item.id === i.id ? l.quantity : 0), 0);
+                  const hasOptions = i.options.length > 0;
                   return (
                     <div
                       key={i.id}
-                      className={`flex gap-4 rounded-2xl bg-white p-4 shadow-card ring-1 transition ${q ? "ring-brand-400" : "ring-slate-900/5"}`}
+                      className={`flex flex-wrap gap-4 rounded-2xl bg-white p-4 shadow-card ring-1 transition ${q ? "ring-brand-400" : "ring-slate-900/5"}`}
                     >
                       <span className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-50 to-fuchsia-50 text-xl font-bold text-brand-600">
                         {i.name.trim()[0]?.toUpperCase()}
@@ -82,7 +124,7 @@ export function Storefront({
                         <div className="mt-auto flex items-center justify-between pt-2">
                           <span className="font-semibold tabular-nums">{formatMoney(i.priceCents, currency)}</span>
                           <div className="flex items-center gap-2">
-                            {q > 0 && (
+                            {q > 0 && !hasOptions && (
                               <>
                                 <button
                                   type="button"
@@ -97,7 +139,8 @@ export function Storefront({
                             )}
                             <button
                               type="button"
-                              onClick={() => add(i.id, 1)}
+                              onClick={() => (hasOptions ? setChoosing(choosing === i.id ? null : i.id) : add(i.id, 1))}
+                              aria-expanded={hasOptions ? choosing === i.id : undefined}
                               className="grid h-8 w-8 place-items-center rounded-full bg-brand-600 text-white shadow-sm shadow-brand-600/30 hover:bg-brand-700"
                               aria-label={`Add ${i.name}`}
                             >
@@ -106,6 +149,16 @@ export function Storefront({
                           </div>
                         </div>
                       </div>
+                      {choosing === i.id && (
+                        <Chooser
+                          item={i}
+                          currency={currency}
+                          onAdd={(choices) => {
+                            add(i.id, 1, choices);
+                            setChoosing(null);
+                          }}
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -127,19 +180,102 @@ export function Storefront({
           <form action={action} className="mt-4 space-y-4">
             <ul className="space-y-2 text-sm">
               {lines.map((l) => (
-                <li key={l.item.id} className="flex justify-between gap-2">
+                <li key={l.key} className="flex items-start justify-between gap-2">
                   <span>
                     <span className="font-semibold text-brand-700">{l.quantity}×</span> {l.item.name}
+                    {l.label && <span className="block text-xs text-slate-500">{l.label}</span>}
                   </span>
-                  <span className="tabular-nums">{formatMoney(l.item.priceCents * l.quantity, currency)}</span>
+                  <span className="flex items-center gap-2 tabular-nums">
+                    {formatMoney(l.unitPriceCents * l.quantity, currency)}
+                    {l.item.options.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => add(l.item.id, -1, l.choices)}
+                        className="grid h-6 w-6 place-items-center rounded-full text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50"
+                        aria-label={`Remove one ${l.item.name} ${l.label ?? ""}`}
+                      >
+                        <Icon name="minus" className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
+            {delivery && (
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
+                {[false, true].map((d) => (
+                  <button
+                    key={String(d)}
+                    type="button"
+                    aria-pressed={byDriver === d}
+                    onClick={() => setByDriver(d)}
+                    className={`rounded-lg py-2 ${byDriver === d ? "bg-white text-brand-700 shadow-sm" : "text-slate-600"}`}
+                  >
+                    {d ? "Delivery" : "Pickup"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {delivering && (
+              <div className="space-y-2">
+                {delivery.test && (
+                  <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                    Only your team sees delivery: it uses test keys, so no real driver comes. The card payment is real.
+                  </p>
+                )}
+                <input aria-label="Street address" required placeholder="Street address" autoComplete="address-line1" value={address.street} onChange={(e) => editAddress("street", e.target.value)} className={inputCls} />
+                <div className="grid grid-cols-2 gap-2">
+                  <input aria-label="Unit" placeholder="Unit (optional)" autoComplete="address-line2" value={address.unit} onChange={(e) => editAddress("unit", e.target.value)} className={inputCls} />
+                  <input aria-label="City" required placeholder="City" autoComplete="address-level2" value={address.city} onChange={(e) => editAddress("city", e.target.value)} className={inputCls} />
+                  <input aria-label={delivery.country === "CA" ? "Province" : "State"} required maxLength={2} placeholder={delivery.country === "CA" ? "Province (BC)" : "State (WA)"} autoComplete="address-level1" value={address.region} onChange={(e) => editAddress("region", e.target.value)} className={inputCls} />
+                  <input aria-label={delivery.country === "CA" ? "Postal code" : "ZIP code"} required placeholder={delivery.country === "CA" ? "Postal code" : "ZIP code"} autoComplete="postal-code" value={address.postalCode} onChange={(e) => editAddress("postalCode", e.target.value)} className={inputCls} />
+                </div>
+                <input aria-label="Instructions for the driver" maxLength={250} placeholder="Buzzer or instructions for the driver" value={instructions} onChange={(e) => setInstructions(e.target.value)} className={inputCls} />
+                {quote ? (
+                  <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">
+                    {quote.feeCents ? `Delivery is ${formatMoney(quote.feeCents, currency)}` : "Free delivery"}
+                    {quote.etaMinutes != null && `, about ${quote.etaMinutes} minutes`}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={checkPrice}
+                    disabled={quoting || !address.street || !address.city || !address.region || !address.postalCode}
+                    className="w-full rounded-xl py-2.5 text-sm font-semibold text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50 disabled:opacity-50"
+                  >
+                    {quoting ? "Checking…" : "Check delivery price"}
+                  </button>
+                )}
+                {quoteError && !quote && <p className="text-sm text-red-700">{quoteError}</p>}
+                <label className="block text-sm text-slate-700">
+                  Driver tip (all of it goes to the driver)
+                  <select value={tipPct} onChange={(e) => setTipPct(Number(e.target.value))} className={`${inputCls} mt-1`}>
+                    {TIPS.map((p) => (
+                      <option key={p} value={p}>
+                        {p ? `${p}% (${formatMoney(Math.round((food * p) / 100), currency)})` : "No tip"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
             <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>Subtotal</span>
                 <span className="tabular-nums">{formatMoney(totals.subtotalCents, currency)}</span>
               </div>
+              {delivering && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Delivery</span>
+                  <span className="tabular-nums">{quote ? formatMoney(quote.feeCents, currency) : "Check price"}</span>
+                </div>
+              )}
+              {totals.tipCents > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Driver tip</span>
+                  <span className="tabular-nums">{formatMoney(totals.tipCents, currency)}</span>
+                </div>
+              )}
               {totals.taxCents > 0 && (
                 <div className="flex justify-between text-slate-500">
                   <span>Tax</span>
@@ -160,11 +296,16 @@ export function Storefront({
             <input
               type="hidden"
               name="items"
-              value={JSON.stringify(lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity })))}
+              value={JSON.stringify(lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity, choices: l.choices })))}
             />
-            <input name="name" required placeholder="Name for pickup" className={inputCls} />
-            <input name="phone" type="tel" placeholder="Phone" className={inputCls} />
-            <input name="email" type="email" placeholder="Email" className={inputCls} />
+            <input
+              type="hidden"
+              name="delivery"
+              value={delivering ? JSON.stringify({ address, instructions, shownFeeCents: quote?.feeCents ?? 0, orderValueCents: food, tipCents }) : ""}
+            />
+            <input name="name" required placeholder={delivering ? "Your name" : "Name for pickup"} aria-label="Name" value={who.name} onChange={(e) => setWho({ ...who, name: e.target.value })} className={inputCls} />
+            <input name="phone" type="tel" required={delivering} placeholder={delivering ? "Phone (for the driver)" : "Phone"} aria-label="Phone" value={who.phone} onChange={(e) => setWho({ ...who, phone: e.target.value })} className={inputCls} />
+            <input name="email" type="email" placeholder="Email" aria-label="Email" value={who.email} onChange={(e) => setWho({ ...who, email: e.target.value })} className={inputCls} />
             <label className="block text-xs text-slate-500">
               Birthday (optional, for a birthday treat)
               <input name="birthday" type="date" className={`${inputCls} mt-1`} />
@@ -185,7 +326,7 @@ export function Storefront({
               <input type="checkbox" name="optIn" className="mt-0.5 h-4 w-4 accent-brand-600" />
               <span>Send me offers and birthday rewards. You can opt out any time.</span>
             </label>
-            {payOnline && payAtPickup ? (
+            {payOnline && payAtPickup && !delivering ? (
               <fieldset className="grid grid-cols-2 gap-2 text-sm">
                 <legend className="col-span-2 mb-2 font-medium">Payment</legend>
                 <label className="flex cursor-pointer items-center gap-2 rounded-xl p-3 ring-1 ring-slate-200 has-checked:bg-brand-50 has-checked:ring-brand-400">
@@ -199,11 +340,12 @@ export function Storefront({
               <input type="hidden" name="paymentMethod" value={payOnline ? "card" : "pay_at_pickup"} />
             )}
             {state.error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-200">{state.error}</p>}
+            {tooSmall && <p className="text-sm text-amber-800">Delivery orders start at {formatMoney(delivery.minOrderCents, currency)}.</p>}
             <button
-              disabled={pending}
+              disabled={pending || (delivering && (!quote || tooSmall))}
               className="flex w-full items-center justify-between rounded-xl bg-brand-600 px-5 py-3.5 font-semibold text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700 disabled:opacity-50"
             >
-              <span>{pending ? "Placing order…" : "Place pickup order"}</span>
+              <span>{pending ? "Placing order…" : delivering ? "Pay and order delivery" : "Place pickup order"}</span>
               <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
             </button>
             <p className="text-center text-xs text-slate-500">
@@ -225,6 +367,55 @@ export function Storefront({
           <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
         </a>
       )}
+    </div>
+  );
+}
+
+/** Size, extras and so on, shown under an item before it goes in the cart. */
+function Chooser({ item, currency, onAdd }: { item: Item; currency: string; onAdd: (choices: Choice[]) => void }) {
+  const [picked, setPicked] = useState<Choice[]>([]);
+  const has = (group: string, choice: string) => picked.some((p) => p.group === group && p.choice === choice);
+  const ready = item.options.every((g) => !g.pickOne || picked.some((p) => p.group === g.name));
+  const extra = item.options.flatMap((g) => g.choices.filter((c) => has(g.name, c.name))).reduce((n, c) => n + c.priceCents, 0);
+  const toggle = (g: ItemOption, choice: string) =>
+    setPicked((p) => {
+      if (g.pickOne) return [...p.filter((x) => x.group !== g.name), { group: g.name, choice }];
+      return has(g.name, choice) ? p.filter((x) => !(x.group === g.name && x.choice === choice)) : [...p, { group: g.name, choice }];
+    });
+  // In menu order, so the same choices always make the same cart line.
+  const inOrder = item.options.flatMap((g) => g.choices.filter((c) => has(g.name, c.name)).map((c) => ({ group: g.name, choice: c.name })));
+  return (
+    <div className="w-full space-y-3 border-t border-slate-100 pt-3">
+      {item.options.map((g) => (
+        <fieldset key={g.name} className="text-sm">
+          <legend className="mb-1.5 font-medium">
+            {g.name} <span className="font-normal text-slate-500">{g.pickOne ? "(choose one)" : "(optional)"}</span>
+          </legend>
+          <div className="space-y-1.5">
+            {g.choices.map((c) => (
+              <label key={c.name} className="flex cursor-pointer items-center gap-2">
+                <input
+                  type={g.pickOne ? "radio" : "checkbox"}
+                  name={`${item.id}-${g.name}`}
+                  checked={has(g.name, c.name)}
+                  onChange={() => toggle(g, c.name)}
+                  className="h-4 w-4 accent-brand-600"
+                />
+                <span className="flex-1">{c.name}</span>
+                {c.priceCents > 0 && <span className="tabular-nums text-slate-500">+{formatMoney(c.priceCents, currency)}</span>}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <button
+        type="button"
+        disabled={!ready}
+        onClick={() => onAdd(inOrder)}
+        className="w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+      >
+        Add {formatMoney(item.priceCents + extra, currency)}
+      </button>
     </div>
   );
 }

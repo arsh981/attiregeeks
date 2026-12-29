@@ -85,6 +85,8 @@ export type CartLine = { unitPriceCents: number; quantity: number };
 export type OrderTotals = {
   subtotalCents: number;
   discountCents: number;
+  deliveryFeeCents: number;
+  tipCents: number;
   taxCents: number;
   totalCents: number;
   pointsRedeemed: number;
@@ -99,7 +101,15 @@ export type OrderTotals = {
 export function priceOrder(
   lines: CartLine[],
   rules: LoyaltyRules,
-  opts: { redeemReward?: boolean; reward?: { cost: number; valueCents: number }; pointsBalance?: number } = {},
+  opts: {
+    redeemReward?: boolean;
+    reward?: { cost: number; valueCents: number };
+    pointsBalance?: number;
+    /** Added after rewards. Taxed like the food; earns no points. */
+    deliveryFeeCents?: number;
+    /** Driver tip: not taxed, earns no points. */
+    tipCents?: number;
+  } = {},
 ): OrderTotals {
   for (const l of lines) {
     if (!Number.isInteger(l.quantity) || l.quantity <= 0) throw new Error("Quantity must be a positive whole number");
@@ -117,11 +127,13 @@ export function priceOrder(
   }
 
   const taxable = subtotalCents - discountCents;
-  const taxCents = Math.round((taxable * rules.taxRateBps) / 10000);
-  const totalCents = taxable + taxCents;
+  const deliveryFeeCents = opts.deliveryFeeCents ?? 0;
+  const tipCents = opts.tipCents ?? 0;
+  const taxCents = Math.round(((taxable + deliveryFeeCents) * rules.taxRateBps) / 10000);
+  const totalCents = taxable + deliveryFeeCents + taxCents + tipCents;
   const pointsEarned = pointsForSpend(taxable, rules.pointsPerDollar);
 
-  return { subtotalCents, discountCents, taxCents, totalCents, pointsRedeemed, pointsEarned };
+  return { subtotalCents, discountCents, deliveryFeeCents, tipCents, taxCents, totalCents, pointsRedeemed, pointsEarned };
 }
 
 /** Currencies a business can pick in Settings. Codes are stored lowercase (Stripe style). */
