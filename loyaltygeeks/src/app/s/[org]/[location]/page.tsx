@@ -49,7 +49,7 @@ export default async function LocationMenu({ params, searchParams }: PageProps<"
           </>
         }
       >
-        <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-current/20 pt-4 text-sm">
+        <ul className={`mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-current/20 pt-4 text-sm ${look.logoUrl && !look.ownLogo ? "justify-center" : ""}`}>
           {[
             delivers ? "Pickup or delivery" : "Pickup",
             `${row.org.pointsPerDollar} points for every ${currencySymbol(row.org.currency)}1`,
