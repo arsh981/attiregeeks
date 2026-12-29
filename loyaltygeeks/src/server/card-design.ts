@@ -9,6 +9,7 @@ import { db, schema } from "@/db";
 
 import {
   CARD_IMAGE_SPECS,
+  STORE_LOGO,
   DEFAULT_DESIGN,
   imageNamesFor,
   isCardImageName,
@@ -59,7 +60,7 @@ export async function getCardDesign(orgId: string): Promise<CardDesign> {
 }
 
 /** Uploaded image files for a business, as name -> PNG bytes. */
-export async function getCardImageFiles(orgId: string, names?: CardImageName[]): Promise<Record<string, Buffer>> {
+export async function getCardImageFiles(orgId: string, names?: (CardImageName | typeof STORE_LOGO.name)[]): Promise<Record<string, Buffer>> {
   try {
     const rows = await db
       .select()
@@ -69,6 +70,20 @@ export async function getCardImageFiles(orgId: string, names?: CardImageName[]):
   } catch {
     return {};
   }
+}
+
+/** Adds or replaces the ordering page's own logo. Wallet cards keep theirs. */
+export async function saveStoreLogo(orgId: string, png: string) {
+  const data = cleanPngBase64(png);
+  if (Buffer.byteLength(data, "base64") > STORE_LOGO.maxBytes) throw new Error("That logo is too big. Try a simpler or smaller image.");
+  await db
+    .insert(schema.cardImages)
+    .values({ orgId, name: STORE_LOGO.name, data })
+    .onConflictDoUpdate({ target: [schema.cardImages.orgId, schema.cardImages.name], set: { data, createdAt: sql`now()` } });
+}
+
+export async function removeStoreLogo(orgId: string) {
+  await db.delete(schema.cardImages).where(and(eq(schema.cardImages.orgId, orgId), eq(schema.cardImages.name, STORE_LOGO.name)));
 }
 
 export type CardDesignInput = {

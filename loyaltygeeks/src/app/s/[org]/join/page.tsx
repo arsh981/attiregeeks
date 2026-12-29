@@ -7,6 +7,7 @@ import { getRewards } from "@/server/customers";
 import { findReferrer } from "@/server/extras";
 import { getFeatures } from "@/server/features";
 import { findStore } from "@/server/queries";
+import { getStoreLook } from "@/server/store-look";
 import { walletStatus } from "@/server/wallet";
 import { JoinForm } from "./join-form";
 
@@ -25,6 +26,7 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/s/[
   return (
     <>
       <StoreHero
+        look={await getStoreLook(org.id)}
         name={org.name}
         subtitle={<>Join our rewards: {org.pointsPerDollar} points for every {currencySymbol(org.currency)}1. {levels.map((l) => `${l.label} at ${l.cost.toLocaleString("en-US")} points`).join(", ")}.</>}
         back={{ href: `/s/${org.slug}`, label: "Order ahead" }}

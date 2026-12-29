@@ -33,6 +33,9 @@ export type CardImageKind = "logo" | "banner";
 /** The files that go inside an Apple Wallet pass (the rest are for Google). */
 export const APPLE_IMAGE_NAMES = (Object.keys(CARD_IMAGE_SPECS) as CardImageName[]).filter((n) => /^(logo|icon|strip)/.test(n));
 
+/** The logo on the ordering page, when the business uploads one just for it. Kept beside the card images. */
+export const STORE_LOGO = { name: "store-logo.png", w: 640, h: 320, maxBytes: 600_000 } as const;
+
 export const isCardImageName = (n: string): n is CardImageName => Object.hasOwn(CARD_IMAGE_SPECS, n);
 export const imageNamesFor = (kind: CardImageKind) =>
   (Object.keys(CARD_IMAGE_SPECS) as CardImageName[]).filter((n) => CARD_IMAGE_SPECS[n].from === kind);
