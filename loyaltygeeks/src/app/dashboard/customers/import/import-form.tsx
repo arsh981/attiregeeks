@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { readCsvText } from "@/lib/csv-file";
 import { findHeaderRow, guessMapping, IMPORT_BATCH, IMPORT_FIELDS, parseCsv, planImport, type ImportMapping } from "@/lib/customer-import";
 import { formatMoney, rewardsAvailable } from "@/lib/loyalty";
 import { Button, ButtonLink, Card, Field, Flash, Input, Select, Stat, Table, Td } from "@/components/ui";
@@ -10,18 +11,7 @@ import { importCustomersBatch } from "./actions";
 type FileData = { name: string; headers: string[]; data: string[][] };
 
 async function readFile(file: File): Promise<FileData> {
-  const buf = await file.arrayBuffer();
-  const head = new Uint8Array(buf.slice(0, 2));
-  if ((head[0] === 0x50 && head[1] === 0x4b) || (head[0] === 0xd0 && head[1] === 0xcf)) {
-    throw new Error("That's an Excel file. Open it, choose File, then Save as, pick CSV, and upload the CSV here.");
-  }
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
-  } catch {
-    text = new TextDecoder("windows-1252").decode(buf); // CSVs saved by older Excel
-  }
-  const rows = parseCsv(text);
+  const rows = parseCsv(await readCsvText(file));
   const h = findHeaderRow(rows);
   if (rows.length < h + 2) throw new Error("There are no customers in that file.");
   return { name: file.name, headers: rows[h], data: rows.slice(h + 1) };
