@@ -48,7 +48,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
           <div className="space-y-8">
             {groups.map((g, n) => (
               <section key={n} id={categoryId(n)} className="scroll-mt-36 space-y-3 md:scroll-mt-20">
-                <h2 className="text-lg font-bold tracking-tight">
+                <h2 className="text-2xl">
                   {g.name}{" "}
                   <span className="text-sm font-normal text-slate-500">
                     {g.items.length} {g.items.length === 1 ? "item" : "items"}

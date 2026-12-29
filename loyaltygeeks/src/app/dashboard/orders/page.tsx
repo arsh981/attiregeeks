@@ -128,7 +128,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
       <AutoRefresh />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
-          <h2 className="font-semibold">Open orders ({active.length})</h2>
+          <h2 className="text-2xl">Open orders ({active.length})</h2>
           {active.length === 0 && <Empty>No open orders right now.</Empty>}
           {active.map(({ order, location, customer, items, delivery }) => (
             <Card key={order.id}>
@@ -181,7 +181,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
             </Card>
           ))}
 
-          <h2 className="pt-4 font-semibold">Recently finished</h2>
+          <h2 className="pt-4 text-2xl">Recently finished</h2>
           {done.length === 0 ? (
             <Empty>Nothing yet.</Empty>
           ) : (

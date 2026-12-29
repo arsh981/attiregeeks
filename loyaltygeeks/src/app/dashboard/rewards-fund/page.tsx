@@ -52,12 +52,12 @@ export default async function RewardsFundPage({ searchParams }: PageProps<"/dash
       {!auth.locationScope && (
         <div className="mb-6 grid gap-4 sm:grid-cols-3">
           <Stat label="To collect" value={money(payIn)} hint="From everyone who owes the fund" />
-          <Stat label="To pay out" value={money(payOut)} hint="To everyone the fund owes" tone="green" />
+          <Stat label="To pay out" value={money(payOut)} hint="To everyone the fund owes" />
           <Stat
             label={left < 0 ? "Fund is short" : "Stays in the fund"}
             value={money(Math.abs(left))}
             hint={left < 0 ? "Use money kept from earlier months, or the brand covers it" : "Keep this for points customers haven't used yet"}
-            tone="amber"
+           
           />
         </div>
       )}

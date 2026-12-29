@@ -12,8 +12,8 @@ async function SignupForm({ searchParams }: { searchParams: PageProps<"/signup">
   const m = grant?.merchant;
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">{grant ? "Finish setting up LoyaltyGeeks" : "Create your business"}</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">
+      <h1 className="text-4xl leading-tight">{grant ? "Finish setting up LoyaltyGeeks" : "Create your business"}</h1>
+      <p className="mt-2 mb-7 text-sm text-slate-500">
         {grant
           ? `Clover approved${m?.name ? ` for ${m.name}` : ""}. Check your details and choose a password, and your Clover POS connects right away.`
           : "Free to start. Ordering, loyalty, CRM and reviews in one place."}

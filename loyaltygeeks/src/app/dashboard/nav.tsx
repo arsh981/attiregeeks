@@ -63,7 +63,7 @@ export function SideNav() {
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
       {NAV.map((s) => (
         <div key={s.section}>
-          <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{s.section}</div>
+          <div className="px-3 pb-1.5 text-xs font-medium text-[#b79fc0]">{s.section}</div>
           <div className="space-y-0.5">
             {s.items.map((n) => {
               const active = isActive(path, n.href);
@@ -74,12 +74,12 @@ export function SideNav() {
                   aria-current={active ? "page" : undefined}
                   className={cx(
                     "group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition",
-                    active ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                    active ? "bg-white/12 text-white" : "text-[#e0d1e5] hover:bg-white/8 hover:text-white",
                   )}
                 >
                   <Icon
                     name={n.icon}
-                    className={cx("h-[18px] w-[18px]", active ? "text-brand-600" : "text-slate-400 group-hover:text-slate-600")}
+                    className={cx("h-[18px] w-[18px]", active ? "text-gold" : "text-[#b79fc0] group-hover:text-white")}
                   />
                   {n.label}
                 </Link>
@@ -105,7 +105,7 @@ export function MobileNav() {
             aria-current={active ? "page" : undefined}
             className={cx(
               "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium",
-              active ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600",
+              active ? "bg-gold text-plum" : "bg-white/10 text-[#e9dcee]",
             )}
           >
             <Icon name={n.icon} className="h-4 w-4" />
@@ -123,10 +123,10 @@ export function StaticNav() {
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
       {NAV.map((s) => (
         <div key={s.section}>
-          <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{s.section}</div>
+          <div className="px-3 pb-1.5 text-xs font-medium text-[#b79fc0]">{s.section}</div>
           {s.items.map((n) => (
-            <Link key={n.href} href={n.href} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-600">
-              <Icon name={n.icon} className="h-[18px] w-[18px] text-slate-400" />
+            <Link key={n.href} href={n.href} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-[#e0d1e5]">
+              <Icon name={n.icon} className="h-[18px] w-[18px] text-[#b79fc0]" />
               {n.label}
             </Link>
           ))}

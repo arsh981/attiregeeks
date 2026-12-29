@@ -51,11 +51,11 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
             </>
           }
         />
-        <Stat icon="users" tone="sky" label="Customers" value={cust.total} hint={`${cust.newThisWeek} new this week · ${cust.optedIn} opted in`} />
-        <Stat icon="gift" tone="green" label="Points outstanding" value={cust.outstanding.toLocaleString()} hint="Owed to customers as rewards" />
+        <Stat icon="users" label="Customers" value={cust.total} hint={`${cust.newThisWeek} new this week · ${cust.optedIn} opted in`} />
+        <Stat icon="gift" label="Points outstanding" value={cust.outstanding.toLocaleString()} hint="Owed to customers as rewards" />
         <Stat
           icon="star"
-          tone="amber"
+         
           label="Rating (30 days)"
           value={rev.avg ? `${rev.avg} ★` : "—"}
           hint={
