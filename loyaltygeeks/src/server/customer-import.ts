@@ -13,7 +13,7 @@ export type ImportResult = {
   alreadyImported: number;
 };
 
-const NOTE = "Imported balance";
+export const IMPORT_NOTE = "Imported balance";
 const c = schema.customers;
 
 /**
@@ -28,7 +28,7 @@ export async function importCustomers(
 ): Promise<ImportResult> {
   if (!Array.isArray(input) || input.length > IMPORT_BATCH) throw new Error("Too many customers in one go");
   const source = String(opts.source ?? "").trim().slice(0, 60);
-  const note = source ? `${NOTE} from ${source}` : NOTE;
+  const note = source ? `${IMPORT_NOTE} from ${source}` : IMPORT_NOTE;
 
   // The rows come from the browser, so check everything again.
   const rows = input
@@ -66,7 +66,7 @@ export async function importCustomers(
               .where(
                 and(
                   eq(schema.pointsTransactions.orgId, orgId),
-                  like(schema.pointsTransactions.note, `${NOTE}%`),
+                  like(schema.pointsTransactions.note, `${IMPORT_NOTE}%`),
                   inArray(schema.pointsTransactions.customerId, existing.map((e) => e.id)),
                 ),
               )

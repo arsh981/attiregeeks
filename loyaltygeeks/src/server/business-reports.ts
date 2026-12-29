@@ -16,7 +16,7 @@ const P = schema.pointsTransactions;
 const R = schema.reviews;
 
 /** Orders that count as sales: not cancelled, and not an online payment that never went through or was given back. */
-const isSale = sql`${O.status} <> 'cancelled' and ${O.paymentStatus} not in ('pending', 'failed', 'refunded')`;
+export const isSale = sql`${O.status} <> 'cancelled' and ${O.paymentStatus} not in ('pending', 'failed', 'refunded')`;
 
 export type Totals = {
   orders: number;

@@ -10,6 +10,16 @@ export async function getLocations(auth: AuthContext) {
   return db.select().from(schema.locations).where(where).orderBy(asc(schema.locations.createdAt));
 }
 
+/** The store a sign-up link belongs to (`?store=`). Null for the business-wide link or a store that's gone. */
+export async function findStore(orgId: string, slug: unknown) {
+  if (typeof slug !== "string" || !slug) return null;
+  const [l] = await db
+    .select({ id: schema.locations.id, name: schema.locations.name, slug: schema.locations.slug })
+    .from(schema.locations)
+    .where(and(eq(schema.locations.orgId, orgId), eq(schema.locations.slug, slug)));
+  return l ?? null;
+}
+
 export async function getMenu(orgId: string, activeOnly = false) {
   const items = await db
     .select()

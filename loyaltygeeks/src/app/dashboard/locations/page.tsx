@@ -1,18 +1,25 @@
 import Link from "next/link";
+import QRCode from "qrcode";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { getLocations } from "@/server/queries";
+import { appUrl } from "@/server/messaging";
 import { activityByLocation } from "@/server/staff";
 import { DAYS, isOpen, TIME_ZONES } from "@/lib/hours";
 import { formatMoney } from "@/lib/loyalty";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { saveHours, saveLocation } from "../actions";
+import { QrDownload } from "./qr-download";
 
 export default async function LocationsPage({ searchParams }: PageProps<"/dashboard/locations">) {
   const auth = await requireAuth();
   const flash = flashFrom(await searchParams);
   const [locations, stats] = await Promise.all([getLocations(auth), activityByLocation({ orgId: auth.org.id, days: 30 })]);
   const statFor = (id: string) => stats.find((s) => s.locationId === id);
+  const joinUrl = (slug: string) => appUrl(`/s/${auth.org.slug}/join?store=${encodeURIComponent(slug)}`);
+  const joinQr = new Map(
+    await Promise.all(locations.map(async (l) => [l.id, await QRCode.toString(joinUrl(l.slug), { type: "svg", margin: 0, color: { dark: "#1e1b4b", light: "#ffffff" } })] as const)),
+  );
   const isOwner = auth.role === "owner";
 
   return (
@@ -80,6 +87,17 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                   </div>
                 )}
               </form>
+              <div className="mt-4 flex flex-col items-start gap-4 border-t border-slate-100 pt-4 sm:flex-row">
+                <div className="w-28 shrink-0 rounded-xl bg-white p-2 ring-1 ring-slate-200" dangerouslySetInnerHTML={{ __html: joinQr.get(l.id)! }} />
+                <div className="w-full min-w-0 space-y-2">
+                  <h3 className="text-sm font-medium text-slate-900">Sign-up link for this store</h3>
+                  <p className="text-xs text-slate-500">
+                    New members who use it are counted for {l.name} in the monthly report. Their card and points work at every location.
+                  </p>
+                  <Input readOnly value={joinUrl(l.slug)} className="font-mono text-xs" aria-label={`Sign-up link for ${l.name}`} />
+                  <QrDownload url={joinUrl(l.slug)} fileName={`sign-up-${l.slug}.png`} />
+                </div>
+              </div>
               {isOwner && (
                 <details className="mt-4 border-t border-slate-100 pt-4">
                   <summary className="cursor-pointer text-sm font-medium text-slate-700">

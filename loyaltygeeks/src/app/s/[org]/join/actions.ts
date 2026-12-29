@@ -8,6 +8,7 @@ import { normalizeEmail, normalizePhone } from "@/lib/loyalty";
 import { applyPoints, upsertCustomer } from "@/server/customers";
 import { findReferrer, recordReferral } from "@/server/extras";
 import { deliveryConfigured, sendMessage } from "@/server/messaging";
+import { findStore } from "@/server/queries";
 import { cardPath, cardUrl } from "@/server/wallet";
 
 const JoinInput = z.object({
@@ -19,6 +20,8 @@ const JoinInput = z.object({
   optIn: z.boolean(),
   // Member number of the friend whose link they used.
   ref: z.string().max(20).optional(),
+  // Store whose link or QR code they used.
+  store: z.string().max(200).optional(),
 });
 
 export type JoinState = { error?: string; sent?: "sms" | "email" | "none" };
@@ -37,6 +40,7 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
     birthday: fd.get("birthday") || "",
     optIn: fd.get("optIn") === "on",
     ref: fd.get("ref") || undefined,
+    store: fd.get("store") || undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your details" };
   const input = parsed.data;
@@ -88,6 +92,7 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
     birthday: input.birthday || null,
     marketingOptIn: input.optIn,
     selfOptIn: input.optIn,
+    homeLocationId: (await findStore(org.id, input.store))?.id,
   });
   const referrerId = await findReferrer(org.id, input.ref);
   if (referrerId) await recordReferral(org.id, referrerId, customer.id);

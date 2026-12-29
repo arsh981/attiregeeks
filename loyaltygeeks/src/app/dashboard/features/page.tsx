@@ -222,6 +222,11 @@ export default async function FeaturesPage({ searchParams }: PageProps<"/dashboa
         Get ideas
       </Link>
     ),
+    monthly_report: (
+      <Link href="/dashboard/rewards-fund" className="font-medium text-brand-600 hover:underline">
+        See the report
+      </Link>
+    ),
     vip: vip!.n > 0 && `${vip!.n} member${vip!.n === 1 ? "" : "s"} now`,
   };
 

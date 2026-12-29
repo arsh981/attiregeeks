@@ -14,8 +14,9 @@ All-in-one platform for local businesses and franchises: online ordering, loyalt
 | CRM | One contact per person per business (matched by phone or email), tags, birthdays, opt-in, visit and spend history, rule-based segments. |
 | Reviews | Review requests by SMS/email, a feedback page that always offers the public Google link, AI-drafted replies in the brand voice (Claude), template fallback without an API key. |
 | Automations | Win-back (lapsed customers + bonus points), birthday treats, review requests after orders. Opt-in only, deduped so nobody gets the same message twice. |
-| Optional features | Dashboard > Features: offers, AI offer ideas, refer a friend, double points days, challenges, stamp card, VIP membership, birthday discount and nearby reminders. All off until the owner turns them on. |
-| Rewards fund | Monthly report for brands with different store owners: each store pays in for points it gives and gets back what its redeemed rewards cost. Owners settle outside the app. |
+| Optional features | Dashboard > Features: offers, AI offer ideas, refer a friend, double points days, challenges, stamp card, VIP membership, birthday discount, nearby reminders and the monthly report email. All off until the owner turns them on. |
+| Sign-up links per store | Dashboard > Locations has a link and QR code for each store (`/s/<business>/join?store=<store>`). It only records where a member joined; the card and points work everywhere. `/s/<business>/join` keeps working for the whole business. |
+| Monthly report | `/dashboard/rewards-fund`: new members and sales per store, plus the rewards fund for brands with different store owners: each store pays in for points it gives and gets back what its redeemed rewards cost. Owners settle outside the app. Can be emailed on the 1st to owners and managers (Dashboard > Features, off by default); one-store logins only get their own store. |
 | Multi-location / franchise | Many locations per business, franchise flag, per-location Google link and order pause, staff roles (owner / manager / staff) and logins limited to one location. |
 
 ## Stack

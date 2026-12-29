@@ -5,6 +5,7 @@ import type { AutomationConfig } from "@/db/schema";
 import { renderTemplate } from "@/lib/loyalty";
 import { reachableBy, sendMessage } from "./messaging";
 import { applyPoints } from "./customers";
+import { sendDueMonthlyReports } from "./monthly-report";
 import { sendAllPending } from "./offers";
 import { orgHasAccess } from "./platform";
 import { sendReviewRequest, DEFAULT_REVIEW_MESSAGE, REVIEW_COOLDOWN_DAYS } from "./reviews";
@@ -210,6 +211,7 @@ export async function runAllAutomations() {
     }
   }
   await sendAllPending().catch((e) => console.error("[offers] daily send failed", e));
+  await sendDueMonthlyReports().catch((e) => console.error("[monthly report] daily send failed", e));
   return results;
 }
 

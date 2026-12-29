@@ -1,7 +1,7 @@
 /** The optional loyalty features a business can switch on. No database access here. */
 import type { SegmentRules } from "@/db/schema";
 
-export const FEATURE_KEYS = ["offers", "ai_offers", "referrals", "double_points", "challenges", "stamps", "vip", "birthday", "nearby"] as const;
+export const FEATURE_KEYS = ["offers", "ai_offers", "referrals", "double_points", "challenges", "stamps", "vip", "birthday", "nearby", "monthly_report"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const isFeatureKey = (v: string): v is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(v);
 
@@ -17,6 +17,8 @@ export type FeatureConfigs = {
   vip: { name: string; priceCents: number; days: number; bonusPct: number; perk: string };
   birthday: { percent: number };
   nearby: { message: string; places: Record<string, { lat: number; lng: number }> };
+  /** The last month emailed, and the logins it went to. Kept by the daily run, not a setting. */
+  monthly_report: { month: string | null; sentTo: string[] };
 };
 
 export const FEATURE_DEFAULTS: FeatureConfigs = {
@@ -29,6 +31,7 @@ export const FEATURE_DEFAULTS: FeatureConfigs = {
   vip: { name: "VIP", priceCents: 999, days: 30, bonusPct: 50, perk: "" },
   birthday: { percent: 10 },
   nearby: { message: "Your rewards card is ready to scan", places: {} },
+  monthly_report: { month: null, sentTo: [] },
 };
 
 export type Feature<K extends FeatureKey = FeatureKey> = { enabled: boolean; config: FeatureConfigs[K] };

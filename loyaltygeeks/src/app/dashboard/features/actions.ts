@@ -14,6 +14,7 @@ const PAGE = "/dashboard/features";
 
 /** Saved wallet cards show the features, so ask them to update. Never blocks saving. */
 async function refreshCards(orgId: string, key: FeatureKey) {
+  if (key === "monthly_report") return; // not on the card
   await Promise.all([
     refreshAppleCardsForOrg(orgId).catch((e) => console.error("[wallet] Apple refresh failed", e)),
     key === "nearby" && updateGoogleClass(orgId).catch((e) => console.error("[wallet] Google refresh failed", e)),
