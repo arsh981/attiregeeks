@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { getRewards } from "@/server/customers";
 import { getMenu, groupMenu } from "@/server/queries";
 import { Storefront } from "./storefront";
+import { Icon } from "@/components/icons";
 import { StoreHero } from "@/components/store-hero";
+import { getStoreLook } from "@/server/store-look";
 import { currencySymbol, rewardOptions } from "@/lib/loyalty";
 import { canTakeCardPayments } from "@/server/payments";
 import { getAuth } from "@/lib/auth";
@@ -18,7 +20,11 @@ export default async function LocationMenu({ params, searchParams }: PageProps<"
   if (!loc) notFound();
   if (org.slug !== orgSlug || loc.slug !== locSlug) redirectToCurrent(`/s/${org.slug}/${loc.slug}`, await searchParams);
   const row = { org, loc };
-  const [{ items, categories }, menuRewards] = await Promise.all([getMenu(row.org.id, true), getRewards(row.org.id)]);
+  const [{ items, categories }, menuRewards, look] = await Promise.all([
+    getMenu(row.org.id, true),
+    getRewards(row.org.id),
+    getStoreLook(row.org.id),
+  ]);
   const rewards = rewardOptions(row.org, menuRewards).filter((r) => r.valueCents != null);
 
   const offered = await deliveryOffered(row.loc);
@@ -33,6 +39,7 @@ export default async function LocationMenu({ params, searchParams }: PageProps<"
   return (
     <>
       <StoreHero
+        look={look}
         name={row.org.name}
         back={{ href: `/s/${row.org.slug}`, label: "All locations" }}
         subtitle={
@@ -42,34 +49,35 @@ export default async function LocationMenu({ params, searchParams }: PageProps<"
           </>
         }
       >
-        <div className="mt-5 flex flex-wrap gap-2 text-sm">
-          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">{delivers ? "Pickup or delivery" : "Pickup"}</span>
-          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
-            Earn {row.org.pointsPerDollar} pts per {currencySymbol(row.org.currency)}1
-          </span>
-          {rewards.map((r) => (
-            <span key={r.id ?? "standard"} className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
-              {r.cost.toLocaleString("en-US")} pts = {r.label}
-            </span>
+        <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-current/20 pt-4 text-sm">
+          {[
+            delivers ? "Pickup or delivery" : "Pickup",
+            `${row.org.pointsPerDollar} points for every ${currencySymbol(row.org.currency)}1`,
+            ...rewards.map((r) => `${r.label} at ${r.cost.toLocaleString("en-US")} points`),
+          ].map((fact) => (
+            <li key={fact}>{fact}</li>
           ))}
-        </div>
+        </ul>
       </StoreHero>
-      <div className="mx-auto max-w-5xl px-4 md:px-6">
+      <div className="mx-auto max-w-6xl px-4 md:px-6">
         {!row.loc.acceptingOrders || !(await orgHasAccess(row.org.id)) ? (
-          <p className="mt-6 rounded-2xl bg-amber-50 p-4 text-amber-900 ring-1 ring-amber-200">This location isn&apos;t taking online orders right now.</p>
+          <p className="mt-6 rounded-xl bg-brand-50 p-4 text-slate-700">This location isn&apos;t taking online orders right now.</p>
         ) : (
           <>
             {closed && (
-              <p className="mt-6 rounded-2xl bg-amber-50 p-4 text-amber-900 ring-1 ring-amber-200">
-                <span className="font-semibold">We&apos;re closed right now.</span> {opens ? `Online ordering opens ${opens}. ` : ""}You can still look through
-                the menu.
+              <p className="mt-6 flex gap-3 rounded-xl bg-brand-50 p-4 text-slate-700">
+                <Icon name="clock" className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                <span>
+                  <span className="font-semibold text-slate-900">We&apos;re closed right now.</span> {opens ? `Online ordering opens ${opens}. ` : ""}You
+                  can still look through the menu.
+                </span>
               </p>
             )}
             <Storefront
               closedPanel={
                 closed && (
                   <>
-                    <h2 className="text-lg font-bold">Online ordering hours</h2>
+                    <h2 className="font-display text-2xl">Online ordering hours</h2>
                     <ul className="mt-3 space-y-1.5 text-sm">
                       {DAYS.map((day, i) => (
                         <li key={day} className="flex justify-between gap-4">

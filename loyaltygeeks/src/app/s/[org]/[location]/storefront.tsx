@@ -90,50 +90,36 @@ export function Storefront({
       else setQuote(r);
     });
 
-  // Once a menu has photos, items without one get a letter tile of the same size, so rows line up.
-  const tile = groups.some((g) => g.items.some((i) => i.photo)) ? "h-24 w-24 shrink-0" : "h-16 w-16 shrink-0";
+  // The "View order" bar steps aside once the order itself is on screen, so it never covers its button.
+  const cartRef = useRef<HTMLElement>(null);
+  const [cartInView, setCartInView] = useState(false);
+  useEffect(() => {
+    const seen = new IntersectionObserver(([e]) => setCartInView(e.isIntersecting), { rootMargin: "0px 0px -35% 0px" });
+    if (cartRef.current) seen.observe(cartRef.current);
+    return () => seen.disconnect();
+  }, []);
   const count = lines.reduce((n, l) => n + l.quantity, 0);
 
   return (
-    <div className="mt-6 grid gap-8 pb-24 lg:grid-cols-[1fr_360px] lg:pb-0">
+    <div className="mt-4 grid gap-12 pb-24 lg:grid-cols-[1fr_360px] lg:pb-0">
       <div className="min-w-0">
-        <CategoryNav names={groups.map((g) => g.name)} />
-        <div className="space-y-10">
+        <CategoryNav look="tabs" names={groups.map((g) => g.name)} />
+        <div className="space-y-14">
           {groups.length === 0 && <p className="text-slate-500">The menu is coming soon.</p>}
           {groups.map((g, n) => (
             <section key={n} id={categoryId(n)} className="scroll-mt-20">
-              <h2 className="mb-4 text-xl font-bold tracking-tight">{g.name}</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <h2 className="font-display border-b border-slate-900 pb-3 text-[28px] leading-tight text-balance md:text-4xl">{g.name}</h2>
+              <ul className="grid gap-x-10 sm:grid-cols-2">
                 {g.items.map((i) => {
                   const q = lines.reduce((n, l) => n + (l.item.id === i.id ? l.quantity : 0), 0);
                   const hasOptions = i.options.length > 0;
                   return (
-                    <div
-                      key={i.id}
-                      className={`flex flex-wrap gap-4 rounded-2xl bg-white p-4 shadow-card ring-1 transition ${q ? "ring-brand-400" : "ring-slate-900/5"}`}
-                    >
-                      {i.photo ? (
-                        <button
-                          type="button"
-                          onClick={() => setViewing(i)}
-                          className={`${tile} overflow-hidden rounded-xl bg-slate-100`}
-                          aria-label={`See photo of ${i.name}`}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={i.photo.small} alt="" width={96} height={96} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                        </button>
-                      ) : (
-                        <span
-                          className={`grid ${tile} place-items-center rounded-xl bg-gradient-to-br from-brand-50 to-fuchsia-50 text-xl font-bold text-brand-600`}
-                        >
-                          {i.name.trim()[0]?.toUpperCase()}
-                        </span>
-                      )}
+                    <li key={i.id} className="flex flex-wrap gap-x-4 gap-y-4 border-b border-slate-200 py-5">
                       <div className="flex min-w-0 flex-1 flex-col">
-                        <div className="font-semibold leading-snug">{i.name}</div>
-                        {i.description && <div className="mt-0.5 line-clamp-2 text-sm text-slate-500">{i.description}</div>}
-                        <div className="mt-auto flex items-center justify-between pt-2">
-                          <span className="font-semibold tabular-nums">{formatMoney(i.priceCents, currency)}</span>
+                        <h3 className="text-[17px] font-medium leading-snug text-pretty">{i.name}</h3>
+                        {i.description && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-slate-600">{i.description}</p>}
+                        <div className="mt-auto flex min-h-10 items-center justify-between gap-3 pt-3">
+                          <span className="tabular-nums text-slate-900">{formatMoney(i.priceCents, currency)}</span>
                           {closedPanel ? (
                             hasOptions && (
                               <button
@@ -141,39 +127,47 @@ export function Storefront({
                                 onClick={() => setChoosing(choosing === i.id ? null : i.id)}
                                 aria-expanded={choosing === i.id}
                                 aria-label={`${choosing === i.id ? "Hide" : "See"} choices for ${i.name}`}
-                                className="py-1 text-sm font-semibold text-brand-700 hover:underline"
+                                className="py-2 text-sm font-medium text-brand-700 underline decoration-brand-300 underline-offset-4 hover:decoration-brand-700"
                               >
                                 {choosing === i.id ? "Hide choices" : "See choices"}
                               </button>
                             )
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              {q > 0 && !hasOptions && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => add(i.id, -1)}
-                                    className="grid h-8 w-8 place-items-center rounded-full bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
-                                    aria-label={`Remove one ${i.name}`}
-                                  >
-                                    <Icon name="minus" className="h-4 w-4" />
-                                  </button>
-                                  <span className="w-4 text-center text-sm font-semibold tabular-nums">{q}</span>
-                                </>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => (hasOptions ? setChoosing(choosing === i.id ? null : i.id) : add(i.id, 1))}
-                                aria-expanded={hasOptions ? choosing === i.id : undefined}
-                                className="grid h-8 w-8 place-items-center rounded-full bg-brand-600 text-white shadow-sm shadow-brand-600/30 hover:bg-brand-700"
-                                aria-label={`Add ${i.name}`}
-                              >
+                          ) : q > 0 && !hasOptions ? (
+                            <div className="flex h-10 items-center rounded-full bg-brand-600 text-white">
+                              <button type="button" onClick={() => add(i.id, -1)} className="grid h-10 w-10 place-items-center rounded-full hover:bg-brand-700" aria-label={`Remove one ${i.name}`}>
+                                <Icon name="minus" className="h-4 w-4" />
+                              </button>
+                              <span className="min-w-5 text-center text-sm font-semibold tabular-nums">{q}</span>
+                              <button type="button" onClick={() => add(i.id, 1)} className="grid h-10 w-10 place-items-center rounded-full hover:bg-brand-700" aria-label={`Add ${i.name}`}>
                                 <Icon name="plus" className="h-4 w-4" />
                               </button>
                             </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => (hasOptions ? setChoosing(choosing === i.id ? null : i.id) : add(i.id, 1))}
+                              aria-expanded={hasOptions ? choosing === i.id : undefined}
+                              className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium ring-1 ring-inset ${
+                                q ? "bg-brand-600 text-white ring-brand-600 hover:bg-brand-700" : "text-brand-700 ring-brand-300 hover:bg-brand-50 hover:ring-brand-600"
+                              }`}
+                              aria-label={`Add ${i.name}${q ? `, ${q} in your order` : ""}`}
+                            >
+                              <Icon name="plus" className="h-4 w-4" /> {q ? `${q} added` : "Add"}
+                            </button>
                           )}
                         </div>
                       </div>
+                      {i.photo && (
+                        <button
+                          type="button"
+                          onClick={() => setViewing(i)}
+                          className="h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-slate-100"
+                          aria-label={`See photo of ${i.name}`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={i.photo.small} alt="" width={112} height={112} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                        </button>
+                      )}
                       {choosing === i.id && closedPanel && <ChoiceList item={i} currency={currency} />}
                       {choosing === i.id && !closedPanel && (
                         <Chooser
@@ -185,23 +179,23 @@ export function Storefront({
                           }}
                         />
                       )}
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             </section>
           ))}
         </div>
       </div>
 
-      <aside id="cart" className="h-fit scroll-mt-4 rounded-3xl bg-white p-5 shadow-card ring-1 ring-slate-900/5 md:p-6 lg:sticky lg:top-4">
+      <aside ref={cartRef} id="cart" className="h-fit scroll-mt-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200 md:p-6 lg:sticky lg:top-4">
         {closedPanel || (
-          <h2 className="flex items-center gap-2 text-lg font-bold">
-            <Icon name="bag" className="h-5 w-5 text-brand-600" /> Your order
+          <h2 className="font-display text-2xl">
+            Your order
           </h2>
         )}
         {closedPanel ? null : lines.length === 0 ? (
-          <div className="mt-4 rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+          <div className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-600">
             Add something from the menu to get started.
           </div>
         ) : (
@@ -371,7 +365,7 @@ export function Storefront({
             {tooSmall && <p className="text-sm text-amber-800">Delivery orders start at {formatMoney(delivery.minOrderCents, currency)}.</p>}
             <button
               disabled={pending || (delivering && (!quote || tooSmall))}
-              className="flex w-full items-center justify-between rounded-xl bg-brand-600 px-5 py-3.5 font-semibold text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700 disabled:opacity-50"
+              className="flex w-full items-center justify-between rounded-xl bg-brand-600 px-5 py-3.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               <span>{pending ? "Placing order…" : delivering ? "Pay and order delivery" : "Place pickup order"}</span>
               <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
@@ -383,13 +377,13 @@ export function Storefront({
         )}
       </aside>
 
-      {count > 0 && !closedPanel && (
+      {count > 0 && !closedPanel && !cartInView && (
         <a
           href="#cart"
-          className="fixed inset-x-4 bottom-4 z-20 flex items-center justify-between rounded-2xl bg-slate-900 px-5 py-4 font-semibold text-white shadow-2xl lg:hidden"
+          className="fixed inset-x-4 bottom-4 z-20 flex items-center justify-between rounded-full bg-brand-600 py-4 pl-4 pr-6 font-semibold text-white shadow-2xl ring-1 ring-white/25 lg:hidden"
         >
           <span className="flex items-center gap-2">
-            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-brand-500 px-1.5 text-xs">{count}</span>
+            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-white px-1.5 text-xs text-brand-700">{count}</span>
             View order
           </span>
           <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
@@ -423,7 +417,7 @@ function PhotoView({ item, onClose }: { item: Item; onClose: () => void }) {
         </button>
       </div>
       <div className="p-5">
-        <div className="text-lg font-bold">{item.name}</div>
+        <div className="font-display text-2xl">{item.name}</div>
         {item.description && <p className="mt-1 text-sm text-slate-600">{item.description}</p>}
       </div>
     </dialog>
