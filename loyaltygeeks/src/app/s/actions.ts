@@ -63,7 +63,7 @@ async function findStore(orgSlug: string, locationSlug: string) {
 
 /** Test courier keys never bring a real driver, so then only the business's own team may order delivery. */
 async function assertDelivers(row: NonNullable<Awaited<ReturnType<typeof findStore>>>) {
-  const offered = await deliveryOffered(row.org, row.loc);
+  const offered = await deliveryOffered(row.loc);
   if (offered === "no" || (offered === "test" && !(await getAuth(row.org.id)))) throw new Error("This location doesn't deliver right now");
   return row.loc.delivery!.address.country;
 }
@@ -105,8 +105,8 @@ export async function checkout(_prev: CheckoutState, fd: FormData): Promise<Chec
 
     const row = await findStore(d.orgSlug, d.locationSlug);
     if (!row) return { error: "Store not found" };
-    if (d.paymentMethod === "card" && !canTakeCardPayments(row.org)) return { error: "Online payment isn't available right now" };
-    if (d.paymentMethod === "pay_at_pickup" && !row.org.allowPayAtPickup && canTakeCardPayments(row.org)) {
+    if (d.paymentMethod === "card" && !canTakeCardPayments(row.loc)) return { error: "Online payment isn't available right now" };
+    if (d.paymentMethod === "pay_at_pickup" && !row.org.allowPayAtPickup && canTakeCardPayments(row.loc)) {
       return { error: "Please pay online for this order" };
     }
 

@@ -141,6 +141,13 @@
       "when": 1798526998863,
       "tag": "0019_courier_account_per_location",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798527758108,
+      "tag": "0020_stripe_account_per_location",
+      "breakpoints": true
     }
   ]
 }

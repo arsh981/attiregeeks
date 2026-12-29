@@ -126,8 +126,14 @@ describe("prices", () => {
     await expect(customerQuote(org, own, STORE, 2400)).rejects.toThrow(/outside our delivery area/);
   });
 
-  it("isn't offered without card payments", async () => {
-    expect(await deliveryOffered(org, loc)).toBe("no");
+  it("is offered only where that location takes cards", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_x";
+    try {
+      expect(await deliveryOffered(loc)).toBe("no");
+      expect(await deliveryOffered({ ...loc, stripeAccountId: "acct_1", stripeCardPaymentsActive: true })).toBe("yes");
+    } finally {
+      delete process.env.STRIPE_SECRET_KEY;
+    }
   });
 });
 

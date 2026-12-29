@@ -76,7 +76,8 @@ export const organizations = pgTable("organizations", {
   // Reviews
   googleReviewUrl: text("google_review_url"),
   brandVoice: text("brand_voice").notNull().default("Warm, friendly and brief."),
-  // Payments (Stripe Connect, direct charges on the business's own account)
+  // Payments
+  // Old account for the whole business, only for payments taken with it. Each location has its own now.
   stripeAccountId: text("stripe_account_id"),
   stripeCardPaymentsActive: boolean("stripe_card_payments_active").notNull().default(false),
   allowPayAtPickup: boolean("allow_pay_at_pickup").notNull().default(true),
@@ -111,6 +112,9 @@ export const locations = pgTable(
     googleReviewUrl: text("google_review_url"), // overrides org-level link
     acceptingOrders: boolean("accepting_orders").notNull().default(true),
     isFranchise: boolean("is_franchise").notNull().default(false),
+    // Card payments go straight to this location's own Stripe account (Connect, direct charges): stores can have different owners.
+    stripeAccountId: text("stripe_account_id"),
+    stripeCardPaymentsActive: boolean("stripe_card_payments_active").notNull().default(false),
     // Online ordering: opening hours in the location's own time zone (null = always open), and delivery (null = off).
     hours: jsonb("hours").$type<WeekHours>(),
     timeZone: text("time_zone").notNull().default("America/Vancouver"),
@@ -246,6 +250,8 @@ export const orders = pgTable(
     notes: text("notes"),
     paymentMethod: paymentMethodEnum("payment_method").notNull().default("pay_at_pickup"),
     paymentStatus: paymentStatusEnum("payment_status").notNull().default("unpaid"),
+    // The account that took (or is taking) this payment; refunds go back through it. Null on orders from before locations had their own.
+    stripeAccountId: text("stripe_account_id"),
     stripeCheckoutSessionId: text("stripe_checkout_session_id"),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     createdAt: createdAt(),

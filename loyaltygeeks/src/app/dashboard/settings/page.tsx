@@ -2,23 +2,16 @@ import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { CURRENCIES, currencySymbol, formatMoney } from "@/lib/loyalty";
-import { Button, Card, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
-import { checkStripe, connectStripe, saveSettings, savePaymentSettings } from "../actions";
-import { refreshStripeStatus, stripeEnabled } from "@/server/payments";
+import { Button, ButtonLink, Card, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { saveSettings } from "../actions";
 import { deliveryConfigured } from "@/server/messaging";
 import { walletStatus } from "@/server/wallet";
 import { Badge } from "@/components/ui";
 
 export default async function SettingsPage({ searchParams }: PageProps<"/dashboard/settings">) {
   const auth = await requireAuth("owner");
-  const sp = await searchParams;
-  const flash = flashFrom(sp);
-  let o = auth.org;
-  // Coming back from Stripe onboarding (or not active yet): re-check the account.
-  if (o.stripeAccountId && (!o.stripeCardPaymentsActive || sp.stripe === "return")) {
-    const active = await refreshStripeStatus(o).catch(() => o.stripeCardPaymentsActive);
-    o = { ...o, stripeCardPaymentsActive: active };
-  }
+  const flash = flashFrom(await searchParams);
+  const o = auth.org;
   const delivery = deliveryConfigured();
   const wallet = walletStatus();
   const spendForReward = o.rewardThreshold / o.pointsPerDollar;
@@ -28,39 +21,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
       <PageHeader title="Settings" />
       <Flash {...flash} />
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
-        <Card
-          title="Online payments"
-          actions={<Badge tone={o.stripeCardPaymentsActive ? "green" : "gray"}>{o.stripeCardPaymentsActive ? "Taking cards" : "Off"}</Badge>}
-        >
-          {!stripeEnabled() ? (
-            <p className="text-sm text-slate-500">Card payments aren&apos;t available on this LoyaltyGeeks install yet (STRIPE_SECRET_KEY not set).</p>
-          ) : (
-            <div className="space-y-3 text-sm">
-              <p className="text-slate-600">
-                Connect your own Stripe account to take card payments on your ordering page. Money goes straight to your bank; Stripe
-                fees apply.
-              </p>
-              {o.stripeCardPaymentsActive ? (
-                <form action={savePaymentSettings} className="space-y-2">
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" name="allowPayAtPickup" defaultChecked={o.allowPayAtPickup} /> Also let customers pay at pickup
-                  </label>
-                  <Button variant="secondary">Save</Button>
-                </form>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  <form action={connectStripe}>
-                    <Button>{o.stripeAccountId ? "Continue Stripe setup" : "Connect Stripe"}</Button>
-                  </form>
-                  {o.stripeAccountId && (
-                    <form action={checkStripe}>
-                      <Button variant="secondary">Check status</Button>
-                    </form>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+        <Card title="Card payments">
+          <p className="mb-3 text-sm text-slate-600">Each location now connects its own Stripe account.</p>
+          <ButtonLink href="/dashboard/payments" variant="secondary">
+            Open card payments
+          </ButtonLink>
         </Card>
         <Card title="Email & text delivery">
           <ul className="space-y-2 text-sm">

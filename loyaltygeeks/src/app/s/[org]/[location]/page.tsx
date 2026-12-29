@@ -23,7 +23,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
   const [{ items, categories }, menuRewards] = await Promise.all([getMenu(row.org.id, true), getRewards(row.org.id)]);
   const rewards = rewardOptions(row.org, menuRewards).filter((r) => r.valueCents != null);
 
-  const offered = await deliveryOffered(row.org, row.loc);
+  const offered = await deliveryOffered(row.loc);
   // With test courier keys no real driver comes, so only the team can try it.
   const delivers = offered === "yes" || (offered === "test" && !!(await getAuth(row.org.id)));
   const { hours } = row.loc;
@@ -77,8 +77,8 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
           delivery={delivers ? { minOrderCents: row.loc.delivery!.minOrderCents, country: row.loc.delivery!.address.country, test: offered === "test" } : null}
           orgSlug={row.org.slug}
           currency={row.org.currency}
-          payOnline={canTakeCardPayments(row.org)}
-          payAtPickup={row.org.allowPayAtPickup || !canTakeCardPayments(row.org)}
+          payOnline={canTakeCardPayments(row.loc)}
+          payAtPickup={row.org.allowPayAtPickup || !canTakeCardPayments(row.loc)}
           locationSlug={row.loc.slug}
           groups={groups.map((g) => ({
             name: g.name,
