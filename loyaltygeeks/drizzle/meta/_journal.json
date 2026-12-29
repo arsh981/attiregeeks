@@ -148,6 +148,13 @@
       "when": 1798527758108,
       "tag": "0020_stripe_account_per_location",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798529034799,
+      "tag": "0021_menu_photos",
+      "breakpoints": true
     }
   ]
 }

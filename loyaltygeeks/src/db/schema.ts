@@ -192,6 +192,19 @@ export const menuItems = pgTable("menu_items", {
   createdAt: createdAt(),
 });
 
+/**
+ * One photo per menu item, shrunk in the browser to two JPEGs (base64): a small square for the
+ * ordering page's list and a bigger one for when a customer taps it (see lib/menu-photo.ts).
+ * Its own table, so reading the menu never loads image data.
+ */
+export const menuPhotos = pgTable("menu_photos", {
+  itemId: uuid("item_id").primaryKey().references(() => menuItems.id, { onDelete: "cascade" }),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  small: text("small").notNull(),
+  large: text("large").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** One CRM contact per person per organization, shared across locations. */
 export const customers = pgTable(
   "customers",

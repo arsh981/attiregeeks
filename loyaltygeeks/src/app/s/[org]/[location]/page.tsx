@@ -82,7 +82,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
           locationSlug={row.loc.slug}
           groups={groups.map((g) => ({
             name: g.name,
-            items: g.items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: i.priceCents, options: i.options })),
+            items: g.items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: i.priceCents, options: i.options, photo: i.photo })),
           }))}
           rewards={rewards}
           loyalty={{

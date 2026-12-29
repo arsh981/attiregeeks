@@ -1,7 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { AuthContext } from "@/lib/auth";
+import { photoUrls } from "./menu-photos";
 import { currentDay, salesByDay, sumSales } from "./daily-sales";
 
 export async function getLocations(auth: AuthContext) {
@@ -22,11 +23,13 @@ export async function findStore(orgId: string, slug: unknown) {
 }
 
 export async function getMenu(orgId: string, activeOnly = false) {
-  const items = await db
-    .select()
+  const rows = await db
+    .select({ ...getTableColumns(schema.menuItems), photoAt: schema.menuPhotos.updatedAt })
     .from(schema.menuItems)
+    .leftJoin(schema.menuPhotos, eq(schema.menuPhotos.itemId, schema.menuItems.id))
     .where(activeOnly ? and(eq(schema.menuItems.orgId, orgId), eq(schema.menuItems.active, true)) : eq(schema.menuItems.orgId, orgId))
     .orderBy(asc(schema.menuItems.name));
+  const items = rows.map(({ photoAt, ...i }) => ({ ...i, photo: photoAt && photoUrls(i.id, photoAt) }));
   const categories = await db
     .select()
     .from(schema.menuCategories)

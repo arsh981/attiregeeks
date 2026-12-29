@@ -5,6 +5,7 @@ import { formatOptions } from "@/lib/menu-options";
 import { getMenu } from "@/server/queries";
 import { Badge, Button, ButtonLink, Card, Empty, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { saveMenuItem } from "../actions";
+import { ItemPhoto, NewItemPhoto } from "./photo";
 
 const CHOICES_EXAMPLE = "Size (pick one): Small, Large +2.00\nExtras: Cheese +1.50, Bacon +2.00";
 const CHOICES_HINT = "One group per line. Add (pick one) when the customer must choose, and +price for extra cost.";
@@ -35,56 +36,59 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
           {items.length === 0 && <Empty>No items yet. Add your first item, or import your menu from Clover or another app.</Empty>}
           {items.map((item) => (
             <Card key={item.id}>
-              <details>
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
-                  <div>
-                    <div className="font-medium">
-                      {item.name} {!item.active && <Badge tone="red">Hidden</Badge>}
+              <div className="flex items-start gap-4">
+                {(canEdit || item.photo) && <ItemPhoto itemId={item.id} name={item.name} url={item.photo?.small ?? null} canEdit={canEdit} />}
+                <details className="min-w-0 flex-1">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium">
+                        {item.name} {!item.active && <Badge tone="red">Hidden</Badge>}
+                      </div>
+                      <div className="text-sm text-slate-500">
+                        {item.categoryId ? catName.get(item.categoryId) : "Uncategorized"}
+                        {item.description && ` · ${item.description}`}
+                        {item.options.length > 0 && ` · ${item.options.map((o) => o.name).join(", ")}`}
+                      </div>
                     </div>
-                    <div className="text-sm text-slate-500">
-                      {item.categoryId ? catName.get(item.categoryId) : "Uncategorized"}
-                      {item.description && ` · ${item.description}`}
-                      {item.options.length > 0 && ` · ${item.options.map((o) => o.name).join(", ")}`}
-                    </div>
-                  </div>
-                  <div className="font-semibold">{formatMoney(item.priceCents, auth.org.currency)}</div>
-                </summary>
-                {canEdit && (
-                  <form action={saveMenuItem} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
-                    <input type="hidden" name="id" value={item.id} />
-                    <Field label="Name">
-                      <Input name="name" defaultValue={item.name} required />
-                    </Field>
-                    <Field label={`Price (${currencySymbol(auth.org.currency)})`}>
-                      <Input name="price" defaultValue={(item.priceCents / 100).toFixed(2)} inputMode="decimal" required />
-                    </Field>
-                    <Field label="Description">
-                      <Input name="description" defaultValue={item.description ?? ""} />
-                    </Field>
-                    <Field label="Category">
-                      <Select name="categoryId" defaultValue={item.categoryId ?? ""}>
-                        <option value="">Uncategorized</option>
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <div className="sm:col-span-2">
-                      <Field label="Choices (sizes, extras)" hint={CHOICES_HINT}>
-                        <Textarea name="options" rows={3} defaultValue={formatOptions(item.options)} placeholder={CHOICES_EXAMPLE} />
+                    <div className="font-semibold">{formatMoney(item.priceCents, auth.org.currency)}</div>
+                  </summary>
+                  {canEdit && (
+                    <form action={saveMenuItem} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                      <input type="hidden" name="id" value={item.id} />
+                      <Field label="Name">
+                        <Input name="name" defaultValue={item.name} required />
                       </Field>
-                    </div>
-                    <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="active" defaultChecked={item.active} /> Show on ordering page
-                    </label>
-                    <div className="text-right">
-                      <Button>Save</Button>
-                    </div>
-                  </form>
-                )}
-              </details>
+                      <Field label={`Price (${currencySymbol(auth.org.currency)})`}>
+                        <Input name="price" defaultValue={(item.priceCents / 100).toFixed(2)} inputMode="decimal" required />
+                      </Field>
+                      <Field label="Description">
+                        <Input name="description" defaultValue={item.description ?? ""} />
+                      </Field>
+                      <Field label="Category">
+                        <Select name="categoryId" defaultValue={item.categoryId ?? ""}>
+                          <option value="">Uncategorized</option>
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <div className="sm:col-span-2">
+                        <Field label="Choices (sizes, extras)" hint={CHOICES_HINT}>
+                          <Textarea name="options" rows={3} defaultValue={formatOptions(item.options)} placeholder={CHOICES_EXAMPLE} />
+                        </Field>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="active" defaultChecked={item.active} /> Show on ordering page
+                      </label>
+                      <div className="text-right">
+                        <Button>Save</Button>
+                      </div>
+                    </form>
+                  )}
+                </details>
+              </div>
             </Card>
           ))}
         </div>
@@ -116,6 +120,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
               <Field label="Choices (sizes, extras)" hint={CHOICES_HINT}>
                 <Textarea name="options" rows={3} placeholder={CHOICES_EXAMPLE} />
               </Field>
+              <NewItemPhoto />
               <Button className="w-full">Add item</Button>
             </form>
           </Card>
