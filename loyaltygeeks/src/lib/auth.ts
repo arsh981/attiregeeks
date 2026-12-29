@@ -37,6 +37,12 @@ export async function destroySession() {
   store.delete(COOKIE);
 }
 
+/** The id of this browser's sign-in, for rows that must go away when it ends. Check getAuth() first. */
+export async function currentSessionId() {
+  const token = (await cookies()).get(COOKIE)?.value;
+  return token ? hashToken(token) : null;
+}
+
 export type AuthContext = {
   user: { id: string; name: string; email: string };
   org: typeof schema.organizations.$inferSelect;

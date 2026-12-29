@@ -7,6 +7,8 @@ import { Icon, Wordmark } from "@/components/icons";
 import { HUB_URL } from "@/components/hub-bar";
 import { BusinessGuard } from "@/components/business-guard";
 import { BusinessMenu } from "@/components/business-menu";
+import { OrderAlerts } from "@/components/order-alerts";
+import { getLocations } from "@/server/queries";
 import { listMyBusinesses } from "@/server/team";
 import { isScannerApp } from "@/lib/scanner-app";
 import { PendingButton } from "@/components/pending-button";
@@ -83,6 +85,13 @@ async function Businesses({ className }: { className?: string }) {
 async function Guard() {
   const auth = await getAuth();
   return auth && <BusinessGuard key={auth.org.id} orgId={auth.org.id} />;
+}
+
+async function Alerts() {
+  const auth = await getAuth();
+  if (!auth || (!auth.access && !auth.isAdmin)) return null;
+  const locations = (await getLocations(auth)).map((l) => ({ id: l.id, name: l.name }));
+  return <OrderAlerts key={auth.org.id} orgId={auth.org.id} locations={locations} base={process.env.BASE_PATH ?? ""} />;
 }
 
 async function TrialBanner() {
@@ -165,6 +174,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         <main className="mx-auto max-w-6xl px-4 py-6 md:px-10 md:py-10">
           <Suspense>
             <TrialBanner />
+          </Suspense>
+          <Suspense>
+            <Alerts />
           </Suspense>
           {children}
         </main>

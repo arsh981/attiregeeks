@@ -4,6 +4,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { appUrl } from "./messaging";
 import { stripe, stripeEnabled, verifyStripeWebhook } from "./stripe";
+import { newOnlineOrder } from "./new-online-order";
 import { markOrderPaid, setOrderStatus } from "./orders";
 
 /**
@@ -164,7 +165,7 @@ export async function handleStripeEvent(event: Stripe.Event) {
       const orderId = s.metadata?.orderId;
       if (!orderId || s.payment_status !== "paid" || !(await fromOrdersStore(event, orderId))) return;
       const pi = typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null);
-      await markOrderPaid(orderId, pi);
+      if (await markOrderPaid(orderId, pi)) newOnlineOrder(orderId);
       return;
     }
     case "checkout.session.expired":
