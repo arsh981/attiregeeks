@@ -178,12 +178,30 @@ export function normalizeEmail(raw: string | null | undefined): string | null {
   return e ? e : null;
 }
 
-export function slugify(s: string): string {
+/** Text as it appears in a link: "Joe's Pizza" -> "joe-s-pizza". Empty when it has no letters or numbers. */
+export function linkText(s: string): string {
   return s
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 48) || "store";
+    .slice(0, 48)
+    .replace(/-$/, "");
+}
+
+export function slugify(s: string): string {
+  return linkText(s) || "store";
+}
+
+/** Link name for a location. "Great Choice Meats Burnaby" in the business "Great Choice Meats" is just "burnaby". */
+export function locationLink(orgName: string, name: string): string {
+  const brand = `${slugify(orgName)}-`;
+  const own = slugify(name);
+  return own.startsWith(brand) ? own.slice(brand.length) : own;
+}
+
+/** True when a link was made from this name ("cafe" or "cafe-2"), not chosen by the owner. */
+export function isAutoLink(slug: string, base: string): boolean {
+  return slug === base || (slug.startsWith(`${base}-`) && /^\d+$/.test(slug.slice(base.length + 1)));
 }
 
 /** Fill {placeholders} in an automation message. Unknown keys are left as-is. */

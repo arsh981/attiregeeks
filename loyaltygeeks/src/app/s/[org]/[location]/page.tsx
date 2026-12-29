@@ -1,6 +1,4 @@
 import { notFound } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@/db";
 import { getRewards } from "@/server/customers";
 import { getMenu, groupMenu } from "@/server/queries";
 import { Storefront } from "./storefront";
@@ -13,15 +11,15 @@ import { getAuth } from "@/lib/auth";
 import { DAYS, isOpen, nextOpening, timeLabel } from "@/lib/hours";
 import { deliveryOffered } from "@/server/deliveries";
 import { orgHasAccess } from "@/server/platform";
+import { findLocation, findOrg, redirectToCurrent } from "@/server/store-links";
 
-export default async function LocationMenu({ params }: PageProps<"/s/[org]/[location]">) {
+export default async function LocationMenu({ params, searchParams }: PageProps<"/s/[org]/[location]">) {
   const { org: orgSlug, location: locSlug } = await params;
-  const [row] = await db
-    .select({ org: schema.organizations, loc: schema.locations })
-    .from(schema.locations)
-    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.locations.orgId))
-    .where(and(eq(schema.organizations.slug, orgSlug), eq(schema.locations.slug, locSlug), isNull(schema.organizations.deletedAt)));
-  if (!row) notFound();
+  const org = await findOrg(orgSlug);
+  const loc = org && (await findLocation(org.id, locSlug));
+  if (!loc) notFound();
+  if (org.slug !== orgSlug || loc.slug !== locSlug) redirectToCurrent(`/s/${org.slug}/${loc.slug}`, await searchParams);
+  const row = { org, loc };
   const [{ items, categories }, menuRewards, look] = await Promise.all([
     getMenu(row.org.id, true),
     getRewards(row.org.id),
@@ -51,7 +49,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
           </>
         }
       >
-        <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-current/20 pt-4 text-sm">
+        <ul className={`mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-current/20 pt-4 text-sm ${look.logoUrl && !look.ownLogo ? "justify-center" : ""}`}>
           {[
             delivers ? "Pickup or delivery" : "Pickup",
             `${row.org.pointsPerDollar} points for every ${currencySymbol(row.org.currency)}1`,

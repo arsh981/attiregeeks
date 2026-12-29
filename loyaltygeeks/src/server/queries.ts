@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { AuthContext } from "@/lib/auth";
+import { findLocation } from "./store-links";
 import { photoUrls } from "./menu-photos";
 import { currentDay, salesByDay, sumSales } from "./daily-sales";
 
@@ -15,11 +16,7 @@ export async function getLocations(auth: AuthContext) {
 /** The store a sign-up link belongs to (`?store=`). Null for the business-wide link or a store that's gone. */
 export async function findStore(orgId: string, slug: unknown) {
   if (typeof slug !== "string" || !slug) return null;
-  const [l] = await db
-    .select({ id: schema.locations.id, name: schema.locations.name, slug: schema.locations.slug })
-    .from(schema.locations)
-    .where(and(eq(schema.locations.orgId, orgId), eq(schema.locations.slug, slug)));
-  return l ?? null;
+  return findLocation(orgId, slug);
 }
 
 export async function getMenu(orgId: string, activeOnly = false) {

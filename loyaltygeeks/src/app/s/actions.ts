@@ -1,9 +1,7 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import { getAuth } from "@/lib/auth";
 import { cleanAddress } from "@/lib/delivery";
 import { errMsg } from "@/lib/forms";
@@ -11,6 +9,7 @@ import { formatMoney } from "@/lib/loyalty";
 import { customerQuote, deliveryOffered } from "@/server/deliveries";
 import { placeOrder, setOrderStatus } from "@/server/orders";
 import { canTakeCardPayments, createOrderCheckout } from "@/server/payments";
+import { findLocation, findOrg } from "@/server/store-links";
 
 const AddressInput = z.object({
   street: z.string().max(200),
@@ -53,12 +52,9 @@ const OrderInput = z.object({
 export type CheckoutState = { error?: string; feeCents?: number };
 
 async function findStore(orgSlug: string, locationSlug: string) {
-  const [row] = await db
-    .select({ org: schema.organizations, loc: schema.locations })
-    .from(schema.locations)
-    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.locations.orgId))
-    .where(and(eq(schema.organizations.slug, orgSlug), eq(schema.locations.slug, locationSlug), isNull(schema.organizations.deletedAt)));
-  return row;
+  const org = await findOrg(orgSlug);
+  const loc = org && (await findLocation(org.id, locationSlug));
+  return loc ? { org, loc } : null;
 }
 
 /** Test courier keys never bring a real driver, so then only the business's own team may order delivery. */

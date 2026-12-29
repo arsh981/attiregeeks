@@ -11,6 +11,7 @@ import {
   uuid,
   uniqueIndex,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 import type { DeliverySettings, DropoffAddress } from "@/lib/delivery";
@@ -122,6 +123,32 @@ export const locations = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("locations_org_slug").on(t.orgId, t.slug)],
+);
+
+/**
+ * Link names a business used before. They still open its pages and are never given to another
+ * business, so the row stays (without the business) after the business is erased.
+ */
+export const orgOldLinks = pgTable(
+  "org_old_links",
+  {
+    slug: text("slug").primaryKey(),
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("org_old_links_org").on(t.orgId)],
+);
+
+/** The same for a location's link name, within its business. */
+export const locationOldLinks = pgTable(
+  "location_old_links",
+  {
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    locationId: uuid("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.slug] })],
 );
 
 export const users = pgTable("users", {

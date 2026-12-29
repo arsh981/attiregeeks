@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { PLANS, PLAN_CURRENCY, isPlanId, planFromLookupKey, planLookupKey, statusGivesAccess, type PlanId } from "@/lib/plans";
+import { alertPaymentFailed, alertSubscriptionEnded } from "./billing-alerts";
 import { appUrl } from "./messaging";
 import { stripe, stripeEnabled, verifyStripeWebhook } from "./stripe";
 
@@ -172,10 +173,14 @@ export async function handleBillingEvent(event: Stripe.Event) {
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
       const sub = event.data.object;
-      // The same Stripe account also bills SignageGeeks; only touch our own subscriptions.
-      if (sub.metadata?.app !== "loyaltygeeks") return;
-      await applySubscription(sub);
+      // The same Stripe account also bills SignageGeeks; only change access for our own
+      // subscriptions. The owner gets an email about either product's.
+      if (sub.metadata?.app === "loyaltygeeks") await applySubscription(sub);
+      await alertSubscriptionEnded(sub);
       return;
     }
+    case "invoice.payment_failed":
+      await alertPaymentFailed(event.data.object);
+      return;
   }
 }

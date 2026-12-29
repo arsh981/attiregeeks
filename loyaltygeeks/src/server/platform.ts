@@ -539,13 +539,15 @@ export async function restoreBusiness(orgId: string) {
  */
 export async function purgeDeletedBusinesses(): Promise<number> {
   const due = sql`${org.deletedAt} + ${KEEP_DELETED} <= now()`;
-  const orgs = await db.select({ id: org.id }).from(org).where(due);
+  const orgs = await db.select({ id: org.id, slug: org.slug }).from(org).where(due);
   let erased = 0;
-  for (const { id } of orgs) {
+  for (const { id, slug } of orgs) {
     await db.transaction(async (tx) => {
       const members = await tx.select({ id: schema.memberships.userId }).from(schema.memberships).where(eq(schema.memberships.orgId, id));
       const gone = await tx.delete(org).where(and(eq(org.id, id), due)).returning({ id: org.id });
       erased += gone.length;
+      // Its link may be on printed QR codes, so another business never gets it.
+      if (gone.length) await tx.insert(schema.orgOldLinks).values({ slug }).onConflictDoNothing();
       if (!gone.length || !members.length) return;
       await tx.delete(schema.users).where(
         and(

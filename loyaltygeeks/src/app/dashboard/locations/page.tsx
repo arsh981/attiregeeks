@@ -72,6 +72,9 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                 <Field label="Address">
                   <Input name="address" defaultValue={l.address ?? ""} disabled={!isOwner} />
                 </Field>
+                <Field label="Location name in your links" hint="Follows the name unless you type your own. Old links and printed QR codes keep working.">
+                  <Input name="link" defaultValue={l.slug} maxLength={48} disabled={!isOwner} />
+                </Field>
                 <Field label="Google review link" hint="Leave blank to use the business-wide link.">
                   <Input name="googleReviewUrl" defaultValue={l.googleReviewUrl ?? ""} disabled={!isOwner} />
                 </Field>
@@ -87,6 +90,11 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                   </div>
                 )}
               </form>
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <Field label="Ordering link for this store">
+                  <Input readOnly value={appUrl(`/s/${auth.org.slug}/${l.slug}`)} className="font-mono text-xs" />
+                </Field>
+              </div>
               <div className="mt-4 flex flex-col items-start gap-4 border-t border-slate-100 pt-4 sm:flex-row">
                 <div className="w-28 shrink-0 rounded-xl bg-white p-2 ring-1 ring-slate-200" dangerouslySetInnerHTML={{ __html: joinQr.get(l.id)! }} />
                 <div className="w-full min-w-0 space-y-2">
