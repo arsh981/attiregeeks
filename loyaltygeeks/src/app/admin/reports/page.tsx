@@ -7,6 +7,7 @@ import { allBusinessReports } from "@/server/business-reports";
 import { listBusinesses } from "@/server/platform";
 import { Card, Empty, PageHeader, Stat, Table, Td } from "@/components/ui";
 import { AdminHeader } from "../header";
+import { lux } from "../../lux";
 import { AccessBadge } from "../status";
 import { Change, PeriodPicker, TrendBadge } from "./parts";
 
@@ -62,7 +63,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
   );
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={`${lux} min-h-screen bg-slate-50`}>
       <AdminHeader email={auth.user.email} tab="reports" />
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-10">
         <PageHeader
@@ -73,7 +74,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat
             icon="check"
-            tone="green"
+           
             label="Businesses with orders"
             value={`${trading} of ${rows.length}`}
             hint={quiet ? `${quiet} went quiet` : "None went quiet"}
@@ -81,7 +82,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
           <Stat icon="bag" label="Orders" value={orders.toLocaleString("en-US")} hint={<Change now={orders} before={sum((r) => r.before.orders)} />} />
           <Stat
             icon="coins"
-            tone="amber"
+           
             label="Sales"
             value={
               salesByCurrency.length <= 1 ? (
@@ -100,7 +101,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
           />
           <Stat
             icon="users"
-            tone="sky"
+           
             label="New customers"
             value={newCustomers.toLocaleString("en-US")}
             hint={<Change now={newCustomers} before={sum((r) => r.before.newCustomers)} />}

@@ -253,7 +253,7 @@ export default async function FeaturesPage({ searchParams }: PageProps<"/dashboa
                   <Icon name={info.icon} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-semibold text-slate-900">{info.title}</h2>
+                  <h2 className="text-xl text-slate-900">{info.title}</h2>
                   <p className="mt-0.5 max-w-2xl text-sm text-slate-500">{info.blurb}</p>
                   {status[key] && <p className="mt-1.5 text-sm text-slate-600">{status[key]}</p>}
                 </div>
@@ -285,7 +285,7 @@ export default async function FeaturesPage({ searchParams }: PageProps<"/dashboa
             <Icon name="tap" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="font-semibold text-slate-700">Tap to earn</h2>
+            <h2 className="text-xl text-slate-700">Tap to earn</h2>
             <p className="mt-0.5 max-w-2xl text-sm text-slate-500">
               Customers tap their phone on your card machine to collect points. This needs Apple&apos;s approval and card machines that support it.
             </p>

@@ -120,7 +120,7 @@ export default async function DailySalesPage({ searchParams }: PageProps<"/dashb
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat
           icon="coins"
-          tone="green"
+         
           label="Sales"
           value={money(t.salesCents)}
           hint={
@@ -134,7 +134,7 @@ export default async function DailySalesPage({ searchParams }: PageProps<"/dashb
           }
         />
         <Stat icon="receipt" label="Number of sales" value={num(t.sales)} hint={`${num(r.before.sales)} ${oneDay ? "on" : "in"} ${span(r.before)}`} />
-        <Stat icon="bag" tone="sky" label="Average sale" value={t.sales ? money(Math.round(t.salesCents / t.sales)) : "–"} />
+        <Stat icon="bag" label="Average sale" value={t.sales ? money(Math.round(t.salesCents / t.sales)) : "–"} />
       </div>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">

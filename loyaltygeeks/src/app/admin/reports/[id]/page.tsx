@@ -11,6 +11,7 @@ import { Badge, Button, Card, Empty, PageHeader, Stars, Stat, Table, Td } from "
 import { openBusinessAction } from "../../actions";
 import { DeleteBusinessButton } from "../../forms";
 import { AdminHeader } from "../../header";
+import { lux } from "../../../lux";
 import { AccessBadge } from "../../status";
 import { BarChart, Change, PeriodPicker, TrendBadge } from "../parts";
 
@@ -36,7 +37,7 @@ export default async function BusinessReportPage({ params, searchParams }: PageP
   const weekly = PERIODS[period].bucketDays > 1;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={`${lux} min-h-screen bg-slate-50`}>
       <AdminHeader email={auth.user.email} tab="reports" />
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-10">
         <Link href={`/admin/reports?period=${period}`} className="mb-3 inline-block text-sm font-semibold text-brand-600 hover:underline">
@@ -66,11 +67,11 @@ export default async function BusinessReportPage({ params, searchParams }: PageP
         />
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-          <Stat icon="coins" tone="amber" label="Sales" value={<span className="text-xl sm:text-3xl">{money(now.salesCents)}</span>} hint={<Change now={now.salesCents} before={before.salesCents} />} />
+          <Stat icon="coins" label="Sales" value={<span className="text-xl sm:text-3xl">{money(now.salesCents)}</span>} hint={<Change now={now.salesCents} before={before.salesCents} />} />
           <Stat icon="bag" label="Orders" value={num(now.orders)} hint={<Change now={now.orders} before={before.orders} />} />
           <Stat
             icon="users"
-            tone="sky"
+           
             label="New customers"
             value={num(now.newCustomers)}
             hint={
@@ -89,10 +90,10 @@ export default async function BusinessReportPage({ params, searchParams }: PageP
               </>
             }
           />
-          <Stat icon="gift" tone="green" label="Rewards used" value={num(now.rewardsUsed)} hint={<Change now={now.rewardsUsed} before={before.rewardsUsed} />} />
+          <Stat icon="gift" label="Rewards used" value={num(now.rewardsUsed)} hint={<Change now={now.rewardsUsed} before={before.rewardsUsed} />} />
           <Stat
             icon="star"
-            tone="amber"
+           
             label="Rating"
             value={now.rating === null ? "–" : `${now.rating.toFixed(1)} ★`}
             hint={`${num(now.reviews)} review${now.reviews === 1 ? "" : "s"}${before.rating === null ? "" : `, ${before.rating.toFixed(1)} ★ before`}`}

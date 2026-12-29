@@ -18,6 +18,7 @@ import {
 import { openBusinessAction, removeAdminAction, restoreBusinessAction, updateAccessAction } from "./actions";
 import { AddAdminForm, AdminSetupLinkButton, CreateBusinessForm, DeleteBusinessButton, SetupLinkButton } from "./forms";
 import { AdminHeader } from "./header";
+import { lux } from "../lux";
 import { AccessBadge } from "./status";
 
 export const metadata: Metadata = {
@@ -117,7 +118,7 @@ async function AdminContent({
   const list = all.filter(VIEWS[view].test);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={`${lux} min-h-screen bg-slate-50`}>
       <AdminHeader email={auth.user.email} tab="businesses" />
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-10">
         <PageHeader
@@ -129,7 +130,7 @@ async function AdminContent({
           <Link href="/admin?view=active#accounts">
             <Stat
               icon="check"
-              tone="green"
+             
               label="Active accounts"
               value={count("active")}
               hint="Trial or full access"
@@ -138,7 +139,7 @@ async function AdminContent({
           <Link href="/admin?view=trial#accounts">
             <Stat
               icon="clock"
-              tone="sky"
+             
               label="On trial"
               value={count("trial")}
             />
@@ -149,7 +150,7 @@ async function AdminContent({
           <Link href="/admin?view=ended#accounts">
             <Stat
               icon="pin"
-              tone="amber"
+             
               label="Ended or paused"
               value={count("ended")}
             />

@@ -100,12 +100,12 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
                 )}
               >
                 {popular && (
-                  <span className="bg-brand-gradient absolute -top-3 left-6 rounded-full px-3 py-0.5 text-xs font-semibold text-white">Most popular</span>
+                  <span className="bg-gold absolute -top-3 left-6 rounded-full px-3 py-0.5 text-xs font-semibold text-plum">Most popular</span>
                 )}
-                <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
+                <h3 className="font-display text-2xl text-slate-900">{p.name}</h3>
                 <p className="mt-1 text-sm text-slate-500">{p.blurb}</p>
                 <p className="mt-4">
-                  <span className="text-3xl font-bold tracking-tight text-slate-900">{formatPlanPrice(p.priceCents)}</span>
+                  <span className="font-display text-4xl text-slate-900">{formatPlanPrice(p.priceCents)}</span>
                   <span className="text-sm text-slate-500"> /location/month</span>
                 </p>
                 {locations > 1 && (

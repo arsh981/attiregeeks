@@ -81,7 +81,15 @@ export function Logo({ className, dark = false, size = "md" }: { className?: str
   );
 }
 
-/** The name set in the Geeks Hub heading font. Only for pages inside `lux`. */
+/** Rewards card mark and the name, set in the Geeks Hub heading font. Only for pages inside `lux`. */
 export function Wordmark({ className = "text-[25px]", dark = false }: { className?: string; dark?: boolean }) {
-  return <span className={`font-display leading-none whitespace-nowrap ${dark ? "text-white" : "text-plum"} ${className}`}>LoyaltyGeeks</span>;
+  return (
+    <span className={`font-display inline-flex items-center gap-[0.4em] leading-none whitespace-nowrap ${dark ? "text-white" : "text-plum"} ${className}`}>
+      <svg viewBox="0 0 24 24" className={`h-[1.12em] w-[1.12em] ${dark ? "text-gold" : "text-berry"}`} fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <rect x="2" y="4.5" width="20" height="15" rx="2.5" />
+        <path d="M12 7.6l1.4 2.9 3.2.45-2.3 2.25.55 3.2-2.85-1.5-2.85 1.5.55-3.2-2.3-2.25 3.2-.45Z" fill="currentColor" stroke="none" />
+      </svg>
+      LoyaltyGeeks
+    </span>
+  );
 }
