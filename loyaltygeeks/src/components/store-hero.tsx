@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { StoreLook } from "@/server/store-look";
 import { Icon } from "./icons";
 
-/** Top of a business's customer-facing pages, in its own color with its logo and banner. */
+/** Top of a business's customer-facing pages, in its own color with its logo. */
 export function StoreHero({
   name,
   subtitle,
@@ -14,9 +14,11 @@ export function StoreHero({
   name: string;
   subtitle?: ReactNode;
   back?: { href: string; label: string };
-  look: Pick<StoreLook, "logoUrl" | "bannerUrl">;
+  look: Pick<StoreLook, "logoUrl" | "ownLogo">;
   children?: ReactNode;
 }) {
+  // Wallet card logos are saved with empty space on both sides, so they only line up when centered.
+  const centered = look.logoUrl && !look.ownLogo;
   return (
     <header className="bg-(--store-bg) text-(--store-ink)">
       {/* Pages without extra facts here pull a card up over the bottom edge, so leave room for it. */}
@@ -26,23 +28,13 @@ export function StoreHero({
             <Icon name="arrowLeft" className="h-4 w-4" /> {back.label}
           </Link>
         )}
-        <div className="mt-3 md:mt-6 md:flex md:items-center md:justify-between md:gap-12">
-          {look.bannerUrl && (
+        <div className={`mt-3 md:mt-6 ${centered ? "text-center" : ""}`}>
+          {look.logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={look.bannerUrl}
-              alt=""
-              className="-mx-4 mb-6 aspect-[375/123] w-[calc(100%+2rem)] max-w-none object-cover md:order-2 md:mx-0 md:mb-0 md:w-[45%] md:rounded-lg"
-            />
+            <img src={look.logoUrl} alt="" className={`mb-4 h-20 max-w-full object-contain md:h-28 ${centered ? "mx-auto" : "object-left"}`} />
           )}
-          <div className="min-w-0">
-            {look.logoUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={look.logoUrl} alt="" className="mb-4 h-20 max-w-full object-contain object-left md:h-28" />
-            )}
-            <h1 className="font-display text-4xl leading-[1.08] text-balance md:text-6xl">{name}</h1>
-            {subtitle && <p className="mt-3 text-(--store-label)">{subtitle}</p>}
-          </div>
+          <h1 className="font-display text-4xl leading-[1.08] text-balance md:text-6xl">{name}</h1>
+          {subtitle && <p className="mt-3 text-(--store-label)">{subtitle}</p>}
         </div>
         {children}
       </div>
