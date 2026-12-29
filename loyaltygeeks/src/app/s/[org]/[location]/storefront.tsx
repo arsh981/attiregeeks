@@ -1,13 +1,14 @@
 "use client";
 
-import { useActionState, useMemo, useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { checkout, quoteDelivery, type CheckoutState } from "../../actions";
 import { formatMoney, priceOrder, type LoyaltyRules, type RewardOption } from "@/lib/loyalty";
 import { priceChoices, type Choice, type ItemOption } from "@/lib/menu-options";
+import type { MenuPhotoUrls } from "@/lib/menu-photo";
 import { Icon } from "@/components/icons";
 import { inputCls } from "@/components/ui";
 
-type Item = { id: string; name: string; description: string | null; priceCents: number; options: ItemOption[] };
+type Item = { id: string; name: string; description: string | null; priceCents: number; options: ItemOption[]; photo: MenuPhotoUrls | null };
 type Line = { item: Item; choices: Choice[]; label: string | null; unitPriceCents: number; quantity: number };
 
 const NO_ADDRESS = { street: "", unit: "", city: "", region: "", postalCode: "" };
@@ -37,6 +38,7 @@ export function Storefront({
   currency: string;
 }) {
   const [cart, setCart] = useState<Record<string, { itemId: string; choices: Choice[]; quantity: number }>>({});
+  const [viewing, setViewing] = useState<Item | null>(null);
   const [choosing, setChoosing] = useState<string | null>(null);
   // Kept here (not in the form) so an error doesn't wipe what they typed.
   const [who, setWho] = useState({ name: "", phone: "", email: "" });
@@ -83,6 +85,8 @@ export function Storefront({
       else setQuote(r);
     });
 
+  // Once a menu has photos, items without one get a letter tile of the same size, so rows line up.
+  const tile = groups.some((g) => g.items.some((i) => i.photo)) ? "h-24 w-24 shrink-0" : "h-16 w-16 shrink-0";
   const count = lines.reduce((n, l) => n + l.quantity, 0);
 
   return (
@@ -115,9 +119,23 @@ export function Storefront({
                       key={i.id}
                       className={`flex flex-wrap gap-4 rounded-2xl bg-white p-4 shadow-card ring-1 transition ${q ? "ring-brand-400" : "ring-slate-900/5"}`}
                     >
-                      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-50 to-fuchsia-50 text-xl font-bold text-brand-600">
-                        {i.name.trim()[0]?.toUpperCase()}
-                      </span>
+                      {i.photo ? (
+                        <button
+                          type="button"
+                          onClick={() => setViewing(i)}
+                          className={`${tile} overflow-hidden rounded-xl bg-slate-100`}
+                          aria-label={`See photo of ${i.name}`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={i.photo.small} alt="" width={96} height={96} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                        </button>
+                      ) : (
+                        <span
+                          className={`grid ${tile} place-items-center rounded-xl bg-gradient-to-br from-brand-50 to-fuchsia-50 text-xl font-bold text-brand-600`}
+                        >
+                          {i.name.trim()[0]?.toUpperCase()}
+                        </span>
+                      )}
                       <div className="flex min-w-0 flex-1 flex-col">
                         <div className="font-semibold leading-snug">{i.name}</div>
                         {i.description && <div className="mt-0.5 line-clamp-2 text-sm text-slate-500">{i.description}</div>}
@@ -367,7 +385,38 @@ export function Storefront({
           <span className="tabular-nums">{formatMoney(totals.totalCents, currency)}</span>
         </a>
       )}
+      {viewing && <PhotoView item={viewing} onClose={() => setViewing(null)} />}
     </div>
+  );
+}
+
+/** The bigger photo, opened by tapping the small one. Tap anywhere to close. */
+function PhotoView({ item, onClose }: { item: Item; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={() => ref.current?.close()}
+      aria-label={item.name}
+      className="m-auto w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-3xl bg-white p-0 shadow-2xl backdrop:bg-slate-900/70"
+    >
+      <div className="relative">
+        {/* The small photo is already on the phone, so it shows while the big one loads. */}
+        <div className="bg-slate-100 bg-cover bg-center" style={{ backgroundImage: `url("${item.photo!.small}")` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={item.photo!.large} alt={item.name} className="max-h-[70vh] min-h-48 w-full object-cover" />
+        </div>
+        <button type="button" autoFocus aria-label="Close" className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-slate-700 shadow">
+          <Icon name="x" className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="p-5">
+        <div className="text-lg font-bold">{item.name}</div>
+        {item.description && <p className="mt-1 text-sm text-slate-600">{item.description}</p>}
+      </div>
+    </dialog>
   );
 }
 

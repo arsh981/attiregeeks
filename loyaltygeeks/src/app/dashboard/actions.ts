@@ -1,11 +1,13 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
 import { parseOptions } from "@/lib/menu-options";
+import type { MenuPhoto } from "@/lib/menu-photo";
 import { cleanHours, DAYS, TIME_ZONES } from "@/lib/hours";
 import { bookDriver, cancelDriver, markOutForDelivery } from "@/server/deliveries";
 import { addMember } from "@/server/team";
@@ -16,6 +18,7 @@ import { refundOrder } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardUrl, refreshAppleCardsForOrg, updateGoogleClass } from "@/server/wallet";
 import { CARD_IMAGE_SPECS, saveCardDesign, type CardImageName } from "@/server/card-design";
+import { cleanPhoto, removeMenuPhoto, saveMenuPhoto } from "@/server/menu-photos";
 import { syncSubscriptionQuantity } from "@/server/billing";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
 import type { SegmentRules } from "@/db/schema";
@@ -98,8 +101,11 @@ export async function saveMenuItem(fd: FormData) {
   const price = cents(fd, "price");
   if (!str(fd, "name") || price == null || price < 0) back("/dashboard/menu", "Name and a valid price are required", "error");
   let options;
+  let photo: MenuPhoto | null = null;
   try {
     options = parseOptions(str(fd, "options"));
+    // Only the "Add item" form sends a photo; on saved items it's uploaded by itself.
+    if (!id && str(fd, "photoSmall")) photo = cleanPhoto({ small: str(fd, "photoSmall"), large: str(fd, "photoLarge") });
   } catch (e) {
     back("/dashboard/menu", errMsg(e), "error");
   }
@@ -123,9 +129,25 @@ export async function saveMenuItem(fd: FormData) {
       .set(values)
       .where(and(eq(schema.menuItems.id, id), eq(schema.menuItems.orgId, auth.org.id)));
   } else {
-    await db.insert(schema.menuItems).values({ ...values, orgId: auth.org.id });
+    await db.transaction(async (tx) => {
+      const [item] = await tx.insert(schema.menuItems).values({ ...values, orgId: auth.org.id }).returning({ id: schema.menuItems.id });
+      if (photo) await tx.insert(schema.menuPhotos).values({ itemId: item.id, orgId: auth.org.id, ...photo });
+    });
   }
   back("/dashboard/menu", id ? "Item updated" : "Item added");
+}
+
+/** Saves (or with null removes) an item's photo without leaving the page. Answers with an error message, if any. */
+export async function setMenuPhoto(itemId: string, photo: MenuPhoto | null): Promise<{ error?: string }> {
+  const auth = await requireAuth("manager");
+  try {
+    if (photo) await saveMenuPhoto(auth.org.id, itemId, photo);
+    else await removeMenuPhoto(auth.org.id, itemId);
+  } catch (e) {
+    return { error: errMsg(e) };
+  }
+  revalidatePath("/dashboard/menu");
+  return {};
 }
 
 // ---------- Customers ----------
