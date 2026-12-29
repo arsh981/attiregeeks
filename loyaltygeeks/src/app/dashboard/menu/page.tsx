@@ -3,7 +3,7 @@ import { flashFrom } from "@/lib/forms";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { formatOptions } from "@/lib/menu-options";
 import { getMenu } from "@/server/queries";
-import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, Empty, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { saveMenuItem } from "../actions";
 
 const CHOICES_EXAMPLE = "Size (pick one): Small, Large +2.00\nExtras: Cheese +1.50, Bacon +2.00";
@@ -18,11 +18,21 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
 
   return (
     <>
-      <PageHeader title="Menu" subtitle="One menu shared by every location. Customers order from it online." />
+      <PageHeader
+        title="Menu"
+        subtitle="One menu shared by every location. Customers order from it online."
+        actions={
+          canEdit && (
+            <ButtonLink href="/dashboard/menu/import" variant="secondary">
+              Import menu
+            </ButtonLink>
+          )
+        }
+      />
       <Flash {...flash} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
-          {items.length === 0 && <Empty>No items yet. Add your first item on the right.</Empty>}
+          {items.length === 0 && <Empty>No items yet. Add your first item, or import your menu from Clover or another app.</Empty>}
           {items.map((item) => (
             <Card key={item.id}>
               <details>

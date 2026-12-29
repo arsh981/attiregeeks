@@ -25,12 +25,16 @@ const faqs: { q: string; a: React.ReactNode }[] = [
     a: "On the amount paid before tax, with tips left out, at your points rate (for example 10 points per $1) plus any VIP tier bonus. You set the rate, tiers and rewards under Loyalty program.",
   },
   {
+    q: "Can I bring my Clover menu into online ordering?",
+    a: "Yes. Go to Dashboard > Menu, press Import menu and pick the Clover store. You see every item before anything is saved. Menus from other apps can be uploaded as a CSV file on the same page.",
+  },
+  {
     q: "What happens with refunds?",
     a: "A refund on Clover takes the matching points back automatically. Points never go below zero.",
   },
   {
     q: "What does LoyaltyGeeks read from Clover?",
-    a: "Your merchant name, orders, payments and the customer attached to an order, all read-only. We never change anything in Clover and never see card numbers.",
+    a: "Your merchant name, orders, payments, the customer attached to an order and, when you import your menu, your items, all read-only. We never change anything in Clover and never see card numbers.",
   },
   {
     q: "I have several locations. How does that work?",

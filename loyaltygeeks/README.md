@@ -105,12 +105,19 @@ Clover with a customer attached earn points automatically (pre-tax, tips exclude
 applied); refunds take points back. Repeat webhooks are safe.
 
 Platform setup, once: create an app in the Clover developer dashboard (sandbox first) with
-Read customers, Read orders, Read payments and Read merchant. Site URL:
+Read customers, Read orders, Read payments, Read merchant and Read inventory. Site URL:
 `https://hub.attiregeeks.com/loyalty/api/clover/callback`. Webhook URL:
 `https://hub.attiregeeks.com/loyalty/api/clover/webhook` with Orders and Payments ticked (the
 verification code shows in the Worker logs). Worker secrets: `CLOVER_APP_ID`,
 `CLOVER_APP_SECRET`, `CLOVER_WEBHOOK_AUTH_CODE`, and `CLOVER_ENV=sandbox` while testing
 (`CLOVER_REGION` = na/eu/la, default na).
+
+## Menu import
+
+Dashboard > Menu > Import menu copies a menu in from a connected Clover location, or from a CSV
+exported from another app (Square, Shopify and Toast layouts are recognised; other columns can be
+matched by hand). Items with no set price come in hidden. The Clover app needs the Read inventory
+permission; merchants who installed before it was added must uninstall and reinstall the app.
 
 ## Backups
 

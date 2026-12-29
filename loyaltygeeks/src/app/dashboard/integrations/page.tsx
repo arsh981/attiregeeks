@@ -87,7 +87,8 @@ export default async function IntegrationsPage({ searchParams }: PageProps<"/das
             <Card title="Platform admin: Clover app setup">
               <div className="space-y-2 text-xs text-slate-600">
                 <p>
-                  In the Clover developer dashboard, create one app with permissions Read customers, Read orders, Read payments and Read merchant.
+                  In the Clover developer dashboard, create one app with permissions Read customers, Read orders, Read payments,
+                  Read merchant and Read inventory (for menu import).
                   Set its Site URL to:
                 </p>
                 <Input readOnly value={cloverCallbackUrl()} className="font-mono text-xs" aria-label="Clover site URL" />

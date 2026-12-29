@@ -11,6 +11,7 @@ import {
   type CloverPayment,
   type CloverRegion,
 } from "@/lib/clover";
+import type { CloverItem } from "@/lib/menu-import";
 import { applyPoints, recordVisit, upsertCustomer } from "./customers";
 import { afterPurchase, undoPurchaseBonuses } from "./extras";
 import { earnBonusPct } from "./features";
@@ -273,8 +274,18 @@ async function accessToken(conn: Connection): Promise<string> {
 
 async function cloverGetWith(api: string, token: string, path: string): Promise<unknown> {
   const res = await fetch(`${api}${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
-  if (!res.ok) throw new Error(`Clover GET ${path.split("?")[0]} failed (${res.status})`);
+  if (!res.ok) throw new CloverApiError(`Clover GET ${path.split("?")[0]} failed (${res.status})`, res.status);
   return res.json();
+}
+
+/** Clover answered with an error. 401 and 403 mean it won't let us read that (no permission, or disconnected). */
+export class CloverApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
 }
 
 async function cloverGet(conn: Connection, path: string) {
@@ -509,6 +520,29 @@ export async function handleCloverEvents(events: CloverEvent[]) {
     }
   }
   return { failed };
+}
+
+const ITEMS_PER_PAGE = 200;
+const MAX_ITEMS = 5000;
+
+/** Every item in a location's Clover inventory, with its categories and modifiers. Needs Clover's "Read inventory" permission. */
+export async function fetchCloverItems(conn: Connection): Promise<CloverItem[]> {
+  const c = cloverConfig();
+  if (!c) throw new Error("Clover isn't set up on this platform yet");
+  // One token for all pages: refresh tokens only work once, and `conn` would still hold the old one.
+  const token = await accessToken(conn);
+  const items: CloverItem[] = [];
+  for (let offset = 0; offset < MAX_ITEMS; offset += ITEMS_PER_PAGE) {
+    const page = (await cloverGetWith(
+      c.api,
+      token,
+      `/v3/merchants/${conn.merchantId}/items?expand=categories,modifierGroups.modifiers&limit=${ITEMS_PER_PAGE}&offset=${offset}`,
+    )) as { elements?: CloverItem[] };
+    const got = page.elements ?? [];
+    items.push(...got);
+    if (got.length < ITEMS_PER_PAGE) return items;
+  }
+  throw new Error(`That Clover account has more than ${MAX_ITEMS.toLocaleString("en-US")} items, which is too many to import`);
 }
 
 export async function getCloverConnections(orgId: string) {

@@ -36,9 +36,11 @@ export default function PrivacyPage() {
 
       <h2>Point-of-sale (Clover) connection</h2>
       <p>
-        If a business connects its Clover POS, LoyaltyGeeks reads that merchant&apos;s orders, payments, customers and merchant name
+        If a business connects its Clover POS, LoyaltyGeeks reads that merchant&apos;s orders, payments, customers, merchant name
+        and, when the business asks to import its menu, items, categories and modifiers
         through Clover&apos;s API, with the read permissions the business approves. We use this only to give customers attached to a
-        sale their loyalty points, take points back on refunds, and show those sales in the business&apos;s dashboard. We never
+        sale their loyalty points, take points back on refunds, show those sales in the business&apos;s dashboard, and copy the menu to
+        its online ordering page. We never
         change data in Clover and never see full card numbers. Access tokens are stored encrypted, and the business can disconnect at
         any time from Dashboard &gt; POS integrations or by uninstalling the app in Clover.
       </p>
