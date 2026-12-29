@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
 import { StoreHero } from "@/components/store-hero";
+import { getStoreLook } from "@/server/store-look";
 import { currencySymbol } from "@/lib/loyalty";
 import { findOrg, redirectToCurrent } from "@/server/store-links";
 
@@ -21,6 +22,7 @@ export default async function StorePicker({ params, searchParams }: PageProps<"/
   return (
     <>
       <StoreHero
+        look={await getStoreLook(org.id)}
         name={org.name}
         subtitle={<>Order ahead for pickup and earn {org.pointsPerDollar} points for every {currencySymbol(org.currency)}1.</>}
       />

@@ -2,6 +2,8 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  /* Headings on the ordering page; the font loads in app/s/[org]/layout.tsx. */
+  --font-display: var(--font-store), Didot, Georgia, serif;
 }
 
 /* LoyaltyGeeks brand: a warm violet. Every "brand-*" utility reads from here. */
