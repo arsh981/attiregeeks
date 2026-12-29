@@ -34,7 +34,7 @@ const faqs: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: "What does LoyaltyGeeks read from Clover?",
-    a: "Your merchant name, orders, payments, the customer attached to an order and, when you import your menu, your items, all read-only. We never change anything in Clover and never see card numbers.",
+    a: "Your merchant name, orders, payments, the customer attached to an order and, when you import your menu, your items, all read-only. The only thing we add to Clover is your online orders, if you switch that on. We never see card numbers.",
   },
   {
     q: "I have several locations. How does that work?",

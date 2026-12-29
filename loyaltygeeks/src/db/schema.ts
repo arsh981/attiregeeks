@@ -120,6 +120,8 @@ export const locations = pgTable(
     hours: jsonb("hours").$type<WeekHours>(),
     timeZone: text("time_zone").notNull().default("America/Vancouver"),
     delivery: jsonb("delivery").$type<DeliverySettings>(),
+    // Put new online orders on this location's Clover too. Kept here, not on the connection, so reconnecting Clover doesn't lose it.
+    ordersToClover: boolean("orders_to_clover").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("locations_org_slug").on(t.orgId, t.slug)],
@@ -577,6 +579,22 @@ export const cloverOrders = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("clover_orders_merchant_order").on(t.merchantId, t.cloverOrderId)],
+);
+
+/** An online order we put on a location's Clover. Its payments there never earn points or count as another sale. */
+export const cloverSentOrders = pgTable(
+  "clover_sent_orders",
+  {
+    orderId: uuid("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+    merchantId: text("merchant_id").notNull(),
+    cloverOrderId: text("clover_order_id"),
+    // sending | sent | failed (not on Clover) | unsure (no answer, may be on Clover) | removed
+    status: text("status").notNull().default("sending"),
+    printed: boolean("printed").notNull().default(false), // Clover accepted the print request
+    error: text("error"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("clover_sent_orders_clover").on(t.merchantId, t.cloverOrderId)],
 );
 
 /** A business's wallet card look: colors (hex) and when it last changed (cache-busts images). */

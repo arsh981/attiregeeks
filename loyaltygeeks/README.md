@@ -108,12 +108,18 @@ Clover with a customer attached earn points automatically (pre-tax, tips exclude
 applied); refunds take points back. Repeat webhooks are safe.
 
 Platform setup, once: create an app in the Clover developer dashboard (sandbox first) with
-Read customers, Read orders, Read payments, Read merchant and Read inventory. Site URL:
+Read customers, Read orders, Read payments, Read merchant, Read inventory and Write orders. Site URL:
 `https://hub.attiregeeks.com/loyalty/api/clover/callback`. Webhook URL:
 `https://hub.attiregeeks.com/loyalty/api/clover/webhook` with Orders and Payments ticked (the
 verification code shows in the Worker logs). Worker secrets: `CLOVER_APP_ID`,
 `CLOVER_APP_SECRET`, `CLOVER_WEBHOOK_AUTH_CODE`, and `CLOVER_ENV=sandbox` while testing
 (`CLOVER_REGION` = na/eu/la, default na).
+
+Online orders can go to Clover too: POS integrations > "Send online orders to Clover", per location,
+off by default (`src/server/clover-orders.ts`). Each order is created on the location's Clover and sent
+to its order printer. Orders paid online are sent with $0 prices, pay at pickup orders with the full
+amount. Webhooks for these orders are ignored, so points and sales count once. Merchants who installed
+before Write orders was added must uninstall and reinstall the app.
 
 ## Menu import
 

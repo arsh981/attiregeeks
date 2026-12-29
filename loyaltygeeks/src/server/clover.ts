@@ -17,6 +17,7 @@ import { afterPurchase, undoPurchaseBonuses } from "./extras";
 import { earnBonusPct } from "./features";
 import { orgHasAccess, setFreeViaClover } from "./platform";
 import { appUrl } from "./messaging";
+import { isOurCloverOrder } from "./clover-orders";
 
 /**
  * Clover POS: a business connects each location to its Clover merchant account, and every
@@ -87,10 +88,13 @@ type TokenResponse = {
   refresh_token_expiration?: number;
 };
 
+/** Clover asks every caller to say who it is (required since April 2026). */
+const USER_AGENT = "LoyaltyGeeks/1.0";
+
 const fromUnix = (s?: number) => (s ? new Date(s * 1000) : null);
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "user-agent": USER_AGENT }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error(`Clover ${new URL(url).pathname} failed (${res.status})`);
   return (await res.json()) as T;
 }
@@ -273,7 +277,7 @@ async function accessToken(conn: Connection): Promise<string> {
 }
 
 async function cloverGetWith(api: string, token: string, path: string): Promise<unknown> {
-  const res = await fetch(`${api}${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+  const res = await fetch(`${api}${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json", "user-agent": USER_AGENT } });
   if (!res.ok) throw new CloverApiError(`Clover GET ${path.split("?")[0]} failed (${res.status})`, res.status);
   return res.json();
 }
@@ -288,10 +292,45 @@ export class CloverApiError extends Error {
   }
 }
 
-async function cloverGet(conn: Connection, path: string) {
+export async function cloverGet(conn: Connection, path: string) {
   const c = cloverConfig();
   if (!c) throw new Error("Clover isn't set up on this platform yet");
   return cloverGetWith(c.api, await accessToken(conn), path);
+}
+
+/** Change something on Clover. Throws CloverApiError when Clover says no; any other error means we can't be sure. */
+export async function cloverSend(conn: Connection, method: "POST" | "DELETE", path: string, body?: unknown): Promise<unknown> {
+  const c = cloverConfig();
+  if (!c) throw new Error("Clover isn't set up on this platform yet");
+  const token = await fresh(conn)
+    .then(accessToken)
+    .catch(() => {
+      // Nothing was sent, so this is a sure no.
+      throw new CloverApiError("Clover sign-in has run out. Connect Clover again on the POS integrations page", 0);
+    });
+  const res = await fetch(`${c.api}${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json",
+      "user-agent": USER_AGENT,
+      ...(body !== undefined && { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    const said = await res.text().catch(() => "");
+    console.error(`[clover] ${method} ${path} ${res.status}: ${said.slice(0, 300)}`);
+    throw new CloverApiError(`Clover ${method} ${path.split("/").at(-1)} failed (${res.status})`, res.status);
+  }
+  return res.json().catch(() => null);
+}
+
+/** The connection as it is now: refresh tokens only work once, and `conn` may still hold a used one. */
+async function fresh(conn: Connection): Promise<Connection> {
+  const [now] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.id, conn.id));
+  return now ?? conn;
 }
 
 // ---------- Points ----------
@@ -461,7 +500,11 @@ export async function syncCloverOrder(conn: Connection, cloverOrderId: string) {
     payments?: List<CloverPayment>;
     refunds?: List<CloverMoney>;
     customers?: List<{ id: string }>;
+    externalReferenceId?: string | null;
+    note?: string | null;
   };
+  // An online order we put on Clover: its points and sale are already counted.
+  if (await isOurCloverOrder(conn, cloverOrderId, o)) return null;
   const earnable = earnableCents(o.payments?.elements ?? [], o.refunds?.elements ?? []);
   let contact: CloverContact | null = null;
   const cid = o.customers?.elements?.[0]?.id;
