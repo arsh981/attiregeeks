@@ -38,6 +38,14 @@ export async function getMenu(orgId: string, activeOnly = false) {
   return { items, categories };
 }
 
+/** The menu under its category headings, in the owner's order. Empty categories are left out. */
+export function groupMenu<T extends { categoryId: string | null }>(items: T[], categories: { id: string; name: string }[], rest = "More") {
+  return [
+    ...categories.map((c) => ({ name: c.name, items: items.filter((i) => i.categoryId === c.id) })),
+    { name: categories.length ? rest : "Menu", items: items.filter((i) => !i.categoryId) },
+  ].filter((g) => g.items.length);
+}
+
 export async function getOverview(auth: AuthContext) {
   const orgId = auth.org.id;
   // Computed in SQL so the page doesn't read the clock during prerender.

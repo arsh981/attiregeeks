@@ -36,12 +36,16 @@ export function cleanHours(rows: { open: string; close: string }[]): WeekHours |
   return week.some(Boolean) ? week : null;
 }
 
-export function isOpen(hours: WeekHours | null | undefined, timeZone: string, now = new Date()): boolean {
-  if (!hours) return true;
+/** Day index and minutes past midnight on the store's own clock. */
+function localTime(timeZone: string, now: Date) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
   const get = (t: string) => parts.find((p) => p.type === t)!.value;
-  const day = DAYS.indexOf(get("weekday") as (typeof DAYS)[number]);
-  const m = Number(get("hour")) * 60 + Number(get("minute"));
+  return { day: DAYS.indexOf(get("weekday") as (typeof DAYS)[number]), m: Number(get("hour")) * 60 + Number(get("minute")) };
+}
+
+export function isOpen(hours: WeekHours | null | undefined, timeZone: string, now = new Date()): boolean {
+  if (!hours) return true;
+  const { day, m } = localTime(timeZone, now);
   const today = hours[day];
   const yesterday = hours[(day + 6) % 7];
   if (today) {
@@ -49,6 +53,19 @@ export function isOpen(hours: WeekHours | null | undefined, timeZone: string, no
     if (c > o ? m >= o && m < c : m >= o) return true;
   }
   return !!yesterday && mins(yesterday.close) <= mins(yesterday.open) && m < mins(yesterday.close);
+}
+
+/** For a store that is closed now: "today at 5:00 PM", "tomorrow at ...", "Friday at ..." */
+export function nextOpening(hours: WeekHours, timeZone: string, now = new Date()): string | null {
+  const { day, m } = localTime(timeZone, now);
+  for (let ahead = 0; ahead <= 7; ahead++) {
+    const i = (day + ahead) % 7;
+    const h = hours[i];
+    if (!h || (ahead === 0 && mins(h.open) <= m)) continue;
+    const when = ahead === 0 ? "today" : ahead === 1 ? "tomorrow" : ahead === 7 ? `next ${DAYS[i]}` : DAYS[i];
+    return `${when} at ${timeLabel(h.open)}`;
+  }
+  return null;
 }
 
 /** "11:00" -> "11:00 AM" */
