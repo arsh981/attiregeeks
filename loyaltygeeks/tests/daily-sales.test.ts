@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { AuthContext } from "@/lib/auth";
 import { applyCloverOrder } from "@/server/clover";
-import { currentDay, dailySales, parseDay, salesByDay } from "@/server/daily-sales";
+import { cleanRange, currentDay, monthBack, parseDay, salesByDay, salesReport } from "@/server/daily-sales";
 import { getOverview } from "@/server/queries";
 
 type Loc = typeof schema.locations.$inferSelect;
@@ -30,6 +30,22 @@ describe("parseDay", () => {
   });
 });
 
+const dailySales = (orgId: string, stores: Loc[], day: string | null, locationId?: string) => salesReport(orgId, stores, { from: day, to: day }, locationId);
+
+describe("cleanRange", () => {
+  const today = "2026-12-29";
+  it("puts dates in order, stops at today and limits the length", () => {
+    expect(cleanRange(null, null, today)).toEqual({ from: today, to: today, shortened: false });
+    expect(cleanRange("2026-12-20", "2026-12-10", today)).toEqual({ from: "2026-12-10", to: "2026-12-20", shortened: false });
+    expect(cleanRange("2026-12-20", "2027-02-01", today)).toMatchObject({ from: "2026-12-20", to: today });
+    expect(cleanRange("2027-01-05", "2027-02-01", today)).toMatchObject({ from: today, to: today });
+    expect(cleanRange("2020-01-01", today, today)).toEqual({ from: "2025-12-29", to: today, shortened: true });
+  });
+  it("goes back one calendar month", () => {
+    expect(["2026-12-29", "2026-03-31", "2026-01-15", "2026-05-31"].map(monthBack)).toEqual(["2026-11-30", "2026-03-01", "2025-12-16", "2026-05-01"]);
+  });
+});
+
 describe("daily sales", () => {
   it("puts a sale on the day it was at that store", async () => {
     // 05:30 UTC in July: 10:30 PM the day before in Vancouver, 1:30 AM in Toronto.
@@ -39,8 +55,8 @@ describe("daily sales", () => {
     expect(rows.map((r) => [r.locationId, r.day]).sort()).toEqual([[a.id, "2026-07-09"], [b.id, "2026-07-10"]].sort());
     const r = await dailySales(org.id, [a, b], "2026-07-09");
     expect(r.stores.map((s) => [s.name, s.salesCents])).toEqual([["Alpha", 1000], ["Beta", 0]]);
-    expect(r.days).toHaveLength(30);
-    expect(r.days.at(-1)).toMatchObject({ day: "2026-07-09", salesCents: 1000 });
+    expect(r.rows).toHaveLength(30);
+    expect(r.rows.at(-1)).toMatchObject({ from: "2026-07-09", salesCents: 1000 });
   });
 
   it("splits by type, leaves out what isn't a sale, and compares with a week before", async () => {
@@ -54,7 +70,25 @@ describe("daily sales", () => {
     const r = await dailySales(org.id, [a, b], "2026-07-10");
     expect(r.total).toEqual({ sales: 2, salesCents: 2750, taxCents: 50, tipCents: 200, deliveryCents: 500, discountCents: 0 });
     expect([r.bySource.in_store.salesCents, r.bySource.online.salesCents, r.bySource.clover.salesCents]).toEqual([1000, 1750, 0]);
-    expect(r.weekBefore).toMatchObject({ sales: 1, salesCents: 500 });
+    expect(r.before).toMatchObject({ sales: 1, salesCents: 500 });
+  });
+
+  it("adds up a range with both end days, and compares with the same number of days before", async () => {
+    for (const [d, cents] of [["02", 1_00], ["03", 2_00], ["09", 4_00], ["10", 8_00], ["16", 16_00], ["17", 32_00]] as const) await order(a, `2026-07-${d}T19:00:00Z`, cents);
+    const r = await salesReport(org.id, [a, b], { from: "2026-07-10", to: "2026-07-16" });
+    expect(r.total).toMatchObject({ sales: 2, salesCents: 2400 });
+    expect(r.before).toMatchObject({ from: "2026-07-03", to: "2026-07-09", salesCents: 600 });
+    expect(r.rows.map((x) => x.salesCents)).toEqual([800, 0, 0, 0, 0, 0, 1600]);
+  });
+
+  it("groups a long range into weeks that add up to the total", async () => {
+    await order(a, "2026-04-01T19:00:00Z", 1_00);
+    await order(a, "2026-07-10T19:00:00Z", 2_00);
+    const r = await salesReport(org.id, [a, b], { from: "2026-04-01", to: "2026-07-10" });
+    expect(r.weekly).toBe(true);
+    expect(r.rows).toHaveLength(15);
+    expect(r.rows.at(-1)).toMatchObject({ from: "2026-07-08", to: "2026-07-10", salesCents: 200 });
+    expect(r.rows.reduce((s, x) => s + x.salesCents, 0)).toBe(r.total.salesCents);
   });
 
   it("counts each Clover sale once, with or without a customer, and follows refunds", async () => {
@@ -91,7 +125,7 @@ describe("daily sales", () => {
     expect(today).toBe(d);
     await order(a, new Date().toISOString(), 12_00);
     const r = await dailySales(org.id, [a, b], "2099-01-01");
-    expect(r.day).toBe(today);
+    expect(r.to).toBe(today);
     const auth = { org, locationScope: null } as unknown as AuthContext;
     expect((await getOverview(auth)).today).toEqual(r.total);
     expect((await getOverview({ ...auth, locationScope: b.id })).today.sales).toBe(0);
