@@ -13,7 +13,10 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 
+import type { DeliverySettings, DropoffAddress } from "@/lib/delivery";
+import type { WeekHours } from "@/lib/hours";
 import type { Tier } from "@/lib/loyalty";
+import type { ItemOption } from "@/lib/menu-options";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -36,6 +39,7 @@ export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "fa
 export const paymentMethodEnum = pgEnum("payment_method", ["pay_at_pickup", "card"]);
 export const planEnum = pgEnum("plan", ["trial", "active"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded", "failed"]);
+export const fulfillmentEnum = pgEnum("fulfillment", ["pickup", "delivery"]);
 export const staffActionEnum = pgEnum("staff_action", [
   "purchase",
   "visit",
@@ -107,6 +111,10 @@ export const locations = pgTable(
     googleReviewUrl: text("google_review_url"), // overrides org-level link
     acceptingOrders: boolean("accepting_orders").notNull().default(true),
     isFranchise: boolean("is_franchise").notNull().default(false),
+    // Online ordering: opening hours in the location's own time zone (null = always open), and delivery (null = off).
+    hours: jsonb("hours").$type<WeekHours>(),
+    timeZone: text("time_zone").notNull().default("America/Vancouver"),
+    delivery: jsonb("delivery").$type<DeliverySettings>(),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("locations_org_slug").on(t.orgId, t.slug)],
@@ -174,6 +182,8 @@ export const menuItems = pgTable("menu_items", {
   name: text("name").notNull(),
   description: text("description"),
   priceCents: integer("price_cents").notNull(),
+  // Sizes, extras and other choices the customer makes (see lib/menu-options.ts).
+  options: jsonb("options").$type<ItemOption[]>().notNull().default([]),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
 });
@@ -225,7 +235,11 @@ export const orders = pgTable(
     subtotalCents: integer("subtotal_cents").notNull(),
     discountCents: integer("discount_cents").notNull().default(0),
     taxCents: integer("tax_cents").notNull().default(0),
+    // Delivery orders only. Both are part of the total; the tip goes to the driver in full.
+    deliveryFeeCents: integer("delivery_fee_cents").notNull().default(0),
+    tipCents: integer("tip_cents").notNull().default(0),
     totalCents: integer("total_cents").notNull(),
+    fulfillment: fulfillmentEnum("fulfillment").notNull().default("pickup"),
     pointsEarned: integer("points_earned").notNull().default(0),
     pointsRedeemed: integer("points_redeemed").notNull().default(0),
     pickupName: text("pickup_name"),
@@ -244,9 +258,45 @@ export const orderItems = pgTable("order_items", {
   orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
   menuItemId: uuid("menu_item_id").references(() => menuItems.id, { onDelete: "set null" }),
   name: text("name").notNull(),
+  choices: text("choices"), // "Large, Extra cheese"
   unitPriceCents: integer("unit_price_cents").notNull(),
   quantity: integer("quantity").notNull(),
 });
+
+/** The drop-off of a delivery order. Status values are in lib/delivery.ts. */
+export const deliveries = pgTable("deliveries", {
+  orderId: uuid("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("waiting"),
+  courier: text("courier"), // uber | doordash | own, once booked
+  address: jsonb("address").$type<DropoffAddress>().notNull(),
+  contactName: text("contact_name").notNull(),
+  contactPhone: text("contact_phone").notNull(),
+  // Our reference at the courier is the order id plus this number. It goes up when a cancelled booking is replaced.
+  attempt: integer("attempt").notNull().default(1),
+  externalId: text("external_id"), // the courier's own id
+  costCents: integer("cost_cents"), // what the courier charges the business
+  trackingUrl: text("tracking_url"),
+  driverName: text("driver_name"),
+  driverPhone: text("driver_phone"),
+  error: text("error"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A business's own Uber Direct or DoorDash Drive account. Couriers bill the business directly. */
+export const courierConnections = pgTable(
+  "courier_connections",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    courier: text("courier").notNull(), // uber | doordash
+    keys: text("keys").notNull(), // encrypted JSON
+    test: boolean("test").notNull().default(false), // test keys: no real driver comes
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("courier_connections_org_courier").on(t.orgId, t.courier)],
+);
 
 export const pointsTransactions = pgTable("points_transactions", {
   id: id(),

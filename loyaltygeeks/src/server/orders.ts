@@ -1,7 +1,10 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { moneyOffLabel, priceOrder, pointsForSpend, withBonusPct } from "@/lib/loyalty";
+import type { DropoffAddress } from "@/lib/delivery";
+import { isOpen } from "@/lib/hours";
+import { priceChoices, type Choice } from "@/lib/menu-options";
+import { formatMoney, moneyOffLabel, normalizePhone, priceOrder, pointsForSpend, withBonusPct } from "@/lib/loyalty";
 import { applyPoints, recordVisit, upsertCustomer, type ContactInput } from "./customers";
 import { afterPurchase, undoPurchaseBonuses } from "./extras";
 import { earnBonusPct } from "./features";
@@ -12,7 +15,7 @@ export type PlaceOrderInput = {
   orgId: string;
   locationId: string;
   channel: "online" | "in_store";
-  items: { menuItemId: string; quantity: number }[];
+  items: { menuItemId: string; quantity: number; choices?: Choice[] }[];
   customer: ContactInput;
   redeemReward?: boolean;
   /** A money-off reward from the rewards menu to use instead of the standard one. */
@@ -20,10 +23,12 @@ export type PlaceOrderInput = {
   notes?: string | null;
   /** "card" = pay online with Stripe. Points are earned once payment succeeds. */
   paymentMethod?: "pay_at_pickup" | "card";
+  /** Bring it to the customer. The fee must already be checked against the courier's price. */
+  delivery?: { address: DropoffAddress; feeCents: number; tipCents: number } | null;
 };
 
 /**
- * Create a pickup order: links or creates the CRM contact, applies a reward if
+ * Create a pickup or delivery order: links or creates the CRM contact, applies a reward if
  * asked, earns points on what was paid, and logs every points change.
  */
 export async function placeOrder(input: PlaceOrderInput) {
@@ -38,6 +43,8 @@ export async function placeOrder(input: PlaceOrderInput) {
     if (input.channel === "online" && !loc.acceptingOrders) throw new Error("This location isn't taking online orders right now");
     if (input.channel === "online" && !(await orgHasAccess(org.id))) throw new Error("This store isn't taking online orders right now");
 
+    if (input.channel === "online" && !isOpen(loc.hours, loc.timeZone)) throw new Error("This location is closed right now. Please order during opening hours");
+
     const ids = [...new Set(input.items.map((i) => i.menuItemId))];
     const menu = await tx
       .select()
@@ -47,8 +54,20 @@ export async function placeOrder(input: PlaceOrderInput) {
     const lines = input.items.map((i) => {
       const m = byId.get(i.menuItemId);
       if (!m) throw new Error("An item in your cart is no longer available");
-      return { item: m, unitPriceCents: m.priceCents, quantity: i.quantity };
+      const { extraCents, label } = priceChoices(m.options, i.choices ?? []);
+      return { item: m, choices: label, unitPriceCents: m.priceCents + extraCents, quantity: i.quantity };
     });
+
+    const { delivery } = input;
+    const contactName = input.customer.name?.trim();
+    const contactPhone = normalizePhone(input.customer.phone);
+    if (delivery) {
+      if (!loc.delivery?.enabled) throw new Error("This location doesn't deliver right now");
+      if (input.paymentMethod !== "card") throw new Error("Delivery orders are paid online");
+      if (!contactName || !contactPhone) throw new Error("The driver needs your name and phone number");
+      const food = lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);
+      if (food < loc.delivery.minOrderCents) throw new Error(`Delivery orders start at ${formatMoney(loc.delivery.minOrderCents, org.currency)}`);
+    }
 
     const customer = await upsertCustomer(tx, org.id, { ...input.customer, homeLocationId: loc.id });
     const payByCard = input.paymentMethod === "card";
@@ -62,6 +81,8 @@ export async function placeOrder(input: PlaceOrderInput) {
       redeemReward: input.redeemReward,
       reward,
       pointsBalance: customer.pointsBalance,
+      deliveryFeeCents: delivery?.feeCents,
+      tipCents: delivery?.tipCents,
     });
     // Tiers, VIP membership and double points days add to it, as they stand at the time of the order.
     totals.pointsEarned = withBonusPct(totals.pointsEarned, await earnBonusPct(tx, org, customer));
@@ -78,6 +99,7 @@ export async function placeOrder(input: PlaceOrderInput) {
         paymentStatus: payByCard ? (totals.totalCents > 0 ? "pending" : "paid") : "unpaid",
         pickupName: input.customer.name ?? customer.name,
         notes: input.notes ?? null,
+        fulfillment: delivery ? "delivery" : "pickup",
         ...totals,
       })
       .returning();
@@ -87,10 +109,21 @@ export async function placeOrder(input: PlaceOrderInput) {
         orderId: order.id,
         menuItemId: l.item.id,
         name: l.item.name,
+        choices: l.choices,
         unitPriceCents: l.unitPriceCents,
         quantity: l.quantity,
       })),
     );
+
+    if (delivery) {
+      await tx.insert(schema.deliveries).values({
+        orderId: order.id,
+        orgId: org.id,
+        address: delivery.address,
+        contactName: contactName!,
+        contactPhone: contactPhone!,
+      });
+    }
 
     if (totals.pointsRedeemed) {
       await applyPoints(tx, {
@@ -131,7 +164,8 @@ async function awardOrderPoints(tx: Tx, order: Order) {
     locationId: order.locationId,
     orderId: order.id,
   });
-  await recordVisit(tx, order.customerId, order.totalCents);
+  // What the driver gets isn't money spent at the business.
+  await recordVisit(tx, order.customerId, order.totalCents - order.deliveryFeeCents - order.tipCents);
 }
 
 /** Stripe confirmed payment: mark paid and give the customer their points (once). */

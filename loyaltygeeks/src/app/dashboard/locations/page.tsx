@@ -3,9 +3,10 @@ import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { getLocations } from "@/server/queries";
 import { activityByLocation } from "@/server/staff";
+import { DAYS, isOpen, TIME_ZONES } from "@/lib/hours";
 import { formatMoney } from "@/lib/loyalty";
-import { Badge, Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
-import { saveLocation } from "../actions";
+import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
+import { saveHours, saveLocation } from "../actions";
 
 export default async function LocationsPage({ searchParams }: PageProps<"/dashboard/locations">) {
   const auth = await requireAuth();
@@ -31,6 +32,7 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                   {l.name}
                   {l.isFranchise && <Badge tone="brand">Franchise</Badge>}
                   <Badge tone={l.acceptingOrders ? "green" : "red"}>{l.acceptingOrders ? "Taking orders" : "Paused"}</Badge>
+                  {l.acceptingOrders && !isOpen(l.hours, l.timeZone) && <Badge tone="amber">Closed now</Badge>}
                 </span>
               }
               actions={
@@ -78,6 +80,33 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                   </div>
                 )}
               </form>
+              {isOwner && (
+                <details className="mt-4 border-t border-slate-100 pt-4">
+                  <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                    Opening hours for online orders{!l.hours && <span className="font-normal text-slate-500"> (not set, so always open)</span>}
+                  </summary>
+                  <form action={saveHours} className="mt-3 space-y-2">
+                    <input type="hidden" name="id" value={l.id} />
+                    {DAYS.map((day, i) => (
+                      <div key={day} className="grid grid-cols-[6rem_1fr_1fr] items-center gap-2 text-sm">
+                        <span>{day}</span>
+                        <Input type="time" name={`open${i}`} aria-label={`${day} opens`} defaultValue={l.hours?.[i]?.open ?? ""} />
+                        <Input type="time" name={`close${i}`} aria-label={`${day} closes`} defaultValue={l.hours?.[i]?.close ?? ""} />
+                      </div>
+                    ))}
+                    <Field label="Time zone" hint="Leave a day blank when you're closed. Leave every day blank to always take orders.">
+                      <Select name="timeZone" defaultValue={l.timeZone}>
+                        {TIME_ZONES.map(([z, label]) => (
+                          <option key={z} value={z}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Button variant="secondary">Save hours</Button>
+                  </form>
+                </details>
+              )}
             </Card>
           ))}
         </div>

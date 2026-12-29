@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { formatMoney, nextRewardText, rewardOptions } from "@/lib/loyalty";
+import { after } from "next/server";
+import { addressLine, deliveryLabel } from "@/lib/delivery";
+import { syncDeliveries } from "@/server/deliveries";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { PendingButton } from "@/components/pending-button";
 import { retryPayment } from "../../../actions";
@@ -17,17 +20,20 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [row] = await db
-    .select({ order: schema.orders, org: schema.organizations, loc: schema.locations, customer: schema.customers })
+    .select({ order: schema.orders, org: schema.organizations, loc: schema.locations, customer: schema.customers, delivery: schema.deliveries })
     .from(schema.orders)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.orders.orgId))
     .innerJoin(schema.locations, eq(schema.locations.id, schema.orders.locationId))
     .leftJoin(schema.customers, eq(schema.customers.id, schema.orders.customerId))
+    .leftJoin(schema.deliveries, eq(schema.deliveries.orderId, schema.orders.id))
     .where(and(eq(schema.orders.id, id), eq(schema.organizations.slug, slug), isNull(schema.organizations.deletedAt)));
   if (!row) notFound();
-  const { order, org, loc, customer } = row;
+  const { order, org, loc, customer, delivery } = row;
+  if (delivery) after(() => syncDeliveries({ orgId: org.id, orderId: order.id }));
   const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id));
   const options = rewardOptions(org, await getRewards(org.id));
-  const step = STEPS.indexOf(order.status as (typeof STEPS)[number]);
+  // A driver can collect the food before anyone presses "Mark ready".
+  const step = Math.max(STEPS.indexOf(order.status as (typeof STEPS)[number]), delivery?.status === "picked_up" ? 2 : 0);
 
   return (
     <div className="mx-auto max-w-lg p-6">
@@ -38,7 +44,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
         </p>
         <h1 className="mt-1 text-2xl font-bold">Order #{order.number}</h1>
         <p className="mt-1 text-lg text-brand-700">
-          {order.paymentStatus === "pending" && order.status !== "cancelled" ? "Waiting for payment" : LABEL[order.status]}
+          {order.paymentStatus === "pending" && order.status !== "cancelled" ? "Waiting for payment" : delivery ? deliveryLabel(order.status, delivery.status) : LABEL[order.status]}
         </p>
         {order.paymentStatus === "pending" && order.status !== "cancelled" && (
           <form action={retryPayment} className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
@@ -61,11 +67,23 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
             ))}
           </div>
         )}
+        {delivery && order.status !== "cancelled" && (
+          <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm ring-1 ring-slate-200/70">
+            <p className="text-slate-600">Delivering to {addressLine(delivery.address)}</p>
+            {delivery.driverName && delivery.status !== "cancelled" && <p className="mt-1">Driver: {delivery.driverName}</p>}
+            {delivery.trackingUrl && ["booked", "to_store", "picked_up"].includes(delivery.status) && (
+              <a href={delivery.trackingUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-brand-700 underline">
+                Track your driver
+              </a>
+            )}
+          </div>
+        )}
         <ul className="mt-6 space-y-1 text-sm">
           {items.map((i) => (
             <li key={i.id} className="flex justify-between">
               <span>
                 {i.quantity} × {i.name}
+                {i.choices && <span className="block text-xs text-slate-500">{i.choices}</span>}
               </span>
               <span>{formatMoney(i.unitPriceCents * i.quantity, org.currency)}</span>
             </li>
@@ -75,6 +93,19 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
               <span>Reward</span>
               <span>−{formatMoney(order.discountCents, org.currency)}</span>
             </li>
+          )}
+          {[
+            ["Delivery", order.deliveryFeeCents],
+            ["Tax", order.taxCents],
+            ["Driver tip", order.tipCents],
+          ].map(
+            ([label, amount]) =>
+              Number(amount) > 0 && (
+                <li key={label} className="flex justify-between text-slate-600">
+                  <span>{label}</span>
+                  <span>{formatMoney(Number(amount), org.currency)}</span>
+                </li>
+              ),
           )}
           <li className="flex justify-between border-t border-slate-100 pt-2 font-semibold">
             <span>
@@ -101,7 +132,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
             </Link>
           </div>
         )}
-        {loc.address && <p className="mt-6 text-sm text-slate-500">Pickup at {loc.address}</p>}
+        {loc.address && !delivery && <p className="mt-6 text-sm text-slate-500">Pickup at {loc.address}</p>}
       </div>
       <Link href={`/s/${org.slug}/${loc.slug}`} className="mt-4 block text-center text-sm text-brand-600">
         Order something else

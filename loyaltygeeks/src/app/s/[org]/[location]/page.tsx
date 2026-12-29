@@ -7,6 +7,9 @@ import { Storefront } from "./storefront";
 import { StoreHero } from "@/components/store-hero";
 import { currencySymbol, rewardOptions } from "@/lib/loyalty";
 import { canTakeCardPayments } from "@/server/payments";
+import { getAuth } from "@/lib/auth";
+import { DAYS, isOpen, timeLabel } from "@/lib/hours";
+import { deliveryOffered } from "@/server/deliveries";
 import { orgHasAccess } from "@/server/platform";
 
 export default async function LocationMenu({ params }: PageProps<"/s/[org]/[location]">) {
@@ -19,6 +22,11 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
   if (!row) notFound();
   const [{ items, categories }, menuRewards] = await Promise.all([getMenu(row.org.id, true), getRewards(row.org.id)]);
   const rewards = rewardOptions(row.org, menuRewards).filter((r) => r.valueCents != null);
+
+  const offered = await deliveryOffered(row.org, row.loc);
+  // With test courier keys no real driver comes, so only the team can try it.
+  const delivers = offered === "yes" || (offered === "test" && !!(await getAuth(row.org.id)));
+  const { hours } = row.loc;
 
   const groups = [
     ...categories.map((c) => ({ name: c.name, items: items.filter((i) => i.categoryId === c.id) })),
@@ -38,7 +46,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
         }
       >
         <div className="mt-5 flex flex-wrap gap-2 text-sm">
-          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">Pickup</span>
+          <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">{delivers ? "Pickup or delivery" : "Pickup"}</span>
           <span className="rounded-full bg-white/15 px-3 py-1 ring-1 ring-white/25">
             Earn {row.org.pointsPerDollar} pts per {currencySymbol(row.org.currency)}1
           </span>
@@ -52,8 +60,21 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
       <div className="mx-auto max-w-5xl px-4 md:px-6">
       {!row.loc.acceptingOrders || !(await orgHasAccess(row.org.id)) ? (
         <p className="mt-6 rounded-2xl bg-amber-50 p-4 text-amber-900 ring-1 ring-amber-200">This location isn&apos;t taking online orders right now.</p>
+      ) : hours && !isOpen(hours, row.loc.timeZone) ? (
+        <div className="mt-6 rounded-2xl bg-amber-50 p-4 text-amber-900 ring-1 ring-amber-200">
+          <p className="font-semibold">We&apos;re closed right now. You can order online during these hours:</p>
+          <ul className="mt-2 text-sm">
+            {DAYS.map((day, i) => (
+              <li key={day} className="grid max-w-xs grid-cols-2">
+                <span>{day}</span>
+                <span>{hours[i] ? `${timeLabel(hours[i].open)} to ${timeLabel(hours[i].close)}` : "Closed"}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <Storefront
+          delivery={delivers ? { minOrderCents: row.loc.delivery!.minOrderCents, country: row.loc.delivery!.address.country, test: offered === "test" } : null}
           orgSlug={row.org.slug}
           currency={row.org.currency}
           payOnline={canTakeCardPayments(row.org)}
@@ -61,7 +82,7 @@ export default async function LocationMenu({ params }: PageProps<"/s/[org]/[loca
           locationSlug={row.loc.slug}
           groups={groups.map((g) => ({
             name: g.name,
-            items: g.items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: i.priceCents })),
+            items: g.items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: i.priceCents, options: i.options })),
           }))}
           rewards={rewards}
           loyalty={{

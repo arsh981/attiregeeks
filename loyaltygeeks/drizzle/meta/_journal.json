@@ -127,6 +127,13 @@
       "when": 1798438637258,
       "tag": "0017_usage_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798524012080,
+      "tag": "0018_restaurant_delivery",
+      "breakpoints": true
     }
   ]
 }

@@ -64,6 +64,9 @@ export function platformFee(totalCents: number) {
   return Math.floor((totalCents * bps) / 10000);
 }
 
+/** Our fee is on the food only, never on the driver's fee or tip. */
+const orderPlatformFee = (o: typeof schema.orders.$inferSelect) => platformFee(o.totalCents - o.deliveryFeeCents - o.tipCents);
+
 /** Start Stripe Checkout for an order that's waiting for payment. Returns the URL to send the customer to. */
 export async function createOrderCheckout(orderId: string) {
   const [row] = await db
@@ -80,7 +83,7 @@ export async function createOrderCheckout(orderId: string) {
 
   // One line for the whole order so the charge always equals our total
   // (rewards and tax are already applied).
-  const fee = platformFee(order.totalCents);
+  const fee = orderPlatformFee(order);
   const back = appUrl(`/s/${org.slug}/order/${order.id}`);
   const session = await stripe().checkout.sessions.create(
     {
@@ -93,7 +96,7 @@ export async function createOrderCheckout(orderId: string) {
             unit_amount: order.totalCents,
             product_data: {
               name: `Order #${order.number} · ${org.name} (${loc.name})`,
-              description: items.map((i) => `${i.quantity} × ${i.name}`).join(", ").slice(0, 500) || undefined,
+              description: [...items.map((i) => `${i.quantity} × ${i.name}`), ...(order.fulfillment === "delivery" ? ["delivery"] : [])].join(", ").slice(0, 500) || undefined,
             },
           },
         },
@@ -121,7 +124,7 @@ export async function refundOrder(orderId: string) {
     .where(eq(schema.orders.id, orderId));
   if (!row || row.order.paymentStatus !== "paid" || !row.order.stripePaymentIntentId || !row.org.stripeAccountId) return false;
   await stripe().refunds.create(
-    { payment_intent: row.order.stripePaymentIntentId, ...(platformFee(row.order.totalCents) > 0 && { refund_application_fee: true }) },
+    { payment_intent: row.order.stripePaymentIntentId, ...(orderPlatformFee(row.order) > 0 && { refund_application_fee: true }) },
     { stripeAccount: row.org.stripeAccountId, idempotencyKey: `refund-${orderId}` },
   );
   await db.update(schema.orders).set({ paymentStatus: "refunded" }).where(eq(schema.orders.id, orderId));

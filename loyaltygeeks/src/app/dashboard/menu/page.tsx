@@ -1,9 +1,13 @@
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
+import { formatOptions } from "@/lib/menu-options";
 import { getMenu } from "@/server/queries";
-import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { saveMenuItem } from "../actions";
+
+const CHOICES_EXAMPLE = "Size (pick one): Small, Large +2.00\nExtras: Cheese +1.50, Bacon +2.00";
+const CHOICES_HINT = "One group per line. Add (pick one) when the customer must choose, and +price for extra cost.";
 
 export default async function MenuPage({ searchParams }: PageProps<"/dashboard/menu">) {
   const auth = await requireAuth();
@@ -30,6 +34,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
                     <div className="text-sm text-slate-500">
                       {item.categoryId ? catName.get(item.categoryId) : "Uncategorized"}
                       {item.description && ` · ${item.description}`}
+                      {item.options.length > 0 && ` · ${item.options.map((o) => o.name).join(", ")}`}
                     </div>
                   </div>
                   <div className="font-semibold">{formatMoney(item.priceCents, auth.org.currency)}</div>
@@ -56,6 +61,11 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
                         ))}
                       </Select>
                     </Field>
+                    <div className="sm:col-span-2">
+                      <Field label="Choices (sizes, extras)" hint={CHOICES_HINT}>
+                        <Textarea name="options" rows={3} defaultValue={formatOptions(item.options)} placeholder={CHOICES_EXAMPLE} />
+                      </Field>
+                    </div>
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" name="active" defaultChecked={item.active} /> Show on ordering page
                     </label>
@@ -92,6 +102,9 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
               </Field>
               <Field label="or new category">
                 <Input name="newCategory" placeholder="Drinks" />
+              </Field>
+              <Field label="Choices (sizes, extras)" hint={CHOICES_HINT}>
+                <Textarea name="options" rows={3} placeholder={CHOICES_EXAMPLE} />
               </Field>
               <Button className="w-full">Add item</Button>
             </form>

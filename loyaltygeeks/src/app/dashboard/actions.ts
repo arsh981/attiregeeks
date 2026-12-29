@@ -6,6 +6,9 @@ import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
+import { parseOptions } from "@/lib/menu-options";
+import { cleanHours, DAYS, TIME_ZONES } from "@/lib/hours";
+import { bookDriver, cancelDriver, markOutForDelivery } from "@/server/deliveries";
 import { addMember } from "@/server/team";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
@@ -24,6 +27,7 @@ export async function updateOrderStatus(fd: FormData) {
   const auth = await requireAuth();
   const status = str(fd, "status") as OrderStatus;
   let refunded = false;
+  let driver: string | null = null;
   try {
     const [o] = await db
       .select({ locationId: schema.orders.locationId })
@@ -32,11 +36,39 @@ export async function updateOrderStatus(fd: FormData) {
     if (!o) throw new Error("Order not found");
     assertLocationAccess(auth, o.locationId);
     await setOrderStatus(auth.org.id, str(fd, "orderId"), status);
+    // Food is being made, so get a driver on the way. Cancelling calls the driver off.
+    if (status === "preparing") driver = await bookDriver(auth.org.id, str(fd, "orderId"));
+    if (status === "cancelled") driver = await cancelDriver(auth.org.id, str(fd, "orderId"));
     if (status === "cancelled" && (await refundOrder(str(fd, "orderId")))) refunded = true;
   } catch (e) {
     back("/dashboard/orders", errMsg(e), "error");
   }
-  back("/dashboard/orders", refunded ? "Order cancelled and refunded to the customer's card" : `Order marked ${status}`);
+  const done = refunded ? "Order cancelled and refunded to the customer's card" : `Order marked ${status}`;
+  back("/dashboard/orders", driver ? `${done}. ${driver}` : done);
+}
+
+/** Delivery buttons on an order: book a driver (again), deliver it ourselves, or say our driver has left. */
+export async function deliveryStep(fd: FormData) {
+  const auth = await requireAuth();
+  const orderId = str(fd, "orderId");
+  const step = str(fd, "step");
+  let msg: string | null = null;
+  try {
+    const [o] = await db
+      .select({ locationId: schema.orders.locationId })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.orgId, auth.org.id)));
+    if (!o) throw new Error("Order not found");
+    assertLocationAccess(auth, o.locationId);
+    if (step === "book" || step === "own") msg = await bookDriver(auth.org.id, orderId, step === "own");
+    else if (step === "left") {
+      await markOutForDelivery(auth.org.id, orderId);
+      msg = "The customer now sees the order is on its way";
+    }
+  } catch (e) {
+    back("/dashboard/orders", errMsg(e), "error");
+  }
+  back("/dashboard/orders", msg ?? "A driver is already booked for this order");
 }
 
 export async function inStoreSale(fd: FormData) {
@@ -66,6 +98,12 @@ export async function saveMenuItem(fd: FormData) {
   const id = optStr(fd, "id");
   const price = cents(fd, "price");
   if (!str(fd, "name") || price == null || price < 0) back("/dashboard/menu", "Name and a valid price are required", "error");
+  let options;
+  try {
+    options = parseOptions(str(fd, "options"));
+  } catch (e) {
+    back("/dashboard/menu", errMsg(e), "error");
+  }
   let categoryId = optStr(fd, "categoryId");
   const newCat = optStr(fd, "newCategory");
   if (newCat) {
@@ -77,6 +115,7 @@ export async function saveMenuItem(fd: FormData) {
     description: optStr(fd, "description"),
     priceCents: price!,
     categoryId,
+    options,
     active: id ? bool(fd, "active") : true,
   };
   if (id) {
@@ -371,6 +410,22 @@ export async function saveLocation(fd: FormData) {
     back("/dashboard/locations", /unique/i.test(errMsg(e)) ? "A location with that name already exists" : errMsg(e), "error");
   }
   back("/dashboard/locations", id ? "Location updated" : "Location added");
+}
+
+export async function saveHours(fd: FormData) {
+  const auth = await requireAuth("owner");
+  const timeZone = str(fd, "timeZone");
+  try {
+    if (!TIME_ZONES.some(([z]) => z === timeZone)) throw new Error("Pick a time zone");
+    const hours = cleanHours(DAYS.map((_, i) => ({ open: str(fd, `open${i}`), close: str(fd, `close${i}`) })));
+    await db
+      .update(schema.locations)
+      .set({ hours, timeZone })
+      .where(and(eq(schema.locations.id, str(fd, "id")), eq(schema.locations.orgId, auth.org.id)));
+  } catch (e) {
+    back("/dashboard/locations", errMsg(e), "error");
+  }
+  back("/dashboard/locations", "Opening hours saved");
 }
 
 // ---------- Team ----------

@@ -63,6 +63,10 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>Service providers we use</h2>
+      <p>
+        When you choose delivery, your name, phone number, address, delivery instructions and items are passed to the driver, or to the delivery company
+        the business uses (Uber or DoorDash), so the order can reach you.
+      </p>
       <p>We share data only with providers that help us run LoyaltyGeeks, and only what they need:</p>
       <ul>
         <li>Cloudflare (hosting) and Neon (database).</li>
