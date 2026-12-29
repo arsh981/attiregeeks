@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
@@ -9,6 +9,7 @@ import { applyPoints, upsertCustomer } from "@/server/customers";
 import { findReferrer, recordReferral } from "@/server/extras";
 import { deliveryConfigured, sendMessage } from "@/server/messaging";
 import { findStore } from "@/server/queries";
+import { findOrg } from "@/server/store-links";
 import { cardPath, cardUrl } from "@/server/wallet";
 
 const JoinInput = z.object({
@@ -48,7 +49,7 @@ export async function joinRewards(_prev: JoinState, fd: FormData): Promise<JoinS
   const email = normalizeEmail(input.email);
   if (!phone && !email) return { error: "Enter a phone number or email so we can find your card" };
 
-  const [org] = await db.select().from(schema.organizations).where(and(eq(schema.organizations.slug, input.orgSlug), isNull(schema.organizations.deletedAt)));
+  const org = await findOrg(input.orgSlug);
   if (!org) return { error: "This store wasn't found" };
 
   const matchers = [];

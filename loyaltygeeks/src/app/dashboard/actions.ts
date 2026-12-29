@@ -5,7 +5,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
-import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
+import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS } from "@/lib/loyalty";
 import { parseOptions } from "@/lib/menu-options";
 import type { MenuPhoto } from "@/lib/menu-photo";
 import { cleanHours, DAYS, TIME_ZONES } from "@/lib/hours";
@@ -19,6 +19,7 @@ import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardUrl, refreshAppleCardsForOrg, updateGoogleClass } from "@/server/wallet";
 import { CARD_IMAGE_SPECS, removeStoreLogo, saveCardDesign, saveStoreLogo, type CardImageName } from "@/server/card-design";
 import { cleanPhoto, removeMenuPhoto, saveMenuPhoto } from "@/server/menu-photos";
+import { newLocationLink, renameLocation, renameOrg } from "@/server/store-links";
 import { syncSubscriptionQuantity } from "@/server/billing";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
 import type { SegmentRules } from "@/db/schema";
@@ -423,7 +424,6 @@ export async function saveLocation(fd: FormData) {
   const name = str(fd, "name");
   if (!name) back("/dashboard/locations", "Location name is required", "error");
   const values = {
-    name,
     address: optStr(fd, "address"),
     phone: optStr(fd, "phone"),
     googleReviewUrl: optStr(fd, "googleReviewUrl"),
@@ -432,16 +432,27 @@ export async function saveLocation(fd: FormData) {
   };
   try {
     if (id) {
-      await db
-        .update(schema.locations)
-        .set(values)
-        .where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)));
+      await db.transaction(async (tx) => {
+        await renameLocation(tx, auth.org, id, name, optStr(fd, "link"));
+        await tx
+          .update(schema.locations)
+          .set(values)
+          .where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)));
+      });
     } else {
-      await db.insert(schema.locations).values({ ...values, orgId: auth.org.id, slug: slugify(name) });
+      await db.transaction(async (tx) => {
+        const slug = await newLocationLink(tx, auth.org, name);
+        const [same] = await tx
+          .select({ id: schema.locations.id })
+          .from(schema.locations)
+          .where(and(eq(schema.locations.orgId, auth.org.id), sql`lower(${schema.locations.name}) = lower(${name})`));
+        if (same) throw new Error("A location with that name already exists");
+        await tx.insert(schema.locations).values({ ...values, name, orgId: auth.org.id, slug });
+      });
       await syncSubscriptionQuantity(auth.org.id);
     }
   } catch (e) {
-    back("/dashboard/locations", /unique/i.test(errMsg(e)) ? "A location with that name already exists" : errMsg(e), "error");
+    back("/dashboard/locations", errMsg(e), "error");
   }
   back("/dashboard/locations", id ? "Location updated" : "Location added");
 }
@@ -503,17 +514,23 @@ export async function saveSettings(fd: FormData) {
   if (!ppd || ppd < 0 || !Number.isFinite(tax) || tax < 0 || tax > 30) {
     back("/dashboard/settings", "Check the loyalty and tax numbers", "error");
   }
-  await db
-    .update(schema.organizations)
-    .set({
-      name: str(fd, "name") || auth.org.name,
-      pointsPerDollar: ppd!,
-      taxRateBps: Math.round(tax * 100),
-      currency: isCurrency(str(fd, "currency")) ? str(fd, "currency").toLowerCase() : auth.org.currency,
-      googleReviewUrl: optStr(fd, "googleReviewUrl"),
-      brandVoice: str(fd, "brandVoice") || auth.org.brandVoice,
-    })
-    .where(eq(schema.organizations.id, auth.org.id));
+  try {
+    await db.transaction(async (tx) => {
+      await renameOrg(tx, auth.org.id, str(fd, "name") || auth.org.name, optStr(fd, "link"));
+      await tx
+        .update(schema.organizations)
+        .set({
+          pointsPerDollar: ppd!,
+          taxRateBps: Math.round(tax * 100),
+          currency: isCurrency(str(fd, "currency")) ? str(fd, "currency").toLowerCase() : auth.org.currency,
+          googleReviewUrl: optStr(fd, "googleReviewUrl"),
+          brandVoice: str(fd, "brandVoice") || auth.org.brandVoice,
+        })
+        .where(eq(schema.organizations.id, auth.org.id));
+    });
+  } catch (e) {
+    back("/dashboard/settings", errMsg(e), "error");
+  }
   back("/dashboard/settings", "Settings saved");
 }
 

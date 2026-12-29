@@ -4,7 +4,7 @@ import { flashFrom } from "@/lib/forms";
 import { CURRENCIES, currencySymbol, formatMoney } from "@/lib/loyalty";
 import { Button, ButtonLink, Card, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { saveSettings } from "../actions";
-import { deliveryConfigured } from "@/server/messaging";
+import { appUrl, deliveryConfigured } from "@/server/messaging";
 import { walletStatus } from "@/server/wallet";
 import { Badge } from "@/components/ui";
 
@@ -62,6 +62,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
           <div className="space-y-3">
             <Field label="Business name">
               <Input name="name" defaultValue={o.name} />
+            </Field>
+            <Field
+              label="Business name in your links"
+              hint={`Customers see ${appUrl(`/s/${o.slug}`)}. It follows your business name unless you type your own. Old links and printed QR codes keep working.`}
+            >
+              <Input name="link" defaultValue={o.slug} maxLength={48} />
             </Field>
             <Field label="Currency" hint="Used for prices, sales, gift cards and rewards across your dashboard, scanner, ordering page and wallet cards. Clover keeps its own currency.">
               <Select name="currency" defaultValue={o.currency.toLowerCase()}>
