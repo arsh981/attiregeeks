@@ -284,18 +284,19 @@ export const deliveries = pgTable("deliveries", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** A business's own Uber Direct or DoorDash Drive account. Couriers bill the business directly. */
+/** One location's own Uber Direct or DoorDash Drive account. Stores can have different owners, so accounts are never shared. */
 export const courierConnections = pgTable(
   "courier_connections",
   {
     id: id(),
     orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
     courier: text("courier").notNull(), // uber | doordash
     keys: text("keys").notNull(), // encrypted JSON
     test: boolean("test").notNull().default(false), // test keys: no real driver comes
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("courier_connections_org_courier").on(t.orgId, t.courier)],
+  (t) => [uniqueIndex("courier_connections_location_courier").on(t.locationId, t.courier)],
 );
 
 export const pointsTransactions = pgTable("points_transactions", {

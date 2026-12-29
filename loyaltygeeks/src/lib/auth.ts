@@ -147,6 +147,13 @@ export function canExportCustomers(auth: Pick<AuthContext, "role" | "locationSco
   return auth.role === "owner" || (auth.role === "manager" && !auth.locationScope);
 }
 
+/** Delivery settings and courier keys: owners, and the manager of a single store for that store. */
+export async function requireDeliveryAccess(): Promise<AuthContext> {
+  const auth = await requireAuth("manager");
+  if (auth.role === "manager" && !auth.locationScope) redirect(`/dashboard?error=${encodeURIComponent("You don't have access to that page")}`);
+  return auth;
+}
+
 /** Throws if the signed-in user cannot act on this location. */
 export function assertLocationAccess(auth: AuthContext, locationId: string) {
   if (auth.locationScope && auth.locationScope !== locationId) {
