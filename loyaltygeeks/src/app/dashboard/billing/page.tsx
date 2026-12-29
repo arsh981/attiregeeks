@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { PLANS, PLAN_IDS, formatUsd, statusGivesAccess } from "@/lib/plans";
+import { PLANS, PLAN_IDS, formatPlanPrice, statusGivesAccess } from "@/lib/plans";
 import { Icon } from "@/components/icons";
 import { Badge, Button, Card, Flash, PageHeader, cx } from "@/components/ui";
 import { billingEnabled, locationCount } from "@/server/billing";
@@ -45,7 +45,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
   let summary: string;
   if (subscribed && current && current in PLANS) {
     const p = PLANS[current as keyof typeof PLANS];
-    summary = `${p.name}: ${formatUsd(p.priceCents * locations)}/month for ${locations} location${locations === 1 ? "" : "s"}.`;
+    summary = `${p.name}: ${formatPlanPrice(p.priceCents * locations)}/month for ${locations} location${locations === 1 ? "" : "s"}.`;
     if (o.currentPeriodEnd) summary += ` Renews ${o.currentPeriodEnd.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`;
   } else if (o.plan === "active") {
     summary = "Full access is on for your business. No payment is needed right now.";
@@ -105,12 +105,12 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
                 <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
                 <p className="mt-1 text-sm text-slate-500">{p.blurb}</p>
                 <p className="mt-4">
-                  <span className="text-3xl font-bold tracking-tight text-slate-900">{formatUsd(p.priceCents)}</span>
+                  <span className="text-3xl font-bold tracking-tight text-slate-900">{formatPlanPrice(p.priceCents)}</span>
                   <span className="text-sm text-slate-500"> /location/month</span>
                 </p>
                 {locations > 1 && (
                   <p className="mt-1 text-xs text-slate-500">
-                    {formatUsd(p.priceCents * locations)}/month for your {locations} locations
+                    {formatPlanPrice(p.priceCents * locations)}/month for your {locations} locations
                   </p>
                 )}
                 <ul className="mt-5 flex-1 space-y-2 text-sm text-slate-700">
@@ -131,7 +131,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
           })}
         </div>
       )}
-      <p className="mt-6 text-xs text-slate-400">Prices in USD. Taxes may apply. Payments are processed securely by Stripe.</p>
+      <p className="mt-6 text-xs text-slate-400">Prices in Canadian dollars (CAD). Taxes may apply. Payments are processed securely by Stripe.</p>
     </>
   );
 }
