@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/auth";
+import { requireDeliveryAccess } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { currencySymbol } from "@/lib/loyalty";
 import { getLocations } from "@/server/queries";
@@ -31,9 +31,10 @@ const SETUP = {
 } as const;
 
 export default async function DeliveryPage({ searchParams }: PageProps<"/dashboard/delivery">) {
-  const auth = await requireAuth("owner");
+  const auth = await requireDeliveryAccess();
   const flash = flashFrom(await searchParams);
-  const [locations, connections] = await Promise.all([getLocations(auth), getCourierConnections(auth.org.id)]);
+  const locations = await getLocations(auth);
+  const connections = await getCourierConnections(locations.map((l) => l.id));
   const offered = await Promise.all(locations.map((l) => deliveryOffered(auth.org, l)));
   const money = currencySymbol(auth.org.currency);
 
@@ -41,69 +42,20 @@ export default async function DeliveryPage({ searchParams }: PageProps<"/dashboa
     <>
       <PageHeader
         title="Delivery"
-        subtitle="Customers order on your own page and a driver brings it. The driver company bills you directly, with no commission on the food."
+        subtitle="Customers order on your own page and a driver brings it. Each location connects its own account, and the driver company bills that account directly."
       />
       <Flash {...flash} />
       {!canTakeCardPayments(auth.org) && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
           <span>Delivery orders are paid online, so customers can&apos;t choose delivery until card payments are on.</span>
-          <ButtonLink href="/dashboard/settings" variant="secondary">
-            Set up card payments
-          </ButtonLink>
+          {auth.role === "owner" && (
+            <ButtonLink href="/dashboard/settings" variant="secondary">
+              Set up card payments
+            </ButtonLink>
+          )}
         </div>
       )}
 
-      <h2 className="mb-3 font-semibold">Driver companies</h2>
-      <div className="grid gap-4 lg:grid-cols-3">
-        {(["uber", "doordash"] as const).map((courier) => {
-          const s = SETUP[courier];
-          const c = connections.find((x) => x.courier === courier);
-          return (
-            <Card
-              key={courier}
-              title={s.name}
-              actions={<Badge tone={c ? (c.test ? "amber" : "green") : "gray"}>{c ? (c.test ? "Test keys" : "Connected") : "Not connected"}</Badge>}
-            >
-              <p className="text-sm text-slate-600">
-                {s.steps}{" "}
-                <a href={s.site} target="_blank" rel="noreferrer" className="font-medium text-brand-700">
-                  Open {s.name} ↗
-                </a>
-              </p>
-              {c?.test && <p className="mt-2 text-sm text-amber-800">With test keys no real driver comes, so only your team sees the delivery option.</p>}
-              <details className="mt-3" open={!c}>
-                <summary className="cursor-pointer text-sm font-medium text-slate-700">{c ? "Change keys" : "Enter keys"}</summary>
-                <form action={connectCourier} className="mt-3 space-y-3">
-                  <input type="hidden" name="courier" value={courier} />
-                  {s.fields.map(([name, label]) => (
-                    <Field key={name} label={label}>
-                      <Input name={name} required autoComplete="off" type={/secret/i.test(name) ? "password" : "text"} />
-                    </Field>
-                  ))}
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="test" /> These are test keys
-                  </label>
-                  <Button className="w-full">Connect</Button>
-                </form>
-              </details>
-              {c && (
-                <form action={disconnectCourier} className="mt-3">
-                  <input type="hidden" name="courier" value={courier} />
-                  <Button variant="secondary">Disconnect</Button>
-                </form>
-              )}
-            </Card>
-          );
-        })}
-        <Card title="Skip or your own driver" actions={<Badge>By hand</Badge>}>
-          <p className="text-sm text-slate-600">
-            Skip has no public way for other ordering pages to call its drivers. If your Skip rep sets you up with SkipGo, or you have your own driver,
-            choose <strong>Own driver</strong> below: you arrange the driver, and customers still order, pay and follow the order here.
-          </p>
-        </Card>
-      </div>
-
-      <h2 className="mb-3 mt-8 font-semibold">Your locations</h2>
       <div className="space-y-4">
         {locations.map((l, i) => {
           const d = l.delivery;
@@ -126,7 +78,7 @@ export default async function DeliveryPage({ searchParams }: PageProps<"/dashboa
                 <div className="sm:col-span-2">
                   <Field label="Who delivers">
                     <Select name="courier" defaultValue={d?.courier ?? "cheapest"}>
-                      <option value="cheapest">Cheapest connected company</option>
+                      <option value="cheapest">Cheapest company connected here</option>
                       <option value="uber">Uber</option>
                       <option value="doordash">DoorDash</option>
                       <option value="own">Own driver</option>
@@ -182,9 +134,60 @@ export default async function DeliveryPage({ searchParams }: PageProps<"/dashboa
                   <Button>Save</Button>
                 </div>
               </form>
+              <h3 className="mb-3 mt-6 border-t border-slate-100 pt-5 text-sm font-semibold">Driver accounts for {l.name}</h3>
+              <div className="grid gap-4 md:grid-cols-2">
+        {(["uber", "doordash"] as const).map((courier) => {
+          const s = SETUP[courier];
+          const c = connections.find((x) => x.locationId === l.id && x.courier === courier);
+          return (
+            <div key={courier} className="rounded-xl p-4 ring-1 ring-slate-200">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{s.name}</h3>
+                <Badge tone={c ? (c.test ? "amber" : "green") : "gray"}>{c ? (c.test ? "Test keys" : "Connected") : "Not connected"}</Badge>
+              </div>
+              <p className="text-sm text-slate-600">
+                {s.steps}{" "}
+                <a href={s.site} target="_blank" rel="noreferrer" className="font-medium text-brand-700">
+                  Open {s.name} ↗
+                </a>
+              </p>
+              {c?.test && <p className="mt-2 text-sm text-amber-800">With test keys no real driver comes, so only your team sees the delivery option.</p>}
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-medium text-slate-700">{c ? "Change keys" : "Enter keys"}</summary>
+                <form action={connectCourier} className="mt-3 space-y-3">
+                  <input type="hidden" name="locationId" value={l.id} />
+                  <input type="hidden" name="courier" value={courier} />
+                  {s.fields.map(([name, label]) => (
+                    <Field key={name} label={label}>
+                      <Input name={name} required autoComplete="off" type={/secret/i.test(name) ? "password" : "text"} />
+                    </Field>
+                  ))}
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="test" /> These are test keys
+                  </label>
+                  <Button className="w-full">Connect</Button>
+                </form>
+              </details>
+              {c && (
+                <form action={disconnectCourier} className="mt-3">
+                  <input type="hidden" name="locationId" value={l.id} />
+                  <input type="hidden" name="courier" value={courier} />
+                  <Button variant="secondary">Disconnect</Button>
+                </form>
+              )}
+            </div>
+          );
+        })}
+              </div>
             </Card>
           );
         })}
+        <Card title="Skip or your own driver" actions={<Badge>By hand</Badge>}>
+          <p className="text-sm text-slate-600">
+            Skip has no public way for other ordering pages to call its drivers. If your Skip rep sets you up with SkipGo, or you have your own driver,
+            choose <strong>Own driver</strong> above: you arrange the driver, and customers still order, pay and follow the order here.
+          </p>
+        </Card>
       </div>
     </>
   );

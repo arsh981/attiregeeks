@@ -22,17 +22,21 @@ type Connected = Account & { test: boolean };
 
 const D = schema.deliveries;
 
-export async function getCourierConnections(orgId: string) {
+const C = schema.courierConnections;
+
+/** Which couriers each of these locations has connected (never the keys). */
+export async function getCourierConnections(locationIds: string[]) {
+  if (!locationIds.length) return [];
   return db
-    .select({ courier: schema.courierConnections.courier, test: schema.courierConnections.test })
-    .from(schema.courierConnections)
-    .where(eq(schema.courierConnections.orgId, orgId));
+    .select({ locationId: C.locationId, courier: C.courier, test: C.test })
+    .from(C)
+    .where(inArray(C.locationId, locationIds));
 }
 
-/** The connected courier accounts these settings may use. */
-async function accounts(orgId: string, courier: DeliverySettings["courier"]): Promise<Connected[]> {
+/** This location's own courier accounts that these settings may use. Never another location's: its owner would get the bill. */
+async function accounts(locationId: string, courier: DeliverySettings["courier"]): Promise<Connected[]> {
   if (courier === "own") return [];
-  const rows = await db.select().from(schema.courierConnections).where(eq(schema.courierConnections.orgId, orgId));
+  const rows = await db.select().from(C).where(eq(C.locationId, locationId));
   return rows
     .filter((r) => courier === "cheapest" || r.courier === courier)
     .map((r) => ({ ...toAccount(r.courier as ApiCourier, r.keys), test: r.test }));
@@ -47,7 +51,7 @@ export async function deliveryOffered(org: Org, loc: Loc): Promise<"yes" | "test
   // Drivers can't take payment at the door, so delivery needs online card payments.
   if (!s?.enabled || !canTakeCardPayments(org)) return "no";
   if (s.courier === "own") return s.postcodes.length ? "yes" : "no";
-  const usable = (await getCourierConnections(org.id)).filter((c) => s.courier === "cheapest" || c.courier === s.courier);
+  const usable = (await getCourierConnections([loc.id])).filter((c) => s.courier === "cheapest" || c.courier === s.courier);
   if (!usable.length) return "no";
   return usable.some((c) => c.test) ? "test" : "yes";
 }
@@ -80,7 +84,7 @@ export async function customerQuote(org: Org, loc: Loc, address: DropoffAddress,
     return { feeCents: s.feeCents ?? 0, etaMinutes: null };
   }
   const job = makeJob(org, loc, s, { ref: `quote-${crypto.randomUUID()}`, dropoff: address, orderValueCents, tipCents: 0, items: [] });
-  const { ok, problems } = await quotes(await accounts(org.id, s.courier), job);
+  const { ok, problems } = await quotes(await accounts(loc.id, s.courier), job);
   const best = ok[0];
   if (!best) {
     console.warn(`[delivery] no quote for location ${loc.id}: ${problems.join(" | ")}`);
@@ -165,9 +169,9 @@ export async function bookDriver(orgId: string, orderId: string, own = false): P
     await update(orderId, { ...bookingValues(b), courier: a.courier, status: b.status ?? "booked", checkedAt: new Date() });
     if (b.live === false) {
       await db
-        .update(schema.courierConnections)
+        .update(C)
         .set({ test: true })
-        .where(and(eq(schema.courierConnections.orgId, orgId), eq(schema.courierConnections.courier, a.courier)));
+        .where(and(eq(C.locationId, loc.id), eq(C.courier, a.courier)));
       return `Test driver booked with ${COURIERS[a.courier]}. These are test keys, so nobody will really come`;
     }
     return `${COURIERS[a.courier]} is sending a driver${b.costCents != null ? ` (${formatMoney(b.costCents, org.currency)})` : ""}`;
@@ -178,10 +182,10 @@ export async function bookDriver(orgId: string, orderId: string, own = false): P
   };
 
   try {
-    let list = await accounts(orgId, settings.courier);
+    let list = await accounts(loc.id, settings.courier);
     if (claim.unsure) {
       // The last try may have gone through. Look before booking, and stay with that courier.
-      const all = await accounts(orgId, "cheapest");
+      const all = await accounts(loc.id, "cheapest");
       list = all.filter((a) => a.courier === claim.unsure);
       const dd = list.find((a) => a.courier === "doordash");
       if (dd) {
@@ -193,7 +197,7 @@ export async function bookDriver(orgId: string, orderId: string, own = false): P
       }
       // Uber returns the same delivery when it's asked again with the same reference.
     }
-    if (!list.length) return await fail("Connect Uber or DoorDash on the Delivery page, or use your own driver");
+    if (!list.length) return await fail("Connect Uber or DoorDash for this location on the Delivery page, or use your own driver");
 
     const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, orderId));
     const { d } = claim;
@@ -237,7 +241,7 @@ export async function cancelDriver(orgId: string, orderId: string): Promise<stri
   const ref = d.externalId ?? (d.courier === "doordash" ? refFor(orderId, d.attempt) : null);
   if (!ref) return byHand;
   try {
-    const [account] = await accounts(orgId, d.courier as ApiCourier);
+    const [account] = await accounts(row.loc.id, d.courier as ApiCourier);
     if (!account) return byHand;
     await cancelBooking(account, ref);
     await update(orderId, { status: "cancelled" });
@@ -277,10 +281,18 @@ export async function syncDeliveries(where: { orgId: string; orderId?: string })
     )
     .returning();
   if (!due.length) return;
-  const all = await accounts(where.orgId, "cheapest");
+  const places = await db
+    .select({ orderId: schema.orders.id, locationId: schema.orders.locationId })
+    .from(schema.orders)
+    .where(inArray(schema.orders.id, due.map((d) => d.orderId)));
+  const locationOf = new Map(places.map((p) => [p.orderId, p.locationId]));
+  // One location with unreadable keys mustn't stop the others.
+  const accountsAt = new Map(
+    await Promise.all([...new Set(locationOf.values())].map(async (id) => [id, await accounts(id, "cheapest").catch(() => [])] as const)),
+  );
   await Promise.allSettled(
     due.map(async (d) => {
-      const account = all.find((a) => a.courier === d.courier);
+      const account = accountsAt.get(locationOf.get(d.orderId)!)?.find((a) => a.courier === d.courier);
       if (!account || !d.externalId) return;
       const b = await getBooking(account, d.externalId).catch((e) => {
         console.warn(`[delivery] status check failed for order ${d.orderId}: ${(e as Error).message}`);

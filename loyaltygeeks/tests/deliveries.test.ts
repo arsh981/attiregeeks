@@ -58,8 +58,8 @@ beforeEach(async () => {
     .values({ orgId: org.id, name: "Pizza", priceCents: 2000, options: parseOptions("Size (pick one): Small, Large +4\nExtras: Cheese +1.50") })
     .returning();
   await db.insert(schema.courierConnections).values([
-    { orgId: org.id, courier: "uber", keys: sealKeys({ customerId: "c", clientId: "i", clientSecret: "s" }) },
-    { orgId: org.id, courier: "doordash", keys: sealKeys({ developerId: "d", keyId: "k", signingSecret: "c2VjcmV0" }) },
+    { orgId: org.id, locationId: loc.id, courier: "uber", keys: sealKeys({ customerId: "c", clientId: "i", clientSecret: "s" }) },
+    { orgId: org.id, locationId: loc.id, courier: "doordash", keys: sealKeys({ developerId: "d", keyId: "k", signingSecret: "c2VjcmV0" }) },
   ]);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -206,6 +206,27 @@ describe("booking a driver", () => {
     await bookDriver(org.id, b.id);
     uber = () => ({ status: 409, body: { message: "too late" } });
     expect(await cancelDriver(org.id, b.id)).toMatch(/couldn't call the driver off/);
+  });
+
+  it("never uses another location's account", async () => {
+    const [other] = await db.insert(schema.locations).values({ orgId: org.id, name: "Two", slug: "two", phone: "6045551235", delivery: settings }).returning();
+    await expect(customerQuote(org, other, HOME, 2400)).rejects.toThrow(/can't get a driver/);
+    const o = await order({ locationId: other.id });
+    await markOrderPaid(o.id, "pi_1");
+    expect(await bookDriver(org.id, o.id)).toMatch(/Connect Uber or DoorDash for this location/);
+    expect(calls).toEqual([]);
+    // Once it has its own, only that one is asked, for booking and for news.
+    await db.insert(schema.courierConnections).values({ orgId: org.id, locationId: other.id, courier: "uber", keys: sealKeys({ customerId: "two", clientId: "i2", clientSecret: "s2" }) });
+    const asked = new Set<string>();
+    uber = (r) => {
+      asked.add(r.path.split("/")[3]);
+      return uberOk(r);
+    };
+    expect(await bookDriver(org.id, o.id)).toMatch(/^Uber is sending/);
+    await db.update(schema.deliveries).set({ checkedAt: null }).where(eq(schema.deliveries.orderId, o.id));
+    await syncDeliveries({ orgId: org.id });
+    expect((await deliveryOf(o.id)).status).toBe("picked_up");
+    expect([...asked]).toEqual(["two"]);
   });
 
   it("another business can't touch the delivery", async () => {
