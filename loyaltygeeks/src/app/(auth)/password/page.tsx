@@ -13,8 +13,8 @@ export default async function PasswordPage({ searchParams }: PageProps<"/passwor
   const next = sp.next === "/scanner" ? "/scanner" : "/dashboard";
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Change your password</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">
+      <h1 className="text-4xl leading-tight">Change your password</h1>
+      <p className="mt-2 mb-7 text-sm text-slate-500">
         For {auth.user.email}. If someone else set your password for you, pick a new one only you know.
       </p>
       <Flash {...flashFrom(sp)} />

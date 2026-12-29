@@ -80,3 +80,8 @@ export function Logo({ className, dark = false, size = "md" }: { className?: str
     </span>
   );
 }
+
+/** The name set in the Geeks Hub heading font. Only for pages inside `lux`. */
+export function Wordmark({ className = "text-[25px]", dark = false }: { className?: string; dark?: boolean }) {
+  return <span className={`font-display leading-none whitespace-nowrap ${dark ? "text-white" : "text-plum"} ${className}`}>LoyaltyGeeks</span>;
+}

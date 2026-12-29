@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Logo } from "@/components/icons";
+import { Wordmark } from "@/components/icons";
 import { PendingButton } from "@/components/pending-button";
 import { getAuth } from "@/lib/auth";
 import { BusinessMenu } from "@/components/business-menu";
 import { listMyBusinesses } from "@/server/team";
 import { isScannerApp } from "@/lib/scanner-app";
+import { lux } from "../lux";
 import { logout } from "../(auth)/actions";
 
 async function Message() {
@@ -19,7 +20,7 @@ async function Message() {
   const businesses = await listMyBusinesses(auth.user.id);
   return (
     <>
-      <h1 className="mt-8 text-2xl font-bold tracking-tight">{suspended ? "Account paused" : "Your free trial has ended"}</h1>
+      <h1 className="mt-8 text-3xl">{suspended ? "Account paused" : "Your free trial has ended"}</h1>
       <p className="mt-2 text-slate-500">
         {suspended
           ? `${auth.org.name} is paused right now. Your data is safe.`
@@ -53,9 +54,9 @@ async function Message() {
 
 export default function ExpiredPage() {
   return (
-    <div className="bg-dots flex min-h-screen items-center justify-center p-6">
+    <div className={`${lux} flex min-h-screen items-center justify-center bg-slate-100 p-6`}>
       <div className="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-card ring-1 ring-slate-900/5">
-        <Logo className="justify-center" />
+        <Wordmark />
         <Suspense fallback={<div className="h-40" />}>
           <Message />
         </Suspense>

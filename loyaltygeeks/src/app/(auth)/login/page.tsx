@@ -40,8 +40,8 @@ async function SignupLink() {
 function Heading({ scanner = false }: { scanner?: boolean }) {
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">{scanner ? "Staff scanner" : "Welcome back"}</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">
+      <h1 className="text-4xl leading-tight">{scanner ? "Staff scanner" : "Welcome back"}</h1>
+      <p className="mt-2 mb-7 text-sm text-slate-500">
         {scanner ? "Log in with your staff or owner account and the scanner opens." : "Log in to manage your business."}
       </p>
     </>

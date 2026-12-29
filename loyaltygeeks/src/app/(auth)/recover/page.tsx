@@ -29,8 +29,8 @@ async function Body({ searchParams }: { searchParams: PageProps<"/recover">["sea
 export default function RecoverPage({ searchParams }: PageProps<"/recover">) {
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Admin recovery</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">Choose a new password for the platform admin account.</p>
+      <h1 className="text-4xl leading-tight">Admin recovery</h1>
+      <p className="mt-2 mb-7 text-sm text-slate-500">Choose a new password for the platform admin account.</p>
       <Suspense>
         <Body searchParams={searchParams} />
       </Suspense>
