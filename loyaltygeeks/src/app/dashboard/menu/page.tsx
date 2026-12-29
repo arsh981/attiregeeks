@@ -7,6 +7,8 @@ import { CategoryNav } from "@/components/category-nav";
 import { categoryId } from "@/lib/category-id";
 import { Badge, Button, ButtonLink, Card, Empty, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { saveMenuItem } from "../actions";
+import { getStoreLook } from "@/server/store-look";
+import { StoreLogo } from "./logo";
 import { ItemPhoto, NewItemPhoto } from "./photo";
 
 const CHOICES_EXAMPLE = "Size (pick one): Small, Large +2.00\nExtras: Cheese +1.50, Bacon +2.00";
@@ -18,6 +20,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
   const { items, categories } = await getMenu(auth.org.id);
   const groups = groupMenu(items, categories, "Uncategorized");
   const canEdit = auth.role !== "staff";
+  const look = auth.role === "owner" ? await getStoreLook(auth.org.id) : null;
 
   return (
     <>
@@ -33,6 +36,11 @@ export default async function MenuPage({ searchParams }: PageProps<"/dashboard/m
         }
       />
       <Flash {...flash} />
+      {look && (
+        <Card title="Logo on your ordering page" className="mb-6">
+          <StoreLogo key={look.logoUrl} url={look.logoUrl} own={look.ownLogo} background={look.theme["--store-bg"]} previewUrl={`/s/${auth.org.slug}`} />
+        </Card>
+      )}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           {items.length === 0 && <Empty>No items yet. Add your first item, or import your menu from Clover or another app.</Empty>}

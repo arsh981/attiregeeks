@@ -17,7 +17,7 @@ import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
 import { refundOrder } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardUrl, refreshAppleCardsForOrg, updateGoogleClass } from "@/server/wallet";
-import { CARD_IMAGE_SPECS, saveCardDesign, type CardImageName } from "@/server/card-design";
+import { CARD_IMAGE_SPECS, removeStoreLogo, saveCardDesign, saveStoreLogo, type CardImageName } from "@/server/card-design";
 import { cleanPhoto, removeMenuPhoto, saveMenuPhoto } from "@/server/menu-photos";
 import { syncSubscriptionQuantity } from "@/server/billing";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
@@ -143,6 +143,19 @@ export async function setMenuPhoto(itemId: string, photo: MenuPhoto | null): Pro
   try {
     if (photo) await saveMenuPhoto(auth.org.id, itemId, photo);
     else await removeMenuPhoto(auth.org.id, itemId);
+  } catch (e) {
+    return { error: errMsg(e) };
+  }
+  revalidatePath("/dashboard/menu");
+  return {};
+}
+
+/** Saves (or with null, removes) the logo at the top of the ordering page. */
+export async function setStoreLogo(png: string | null): Promise<{ error?: string }> {
+  const auth = await requireAuth("owner");
+  try {
+    if (png) await saveStoreLogo(auth.org.id, png);
+    else await removeStoreLogo(auth.org.id);
   } catch (e) {
     return { error: errMsg(e) };
   }

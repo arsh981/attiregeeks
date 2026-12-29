@@ -7,9 +7,11 @@ import { categoryId } from "@/lib/category-id";
 export function CategoryNav({
   names,
   sticky = "sticky",
+  look = "pills",
 }: {
   names: string[];
   /** "md:sticky" where phones already have a bar at the top. */ sticky?: "sticky" | "md:sticky";
+  /** "tabs" is the quieter underlined row on the ordering page. */ look?: "pills" | "tabs";
 }) {
   const [active, setActive] = useState(0);
   const nav = useRef<HTMLElement>(null);
@@ -43,7 +45,9 @@ export function CategoryNav({
     <nav
       ref={nav}
       aria-label="Menu categories"
-      className={`${sticky} top-0 z-10 -mx-4 mb-6 flex gap-2 overflow-x-auto bg-slate-50/90 px-4 py-3 backdrop-blur [scrollbar-width:none] md:[scrollbar-width:thin]`}
+      className={`${sticky} top-0 z-10 -mx-4 flex overflow-x-auto px-4 [scrollbar-width:none] md:[scrollbar-width:thin] ${
+        look === "tabs" ? "mb-8 gap-7 border-b border-slate-200 bg-white" : "mb-6 gap-2 bg-slate-50/90 py-3 backdrop-blur"
+      }`}
     >
       {names.map((name, i) => (
         <a
@@ -54,9 +58,13 @@ export function CategoryNav({
             tapped.current = i;
             setActive(i);
           }}
-          className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium shadow-sm ring-1 ${
+          className={
+            look === "tabs"
+              ? `shrink-0 border-b-2 py-4 text-sm ${active === i ? "border-brand-600 font-semibold text-slate-900" : "border-transparent text-slate-600 hover:text-slate-900"}`
+              : `shrink-0 rounded-full px-4 py-1.5 text-sm font-medium shadow-sm ring-1 ${
             active === i ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-slate-700 ring-slate-200 hover:text-brand-700 hover:ring-brand-300"
-          }`}
+          }`
+          }
         >
           {name}
         </a>
