@@ -1,17 +1,20 @@
+import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { formatMoney } from "@/lib/loyalty";
-import { currentMonth, fundReport, parseMonth, shiftMonth, type FundRow } from "@/server/rewards-fund";
+import { getFeatures } from "@/server/features";
+import { monthlyReport, monthName, netText } from "@/server/monthly-report";
+import { currentMonth, parseMonth, shiftMonth, type FundRow } from "@/server/rewards-fund";
 import { Badge, ButtonLink, Card, Empty, PageHeader, Stat, Table, Td } from "@/components/ui";
 
-const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-
-/** What each store owes the shared rewards fund, or is owed, for one month. */
+/** One month by store: new members and sales, then what each store owes the shared rewards fund or is owed. */
 export default async function RewardsFundPage({ searchParams }: PageProps<"/dashboard/rewards-fund">) {
   const auth = await requireAuth("manager");
   const now = await currentMonth();
   const asked = parseMonth((await searchParams).month);
   const month = asked && asked <= now ? asked : now;
-  const rows = await fundReport(auth.org.id, month, auth.locationScope);
+  const rows = await monthlyReport(auth.org.id, month, auth.locationScope);
+  // Only owners can change it.
+  const emailOn = auth.role === "owner" ? (await getFeatures(auth.org.id)).monthly_report.enabled : null;
   const money = (cents: number) => formatMoney(cents, auth.org.currency);
   const stores = rows.filter((r) => r.locationId);
   const brand = rows.find((r) => !r.locationId);
@@ -23,8 +26,8 @@ export default async function RewardsFundPage({ searchParams }: PageProps<"/dash
   return (
     <>
       <PageHeader
-        title="Rewards fund"
-        subtitle="Shares the cost of rewards fairly between store owners. Each store pays in for the points it gives and gets back the cost of the rewards it redeems."
+        title="Monthly report"
+        subtitle="What each store brought in, and what store owners owe each other for rewards."
         actions={
           <div className="flex items-center gap-2">
             <ButtonLink variant="secondary" href={`/dashboard/rewards-fund?month=${shiftMonth(month, -1)}`}>
@@ -64,7 +67,56 @@ export default async function RewardsFundPage({ searchParams }: PageProps<"/dash
         </div>
       )}
 
-      <Card title={auth.locationScope ? "Your store" : "By store"}>
+      <Card title="New members and sales" className="mb-6">
+        {stores.length === 0 ? (
+          <Empty>Add a location to start tracking.</Empty>
+        ) : (
+          <Table head={["Store", "New members", "Sales"]}>
+            {rows.map((r) => (
+              <tr key={r.locationId ?? "brand"}>
+                <Td>
+                  <span className="font-medium text-slate-900">{r.locationId ? r.name : "No store"}</span>{" "}
+                  {r.isFranchise && <Badge tone="brand">Franchise</Badge>}
+                  {!r.locationId && <div className="text-xs text-slate-500">Joined with the business-wide link, or added by you</div>}
+                </Td>
+                <Td>{r.newMembers.toLocaleString("en-US")}</Td>
+                <Td className="whitespace-nowrap">
+                  {r.locationId ? (
+                    <>
+                      {money(r.salesCents)}
+                      <div className="text-xs text-slate-500">
+                        {r.sales.toLocaleString("en-US")} {r.sales === 1 ? "sale" : "sales"}
+                      </div>
+                    </>
+                  ) : (
+                    "–"
+                  )}
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        <p className="mt-4 text-xs text-slate-500">
+          A new member counts for the store whose sign-up link they used, or where they first bought. Each store&apos;s link is under{" "}
+          <Link href="/dashboard/locations" className="font-medium text-brand-600 hover:underline">
+            Locations
+          </Link>
+          .
+        </p>
+        {emailOn !== null && (
+          <p className="mt-2 text-xs text-slate-500">
+            {emailOn ? "This report is emailed to owners and managers on the 1st." : "Want this by email on the 1st of each month?"}{" "}
+            <Link href="/dashboard/features#monthly_report" className="font-medium text-brand-600 hover:underline">
+              {emailOn ? "Change" : "Turn it on"}
+            </Link>
+          </p>
+        )}
+      </Card>
+
+      <Card title="Rewards fund">
+        <p className="mb-4 text-sm text-slate-600">
+          Shares the cost of rewards fairly. Each store pays in for the points it gives and gets back the cost of the rewards it redeems.
+        </p>
         {stores.length === 0 ? (
           <Empty>Add a location to start tracking.</Empty>
         ) : (
@@ -107,12 +159,6 @@ export default async function RewardsFundPage({ searchParams }: PageProps<"/dash
       </Card>
     </>
   );
-}
-
-function netText(net: number, money: (c: number) => string) {
-  if (net > 0) return `Pays ${money(net)}`;
-  if (net < 0) return `Gets ${money(-net)}`;
-  return "Nothing owed";
 }
 
 function Result({ row, money }: { row: FundRow; money: (c: number) => string }) {

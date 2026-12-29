@@ -12,4 +12,5 @@ export const FEATURE_INFO: Record<FeatureKey, { title: string; blurb: string; ic
   vip: { title: "VIP membership", icon: "star", blurb: "Customers pay you for extra points and perks. You take the payment at your till, then start it in the staff scanner." },
   birthday: { title: "Birthday discount", icon: "gift", blurb: "Give customers a percentage off on their birthday. It shows on their card, and staff use it once in the staff scanner." },
   nearby: { title: "Nearby reminders", icon: "pin", blurb: "The wallet card comes up on a customer's phone when they're close to your store." },
+  monthly_report: { title: "Monthly report email", icon: "mail", blurb: "On the 1st, last month's report is emailed to owners and managers. Someone who runs one store only gets that store's numbers." },
 };
