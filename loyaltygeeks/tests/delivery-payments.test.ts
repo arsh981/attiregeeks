@@ -94,7 +94,7 @@ describe("email and SMS delivery", () => {
   });
 });
 
-const fakeEvent = (type: string, object: Record<string, unknown>) => ({ type, data: { object } }) as unknown as Stripe.Event;
+const fakeEvent = (type: string, object: Record<string, unknown>, account = "acct_store") => ({ type, account, data: { object } }) as unknown as Stripe.Event;
 const auth = () => ({ org, role: "owner", locationScope: null, user: { id: "x", name: "x", email: "x" } }) as AuthContext;
 
 describe("online card payments", () => {
@@ -115,7 +115,10 @@ describe("online card payments", () => {
     expect((await cust(order.customerId!)).pointsBalance).toBe(0);
     expect((await getOrders(auth(), { active: true })).map((o) => o.order.id)).not.toContain(order.id);
 
-    await db.update(schema.orders).set({ stripeCheckoutSessionId: "cs_1" }).where(eq(schema.orders.id, order.id));
+    await db.update(schema.orders).set({ stripeCheckoutSessionId: "cs_1", stripeAccountId: "acct_store" }).where(eq(schema.orders.id, order.id));
+    // Another store's Stripe account can't mark this order paid.
+    await handleStripeEvent(fakeEvent("checkout.session.completed", { id: "cs_x", payment_status: "paid", payment_intent: "pi_x", metadata: { orderId: order.id } }, "acct_other"));
+    expect((await db.select().from(schema.orders).where(eq(schema.orders.id, order.id)))[0].paymentStatus).toBe("pending");
     await handleStripeEvent(fakeEvent("checkout.session.completed", { id: "cs_1", payment_status: "paid", payment_intent: "pi_1", metadata: { orderId: order.id } }));
     await handleStripeEvent(fakeEvent("checkout.session.completed", { id: "cs_1", payment_status: "paid", payment_intent: "pi_1", metadata: { orderId: order.id } }));
     const c = await cust(order.customerId!);
@@ -133,7 +136,7 @@ describe("online card payments", () => {
     const order = await cardOrder(true, 3); // $15 - $10 reward = $5 to pay
     expect(order.paymentStatus).toBe("pending");
     expect((await cust(c.id)).pointsBalance).toBe(0); // reward held right away
-    await db.update(schema.orders).set({ stripeCheckoutSessionId: "cs_live" }).where(eq(schema.orders.id, order.id));
+    await db.update(schema.orders).set({ stripeCheckoutSessionId: "cs_live", stripeAccountId: "acct_store" }).where(eq(schema.orders.id, order.id));
 
     await handleStripeEvent(fakeEvent("checkout.session.expired", { id: "cs_old", metadata: { orderId: order.id } }));
     expect((await cust(c.id)).pointsBalance).toBe(0); // stale session ignored

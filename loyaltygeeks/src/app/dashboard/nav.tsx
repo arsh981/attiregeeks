@@ -13,6 +13,7 @@ export const NAV: { section: string; items: { href: string; label: string; icon:
       { href: "/dashboard/orders", label: "Orders & POS", icon: "receipt" },
       { href: "/dashboard/menu", label: "Menu", icon: "utensils" },
       { href: "/dashboard/delivery", label: "Delivery", icon: "truck" },
+      { href: "/dashboard/payments", label: "Card payments", icon: "card" },
       { href: "/dashboard/integrations", label: "POS integrations", icon: "zap" },
     ],
   },

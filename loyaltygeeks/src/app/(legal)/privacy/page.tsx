@@ -55,7 +55,7 @@ export default function PrivacyPage() {
       <h2>How we use information</h2>
       <ul>
         <li>To run rewards programs: track points, tiers and rewards, and show customers their card.</li>
-        <li>To take and manage orders, and to process payments through the business&apos;s own Stripe account.</li>
+        <li>To take and manage orders, and to process payments through the store&apos;s own Stripe account.</li>
         <li>
           To send messages the business sets up (for example order updates, birthday offers or review requests). Marketing messages
           only go to customers who opted in, and every message has a way to unsubscribe or reply STOP.

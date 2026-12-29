@@ -147,8 +147,8 @@ export function canExportCustomers(auth: Pick<AuthContext, "role" | "locationSco
   return auth.role === "owner" || (auth.role === "manager" && !auth.locationScope);
 }
 
-/** Delivery settings and courier keys: owners, and the manager of a single store for that store. */
-export async function requireDeliveryAccess(): Promise<AuthContext> {
+/** A store's own accounts (Stripe, couriers) and delivery settings: owners, and the manager of a single store for that store. */
+export async function requireStoreAccess(): Promise<AuthContext> {
   const auth = await requireAuth("manager");
   if (auth.role === "manager" && !auth.locationScope) redirect(`/dashboard?error=${encodeURIComponent("You don't have access to that page")}`);
   return auth;
@@ -166,4 +166,14 @@ export async function requirePlatformAdmin(): Promise<AuthContext> {
   const auth = await getAuth();
   if (!auth?.isAdmin) notFound();
   return auth;
+}
+
+/** The location a form is about, if it's in this business and this person may work in it. */
+export async function locationFor(auth: AuthContext, id: string) {
+  assertLocationAccess(auth, id);
+  const [loc] = UUID.test(id)
+    ? await db.select().from(schema.locations).where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)))
+    : [];
+  if (!loc) throw new Error("Location not found");
+  return loc;
 }

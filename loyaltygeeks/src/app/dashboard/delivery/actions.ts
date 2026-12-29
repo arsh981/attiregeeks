@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { assertLocationAccess, requireDeliveryAccess, type AuthContext } from "@/lib/auth";
+import { locationFor, requireStoreAccess } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { cleanAddress, cleanPostcodes, COURIERS, type ApiCourier, type DeliverySettings } from "@/lib/delivery";
 import { normalizePhone } from "@/lib/loyalty";
@@ -10,19 +10,8 @@ import { checkKeys, sealKeys, type Account } from "@/server/couriers";
 
 const PAGE = "/dashboard/delivery";
 
-/** The location a form is about, if it's in this business and this person may manage it. */
-async function ownLocation(auth: AuthContext, id: string) {
-  assertLocationAccess(auth, id);
-  const [loc] = await db
-    .select()
-    .from(schema.locations)
-    .where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)));
-  if (!loc) throw new Error("Location not found");
-  return loc;
-}
-
 export async function connectCourier(fd: FormData) {
-  const auth = await requireDeliveryAccess();
+  const auth = await requireStoreAccess();
   let name = "";
   const courier: ApiCourier = str(fd, "courier") === "uber" ? "uber" : "doordash";
   const account: Account =
@@ -30,7 +19,7 @@ export async function connectCourier(fd: FormData) {
       ? { courier, keys: { customerId: str(fd, "customerId"), clientId: str(fd, "clientId"), clientSecret: str(fd, "clientSecret") } }
       : { courier, keys: { developerId: str(fd, "developerId"), keyId: str(fd, "keyId"), signingSecret: str(fd, "signingSecret") } };
   try {
-    const loc = await ownLocation(auth, str(fd, "locationId"));
+    const loc = await locationFor(auth, str(fd, "locationId"));
     name = loc.name;
     if (Object.values(account.keys).some((v) => !v)) throw new Error("Fill in all three keys");
     await checkKeys(account);
@@ -46,9 +35,9 @@ export async function connectCourier(fd: FormData) {
 }
 
 export async function disconnectCourier(fd: FormData) {
-  const auth = await requireDeliveryAccess();
+  const auth = await requireStoreAccess();
   try {
-    const loc = await ownLocation(auth, str(fd, "locationId"));
+    const loc = await locationFor(auth, str(fd, "locationId"));
     await db
       .delete(schema.courierConnections)
       .where(and(eq(schema.courierConnections.locationId, loc.id), eq(schema.courierConnections.courier, str(fd, "courier"))));
@@ -59,11 +48,11 @@ export async function disconnectCourier(fd: FormData) {
 }
 
 export async function saveDelivery(fd: FormData) {
-  const auth = await requireDeliveryAccess();
+  const auth = await requireStoreAccess();
   const id = str(fd, "locationId");
   let enabled = false;
   try {
-    const loc = await ownLocation(auth, id);
+    const loc = await locationFor(auth, id);
     enabled = bool(fd, "enabled");
     const picked = str(fd, "courier");
     const courier: DeliverySettings["courier"] = picked === "uber" || picked === "doordash" || picked === "own" ? picked : "cheapest";

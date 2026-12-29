@@ -1,4 +1,4 @@
-import { requireDeliveryAccess } from "@/lib/auth";
+import { requireStoreAccess } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { currencySymbol } from "@/lib/loyalty";
 import { getLocations } from "@/server/queries";
@@ -31,11 +31,11 @@ const SETUP = {
 } as const;
 
 export default async function DeliveryPage({ searchParams }: PageProps<"/dashboard/delivery">) {
-  const auth = await requireDeliveryAccess();
+  const auth = await requireStoreAccess();
   const flash = flashFrom(await searchParams);
   const locations = await getLocations(auth);
   const connections = await getCourierConnections(locations.map((l) => l.id));
-  const offered = await Promise.all(locations.map((l) => deliveryOffered(auth.org, l)));
+  const offered = await Promise.all(locations.map((l) => deliveryOffered(l)));
   const money = currencySymbol(auth.org.currency);
 
   return (
@@ -45,14 +45,15 @@ export default async function DeliveryPage({ searchParams }: PageProps<"/dashboa
         subtitle="Customers order on your own page and a driver brings it. Each location connects its own account, and the driver company bills that account directly."
       />
       <Flash {...flash} />
-      {!canTakeCardPayments(auth.org) && (
+      {locations.some((l) => !canTakeCardPayments(l)) && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-          <span>Delivery orders are paid online, so customers can&apos;t choose delivery until card payments are on.</span>
-          {auth.role === "owner" && (
-            <ButtonLink href="/dashboard/settings" variant="secondary">
-              Set up card payments
-            </ButtonLink>
-          )}
+          <span>
+            Delivery orders are paid online, so customers can&apos;t choose delivery until card payments are on for that location. Still off:{" "}
+            {locations.filter((l) => !canTakeCardPayments(l)).map((l) => l.name).join(", ")}.
+          </span>
+          <ButtonLink href="/dashboard/payments" variant="secondary">
+            Set up card payments
+          </ButtonLink>
         </div>
       )}
 

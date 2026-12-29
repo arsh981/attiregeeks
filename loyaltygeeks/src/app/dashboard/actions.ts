@@ -1,7 +1,6 @@
 "use server";
 
 import { and, desc, eq, sql } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAuth, assertLocationAccess } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
@@ -13,7 +12,7 @@ import { addMember } from "@/server/team";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
-import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
+import { refundOrder } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardUrl, refreshAppleCardsForOrg, updateGoogleClass } from "@/server/wallet";
 import { CARD_IMAGE_SPECS, saveCardDesign, type CardImageName } from "@/server/card-design";
@@ -485,35 +484,13 @@ export async function saveSettings(fd: FormData) {
 
 // ---------- Payments ----------
 
-export async function connectStripe() {
-  const auth = await requireAuth("owner");
-  let url = "";
-  try {
-    url = await startStripeOnboarding(auth.org, auth.user.email);
-  } catch (e) {
-    back("/dashboard/settings", errMsg(e), "error");
-  }
-  redirect(url);
-}
-
-export async function checkStripe() {
-  const auth = await requireAuth("owner");
-  let active = false;
-  try {
-    active = await refreshStripeStatus(auth.org);
-  } catch (e) {
-    back("/dashboard/settings", errMsg(e), "error");
-  }
-  back("/dashboard/settings", active ? "Card payments are on" : "Stripe is still reviewing your account, or setup isn't finished");
-}
-
 export async function savePaymentSettings(fd: FormData) {
   const auth = await requireAuth("owner");
   await db
     .update(schema.organizations)
     .set({ allowPayAtPickup: bool(fd, "allowPayAtPickup") })
     .where(eq(schema.organizations.id, auth.org.id));
-  back("/dashboard/settings", "Payment options saved");
+  back("/dashboard/payments", "Payment options saved");
 }
 
 // ---------- Messages ----------

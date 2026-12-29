@@ -46,10 +46,10 @@ async function accounts(locationId: string, courier: DeliverySettings["courier"]
  * Can this location's customers choose delivery? "test" = only with test courier keys, where no real
  * driver would come, so it's shown to the business's own team only.
  */
-export async function deliveryOffered(org: Org, loc: Loc): Promise<"yes" | "test" | "no"> {
+export async function deliveryOffered(loc: Loc): Promise<"yes" | "test" | "no"> {
   const s = loc.delivery;
   // Drivers can't take payment at the door, so delivery needs online card payments.
-  if (!s?.enabled || !canTakeCardPayments(org)) return "no";
+  if (!s?.enabled || !canTakeCardPayments(loc)) return "no";
   if (s.courier === "own") return s.postcodes.length ? "yes" : "no";
   const usable = (await getCourierConnections([loc.id])).filter((c) => s.courier === "cheapest" || c.courier === s.courier);
   if (!usable.length) return "no";
