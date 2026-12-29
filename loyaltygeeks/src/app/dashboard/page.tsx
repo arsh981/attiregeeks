@@ -33,7 +33,24 @@ export default async function Overview({ searchParams }: PageProps<"/dashboard">
         </Link>
       )}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat icon="bag" label="Orders today" value={today.n} hint={`${formatMoney(today.revenue, auth.org.currency)} in sales`} />
+        <Stat
+          icon="bag"
+          label="Sales today"
+          value={today.sales}
+          hint={
+            <>
+              {formatMoney(today.salesCents, auth.org.currency)} in total
+              {auth.role !== "staff" && (
+                <>
+                  {" · "}
+                  <Link href="/dashboard/sales" className="text-brand-600">
+                    Daily sales
+                  </Link>
+                </>
+              )}
+            </>
+          }
+        />
         <Stat icon="users" tone="sky" label="Customers" value={cust.total} hint={`${cust.newThisWeek} new this week · ${cust.optedIn} opted in`} />
         <Stat icon="gift" tone="green" label="Points outstanding" value={cust.outstanding.toLocaleString()} hint="Owed to customers as rewards" />
         <Stat
