@@ -2,7 +2,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { PLANS, isPlanId, planLookupKey, statusGivesAccess, type PlanId } from "@/lib/plans";
+import { PLANS, PLAN_CURRENCY, isPlanId, planFromLookupKey, planLookupKey, statusGivesAccess, type PlanId } from "@/lib/plans";
 import { appUrl } from "./messaging";
 import { stripe, stripeEnabled, verifyStripeWebhook } from "./stripe";
 
@@ -24,7 +24,7 @@ async function ensurePrice(plan: PlanId) {
   if (found.data[0]) return found.data[0].id;
   const p = PLANS[plan];
   const price = await stripe().prices.create({
-    currency: "usd",
+    currency: PLAN_CURRENCY,
     unit_amount: p.priceCents,
     recurring: { interval: "month" },
     lookup_key: key,
@@ -134,9 +134,7 @@ export async function applySubscription(sub: SubscriptionLike) {
   const where = orgId ? eq(org.id, orgId) : eq(org.stripeCustomerId, customerId);
 
   const item = sub.items.data[0];
-  const lookup = item?.price?.lookup_key ?? "";
-  const fromLookup = lookup.replace(/^lg_/, "").replace(/_monthly$/, "");
-  const plan = isPlanId(sub.metadata?.plan) ? sub.metadata.plan : isPlanId(fromLookup) ? fromLookup : null;
+  const plan = isPlanId(sub.metadata?.plan) ? sub.metadata.plan : planFromLookupKey(item?.price?.lookup_key);
   const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000) : null;
   const access = statusGivesAccess(sub.status);
   // Businesses on Clover are free: a cancelled Stripe plan mustn't take their access away.

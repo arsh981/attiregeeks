@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import { createBusiness } from "@/server/onboarding";
 import { orgHasAccess, setTrialEnd } from "@/server/platform";
 import { applySubscription, handleBillingEvent, type SubscriptionLike } from "@/server/billing";
-import { formatUsd, isPlanId, statusGivesAccess } from "@/lib/plans";
+import { formatPlanPrice, isPlanId, planFromLookupKey, planLookupKey, statusGivesAccess } from "@/lib/plans";
 
 const newOrg = async () => {
   const r = await createBusiness({
@@ -24,7 +24,7 @@ const sub = (orgId: string, status: string, plan = "growth"): SubscriptionLike =
   status,
   customer: `cus_${randomUUID()}`,
   metadata: { app: "loyaltygeeks", orgId, plan },
-  items: { data: [{ current_period_end: 1_900_000_000, price: { lookup_key: `lg_${plan}_monthly` } }] },
+  items: { data: [{ current_period_end: 1_900_000_000, price: { lookup_key: `lg_${plan}_monthly_cad` } }] },
 });
 
 const getOrg = async (id: string) => (await db.select().from(schema.organizations).where(eq(schema.organizations.id, id)))[0];
@@ -75,6 +75,14 @@ describe("plan billing", () => {
     expect(isPlanId("enterprise")).toBe(false);
     expect(statusGivesAccess("trialing")).toBe(true);
     expect(statusGivesAccess("incomplete")).toBe(false);
-    expect(formatUsd(19900)).toBe("$199");
+    expect(formatPlanPrice(19900)).toBe("$199 CAD");
+  });
+
+  it("uses separate Stripe prices for CAD and still reads the older USD keys", () => {
+    expect(planLookupKey("starter")).toBe("lg_starter_monthly_cad");
+    expect(planFromLookupKey("lg_starter_monthly_cad")).toBe("starter");
+    expect(planFromLookupKey("lg_pro_monthly")).toBe("pro");
+    expect(planFromLookupKey("other_pro_monthly")).toBeNull();
+    expect(planFromLookupKey(null)).toBeNull();
   });
 });

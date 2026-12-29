@@ -1,4 +1,7 @@
-/** LoyaltyGeeks subscription plans. Prices are USD per location per month. */
+/** Currency LoyaltyGeeks charges for its plans. Separate from each business's own currency setting. */
+export const PLAN_CURRENCY = "cad";
+
+/** LoyaltyGeeks subscription plans. Prices are in PLAN_CURRENCY, per location per month. */
 export const PLANS = {
   starter: {
     name: "Starter",
@@ -27,10 +30,17 @@ export function isPlanId(v: unknown): v is PlanId {
   return typeof v === "string" && v in PLANS;
 }
 
-/** Stripe price lookup key for a plan. */
-export const planLookupKey = (p: PlanId) => `lg_${p}_monthly`;
+/** Stripe price lookup key for a plan. Includes the currency so a price in another currency is never reused. */
+export const planLookupKey = (p: PlanId) => `lg_${p}_monthly_${PLAN_CURRENCY}`;
 
-export const formatUsd = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+/** The plan a Stripe lookup key belongs to, or null. Older USD keys had no currency at the end. */
+export function planFromLookupKey(key: string | null | undefined): PlanId | null {
+  const id = key?.match(/^lg_([a-z]+)_monthly(?:_[a-z]{3})?$/)?.[1];
+  return isPlanId(id) ? id : null;
+}
+
+/** "$79 CAD". The currency is always shown, since a business may use a different one itself. */
+export const formatPlanPrice = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)} ${PLAN_CURRENCY.toUpperCase()}`;
 
 /** Stripe subscription statuses that keep the business's access on. */
 export function statusGivesAccess(status: string | null | undefined) {
