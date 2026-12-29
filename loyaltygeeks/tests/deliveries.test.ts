@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { cleanAddress, type DeliverySettings } from "@/lib/delivery";
-import { cleanHours, isOpen } from "@/lib/hours";
+import { cleanHours, isOpen, nextOpening } from "@/lib/hours";
 import { formatOptions, parseOptions, priceChoices } from "@/lib/menu-options";
 import { checkKeys, doorDashJwt, openKeys, sealKeys } from "@/server/couriers";
 import { bookDriver, cancelDriver, customerQuote, deliveryOffered, syncDeliveries } from "@/server/deliveries";
@@ -283,6 +283,16 @@ describe("menu choices, hours and addresses", () => {
     expect(at("2026-12-19T10:30:00Z")).toBe(false); // Sat 2:30 AM
     expect(at("2026-12-18T09:30:00Z")).toBe(false); // Fri 1:30 AM
     expect(() => cleanHours([{ open: "10:00", close: "" }])).toThrow(/Sunday needs both/);
+  });
+  it("says when a closed store opens next", () => {
+    const rows = Array.from({ length: 7 }, () => ({ open: "", close: "" }));
+    rows[5] = { open: "17:00", close: "02:00" }; // Friday night only
+    const next = (utc: string) => nextOpening(cleanHours(rows)!, "America/Los_Angeles", new Date(utc));
+    expect(next("2026-12-18T20:00:00Z")).toBe("today at 5:00 PM"); // Fri noon
+    expect(next("2026-12-17T20:00:00Z")).toBe("tomorrow at 5:00 PM"); // Thu
+    expect(next("2026-12-19T10:30:00Z")).toBe("Friday at 5:00 PM"); // Sat 2:30 AM
+    rows[5] = { open: "09:00", close: "12:00" };
+    expect(next("2026-12-18T21:00:00Z")).toBe("next Friday at 9:00 AM"); // Fri 1 PM, already closed
   });
   it("tidies addresses", () => {
     expect(HOME).toMatchObject({ region: "BC", postalCode: "V6K 1A1" });

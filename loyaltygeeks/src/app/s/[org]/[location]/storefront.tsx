@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { checkout, quoteDelivery, type CheckoutState } from "../../actions";
 import { formatMoney, priceOrder, type LoyaltyRules, type RewardOption } from "@/lib/loyalty";
 import { priceChoices, type Choice, type ItemOption } from "@/lib/menu-options";
 import type { MenuPhotoUrls } from "@/lib/menu-photo";
+import { CategoryNav } from "@/components/category-nav";
+import { categoryId } from "@/lib/category-id";
 import { Icon } from "@/components/icons";
 import { inputCls } from "@/components/ui";
 
@@ -24,7 +26,10 @@ export function Storefront({
   payAtPickup,
   currency,
   delivery,
+  closedPanel,
 }: {
+  /** Set while the store is closed: the menu is only for looking at, and this shows in place of the cart. */
+  closedPanel?: ReactNode;
   /** null = pickup only */
   delivery: { minOrderCents: number; country: "CA" | "US"; test: boolean } | null;
   payOnline: boolean;
@@ -92,23 +97,11 @@ export function Storefront({
   return (
     <div className="mt-6 grid gap-8 pb-24 lg:grid-cols-[1fr_360px] lg:pb-0">
       <div className="min-w-0">
-        {groups.length > 1 && (
-          <nav className="sticky top-0 z-10 -mx-4 mb-6 flex gap-2 overflow-x-auto bg-slate-50/90 px-4 py-3 backdrop-blur [scrollbar-width:none]">
-            {groups.map((g) => (
-              <a
-                key={g.name}
-                href={`#${slug(g.name)}`}
-                className="shrink-0 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 hover:text-brand-700 hover:ring-brand-300"
-              >
-                {g.name}
-              </a>
-            ))}
-          </nav>
-        )}
+        <CategoryNav names={groups.map((g) => g.name)} />
         <div className="space-y-10">
           {groups.length === 0 && <p className="text-slate-500">The menu is coming soon.</p>}
-          {groups.map((g) => (
-            <section key={g.name} id={slug(g.name)} className="scroll-mt-20">
+          {groups.map((g, n) => (
+            <section key={n} id={categoryId(n)} className="scroll-mt-20">
               <h2 className="mb-4 text-xl font-bold tracking-tight">{g.name}</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 {g.items.map((i) => {
@@ -141,33 +134,48 @@ export function Storefront({
                         {i.description && <div className="mt-0.5 line-clamp-2 text-sm text-slate-500">{i.description}</div>}
                         <div className="mt-auto flex items-center justify-between pt-2">
                           <span className="font-semibold tabular-nums">{formatMoney(i.priceCents, currency)}</span>
-                          <div className="flex items-center gap-2">
-                            {q > 0 && !hasOptions && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => add(i.id, -1)}
-                                  className="grid h-8 w-8 place-items-center rounded-full bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
-                                  aria-label={`Remove one ${i.name}`}
-                                >
-                                  <Icon name="minus" className="h-4 w-4" />
-                                </button>
-                                <span className="w-4 text-center text-sm font-semibold tabular-nums">{q}</span>
-                              </>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => (hasOptions ? setChoosing(choosing === i.id ? null : i.id) : add(i.id, 1))}
-                              aria-expanded={hasOptions ? choosing === i.id : undefined}
-                              className="grid h-8 w-8 place-items-center rounded-full bg-brand-600 text-white shadow-sm shadow-brand-600/30 hover:bg-brand-700"
-                              aria-label={`Add ${i.name}`}
-                            >
-                              <Icon name="plus" className="h-4 w-4" />
-                            </button>
-                          </div>
+                          {closedPanel ? (
+                            hasOptions && (
+                              <button
+                                type="button"
+                                onClick={() => setChoosing(choosing === i.id ? null : i.id)}
+                                aria-expanded={choosing === i.id}
+                                aria-label={`${choosing === i.id ? "Hide" : "See"} choices for ${i.name}`}
+                                className="py-1 text-sm font-semibold text-brand-700 hover:underline"
+                              >
+                                {choosing === i.id ? "Hide choices" : "See choices"}
+                              </button>
+                            )
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              {q > 0 && !hasOptions && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => add(i.id, -1)}
+                                    className="grid h-8 w-8 place-items-center rounded-full bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+                                    aria-label={`Remove one ${i.name}`}
+                                  >
+                                    <Icon name="minus" className="h-4 w-4" />
+                                  </button>
+                                  <span className="w-4 text-center text-sm font-semibold tabular-nums">{q}</span>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => (hasOptions ? setChoosing(choosing === i.id ? null : i.id) : add(i.id, 1))}
+                                aria-expanded={hasOptions ? choosing === i.id : undefined}
+                                className="grid h-8 w-8 place-items-center rounded-full bg-brand-600 text-white shadow-sm shadow-brand-600/30 hover:bg-brand-700"
+                                aria-label={`Add ${i.name}`}
+                              >
+                                <Icon name="plus" className="h-4 w-4" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
-                      {choosing === i.id && (
+                      {choosing === i.id && closedPanel && <ChoiceList item={i} currency={currency} />}
+                      {choosing === i.id && !closedPanel && (
                         <Chooser
                           item={i}
                           currency={currency}
@@ -187,10 +195,12 @@ export function Storefront({
       </div>
 
       <aside id="cart" className="h-fit scroll-mt-4 rounded-3xl bg-white p-5 shadow-card ring-1 ring-slate-900/5 md:p-6 lg:sticky lg:top-4">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <Icon name="bag" className="h-5 w-5 text-brand-600" /> Your order
-        </h2>
-        {lines.length === 0 ? (
+        {closedPanel || (
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            <Icon name="bag" className="h-5 w-5 text-brand-600" /> Your order
+          </h2>
+        )}
+        {closedPanel ? null : lines.length === 0 ? (
           <div className="mt-4 rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">
             Add something from the menu to get started.
           </div>
@@ -373,7 +383,7 @@ export function Storefront({
         )}
       </aside>
 
-      {count > 0 && (
+      {count > 0 && !closedPanel && (
         <a
           href="#cart"
           className="fixed inset-x-4 bottom-4 z-20 flex items-center justify-between rounded-2xl bg-slate-900 px-5 py-4 font-semibold text-white shadow-2xl lg:hidden"
@@ -417,6 +427,27 @@ function PhotoView({ item, onClose }: { item: Item; onClose: () => void }) {
         {item.description && <p className="mt-1 text-sm text-slate-600">{item.description}</p>}
       </div>
     </dialog>
+  );
+}
+
+/** The same choices with their prices, to read while the store is closed. */
+function ChoiceList({ item, currency }: { item: Item; currency: string }) {
+  return (
+    <div className="w-full space-y-3 border-t border-slate-100 pt-3 text-sm">
+      {item.options.map((g) => (
+        <div key={g.name}>
+          <div className="mb-1 font-medium">{g.name}</div>
+          <ul className="space-y-1">
+            {g.choices.map((c) => (
+              <li key={c.name} className="flex justify-between gap-2">
+                <span>{c.name}</span>
+                {c.priceCents > 0 && <span className="tabular-nums text-slate-500">+{formatMoney(c.priceCents, currency)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -467,8 +498,4 @@ function Chooser({ item, currency, onAdd }: { item: Item; currency: string; onAd
       </button>
     </div>
   );
-}
-
-function slug(s: string) {
-  return "cat-" + s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
