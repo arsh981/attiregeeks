@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
 import { StoreHero } from "@/components/store-hero";
 import { currencySymbol } from "@/lib/loyalty";
+import { findOrg, redirectToCurrent } from "@/server/store-links";
 
-export default async function StorePicker({ params }: PageProps<"/s/[org]">) {
+export default async function StorePicker({ params, searchParams }: PageProps<"/s/[org]">) {
   const { org: slug } = await params;
-  const [org] = await db.select().from(schema.organizations).where(and(eq(schema.organizations.slug, slug), isNull(schema.organizations.deletedAt)));
+  const org = await findOrg(slug);
   if (!org) notFound();
+  if (org.slug !== slug) redirectToCurrent(`/s/${org.slug}`, await searchParams);
   const locations = await db
     .select()
     .from(schema.locations)

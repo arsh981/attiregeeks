@@ -1,20 +1,20 @@
 import { notFound } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
-import { db, schema } from "@/db";
 import { currencySymbol, rewardOptions } from "@/lib/loyalty";
 import { StoreHero } from "@/components/store-hero";
 import { getRewards } from "@/server/customers";
 import { findReferrer } from "@/server/extras";
 import { getFeatures } from "@/server/features";
 import { findStore } from "@/server/queries";
+import { findOrg, redirectToCurrent } from "@/server/store-links";
 import { walletStatus } from "@/server/wallet";
 import { JoinForm } from "./join-form";
 
 /** Public "Join our rewards" page: a customer gets a loyalty card without ordering. */
 export default async function JoinPage({ params, searchParams }: PageProps<"/s/[org]/join">) {
   const { org: slug } = await params;
-  const [org] = await db.select().from(schema.organizations).where(and(eq(schema.organizations.slug, slug), isNull(schema.organizations.deletedAt)));
+  const org = await findOrg(slug);
   if (!org) notFound();
+  if (org.slug !== slug) redirectToCurrent(`/s/${org.slug}/join`, await searchParams);
   const { ref, store: storeSlug } = await searchParams;
   const store = await findStore(org.id, storeSlug);
   const invited = typeof ref === "string" && (await findReferrer(org.id, ref)) ? ref : undefined;

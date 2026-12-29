@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { formatMoney, nextRewardText, rewardOptions } from "@/lib/loyalty";
 import { after } from "next/server";
@@ -10,6 +10,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { PendingButton } from "@/components/pending-button";
 import { retryPayment } from "../../../actions";
 import { getRewards } from "@/server/customers";
+import { findOrg, redirectToCurrent } from "@/server/store-links";
 import { cardPath } from "@/server/wallet";
 
 const STEPS = ["received", "preparing", "ready", "completed"] as const;
@@ -19,6 +20,9 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
   const { org: slug, id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const found = await findOrg(slug);
+  if (!found) notFound();
+  if (found.slug !== slug) redirectToCurrent(`/s/${found.slug}/order/${id}`, sp);
   const [row] = await db
     .select({ order: schema.orders, org: schema.organizations, loc: schema.locations, customer: schema.customers, delivery: schema.deliveries })
     .from(schema.orders)
@@ -26,7 +30,7 @@ export default async function OrderStatus({ params, searchParams }: PageProps<"/
     .innerJoin(schema.locations, eq(schema.locations.id, schema.orders.locationId))
     .leftJoin(schema.customers, eq(schema.customers.id, schema.orders.customerId))
     .leftJoin(schema.deliveries, eq(schema.deliveries.orderId, schema.orders.id))
-    .where(and(eq(schema.orders.id, id), eq(schema.organizations.slug, slug), isNull(schema.organizations.deletedAt)));
+    .where(and(eq(schema.orders.id, id), eq(schema.orders.orgId, found.id)));
   if (!row) notFound();
   const { order, org, loc, customer, delivery } = row;
   if (delivery) after(() => syncDeliveries({ orgId: org.id, orderId: order.id }));
