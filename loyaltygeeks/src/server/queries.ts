@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { AuthContext } from "@/lib/auth";
+import { currentDay, salesByDay, sumSales } from "./daily-sales";
 
 export async function getLocations(auth: AuthContext) {
   const where = auth.locationScope
@@ -37,16 +38,12 @@ export async function getMenu(orgId: string, activeOnly = false) {
 export async function getOverview(auth: AuthContext) {
   const orgId = auth.org.id;
   // Computed in SQL so the page doesn't read the clock during prerender.
-  // TODO: use each location's time zone for "today" (server time for now).
-  const startOfDay = sql`date_trunc('day', now())`;
   const weekAgo = sql`now() - interval '7 days'`;
   const monthAgo = sql`now() - interval '30 days'`;
-  const scope = auth.locationScope ? eq(schema.orders.locationId, auth.locationScope) : undefined;
 
-  const [today] = await db
-    .select({ n: sql<number>`count(*)::int`, revenue: sql<number>`coalesce(sum(${schema.orders.totalCents}),0)::int` })
-    .from(schema.orders)
-    .where(and(eq(schema.orders.orgId, orgId), sql`${schema.orders.createdAt} >= ${startOfDay}`, sql`${schema.orders.status} <> 'cancelled'`, scope));
+  // The same numbers as the Daily sales page.
+  const day = await currentDay(orgId, auth.locationScope);
+  const today = sumSales(await salesByDay(orgId, day, day, auth.locationScope));
 
   const [cust] = await db
     .select({
