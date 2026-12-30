@@ -4,23 +4,26 @@ import { Icon } from "@/components/icons";
 import { flashFrom } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
 import { activityTotals } from "@/server/staff";
+import { isUuid, memberNumber } from "@/server/wallet";
 import { isScannerApp } from "@/lib/scanner-app";
 import { Camera } from "./camera";
 import { lookupCustomer } from "./actions";
 import { scannerContext } from "./auth";
 import { NativeScan } from "./native-scan";
 import { Loading, ScannerFrame } from "./shell";
+import { LastCustomer } from "./last-customer";
 import { SubmitButton, Toast } from "./ui";
 
 async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["searchParams"] }) {
   const ctx = await scannerContext("/scanner");
   const sp = await searchParams;
   const flash = flashFrom(sp);
+  const done = typeof sp.done === "string" && isUuid(sp.done) ? sp.done : null;
   const app = await isScannerApp();
   const today = await activityTotals({ orgId: ctx.auth.org.id, userId: ctx.auth.user.id, days: 1 });
   return (
     <ScannerFrame ctx={ctx} here="/scanner">
-      <Toast {...flash} />
+      {done && !flash.error ? <LastCustomer key={flash.id} org={ctx.auth.org} customerId={done} msg={flash.msg} /> : <Toast {...flash} />}
       {ctx.needsPick && (
         <Link
           href="/scanner/location"
@@ -31,7 +34,7 @@ async function Scanner({ searchParams }: { searchParams: PageProps<"/scanner">["
           <Icon name="chevronRight" className="h-4 w-4" />
         </Link>
       )}
-      {app ? <NativeScan currency={ctx.auth.org.currency} autoStart={sp.scan === "1"} /> : <Camera currency={ctx.auth.org.currency} />}
+      {app ? <NativeScan currency={ctx.auth.org.currency} autoStart={sp.scan === "1"} /> : <Camera key={flash.id} currency={ctx.auth.org.currency} justDone={done ? [done, memberNumber(done)] : undefined} />}
       <form action={lookupCustomer} className="flex gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-white/[0.06] px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-brand-400">
           <Icon name="users" className="h-4 w-4 shrink-0 text-white/40" />
