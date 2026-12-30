@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
 import { PendingButton } from "@/components/pending-button";
+import { TakeBack } from "@/components/take-back";
 import { cx } from "@/components/ui";
 import { flashFrom } from "@/lib/forms";
 import { isScannerApp } from "@/lib/scanner-app";
@@ -13,7 +14,7 @@ import { getRewards } from "@/server/customers";
 import { earnBonusPct, getCardExtras, getFeatures, shortDate } from "@/server/features";
 import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
 import { isUuid } from "@/server/wallet";
-import { addCredit, addPurchase, applyBirthday, applyOffer, askReview, checkIn, redeem, redeemStamps, sellGift, sellVip, spendCredit } from "../../actions";
+import { addCredit, addPurchase, applyBirthday, applyOffer, askReview, checkIn, redeem, redeemStamps, sellGift, sellVip, spendCredit, takeBack } from "../../actions";
 import { scannerContext } from "../../auth";
 import { CardNotFound, Loading, ScannerFrame } from "../../shell";
 import { CheckInForm, Panels, PurchaseForm, SubmitButton, Toast } from "../../ui";
@@ -337,7 +338,18 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                     {a.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {a.staffName ?? "Team"} · {a.locationName ?? ""}
                   </div>
                 </div>
-                <span className={cx("shrink-0 font-semibold tabular-nums", a.points < 0 ? "text-rose-300" : "text-emerald-300")}>
+                {a.status === "reversed" ? (
+                  <span className="ml-auto shrink-0 text-xs text-white/50">Taken back</span>
+                ) : (
+                  isManager &&
+                  (a.action === "purchase" || a.action === "visit") &&
+                  (!auth.locationScope || a.locationId === auth.locationScope) && (
+                    <div className="ml-auto shrink-0">
+                      <TakeBack action={takeBack} fields={{ id: c.id, actionId: a.id }} points={a.points} dark />
+                    </div>
+                  )
+                )}
+                <span className={cx("shrink-0 font-semibold tabular-nums", a.status === "reversed" ? "text-white/40 line-through" : a.points < 0 ? "text-rose-300" : "text-emerald-300")}>
                   {a.points ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")} pts` : a.amountCents ? formatMoney(Math.abs(a.amountCents), auth.org.currency) : ""}
                 </span>
               </li>

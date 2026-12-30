@@ -519,6 +519,10 @@ export const staffActions = pgTable(
     hasReceipt: boolean("has_receipt").notNull().default(false),
     offline: boolean("offline").notNull().default(false),
     clientRef: text("client_ref").unique(),
+    /** reversed = a manager took the points back (who and when below). */
+    status: text("status").$type<"done" | "reversed">().notNull().default("done"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

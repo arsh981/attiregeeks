@@ -108,6 +108,7 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
                   <div className="flex items-center gap-1.5 truncate text-xs text-white/40">
                     {ACTION_LABELS[a.action]} · {time(a.createdAt, days)}
                     {team && a.staffName && ` · ${a.staffName.split(" ")[0]}`}
+                    {a.status === "reversed" && " · taken back"}
                     {a.offline && <span className="rounded bg-amber-400/15 px-1 text-[10px] text-amber-200">synced</span>}
                   </div>
                 </div>
@@ -119,7 +120,7 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
                   ) : (
                     <Icon name="camera" className="h-4 w-4 text-white/30" aria-label="Receipt photo saved" />
                   ))}
-                <span className={cx("shrink-0 text-sm font-semibold tabular-nums", a.points < 0 || a.amountCents < 0 ? "text-rose-300" : "text-emerald-300")}>
+                <span className={cx("shrink-0 text-sm font-semibold tabular-nums", a.status === "reversed" ? "text-white/40 line-through" : a.points < 0 || a.amountCents < 0 ? "text-rose-300" : "text-emerald-300")}>
                   {a.points
                     ? `${a.points > 0 ? "+" : ""}${a.points.toLocaleString("en-US")}`
                     : a.amountCents

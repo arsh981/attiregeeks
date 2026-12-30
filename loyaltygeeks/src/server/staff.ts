@@ -7,7 +7,7 @@ import { isBirthday, localDate } from "@/lib/features";
 import { formatMoney, withBonusPct } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
-import { inStoreSaleTx, redeemTx } from "./orders";
+import { inStoreSaleTx, redeemTx, setOrderStatusTx } from "./orders";
 import { claimOfferTx, sellVipTx, spendStampsTx } from "./extras";
 import { birthdayRef, BUSINESS_TZ, earnBonusPct, getFeatures } from "./features";
 import { REVIEW_COOLDOWN_DAYS, sendReviewRequest } from "./reviews";
@@ -40,6 +40,8 @@ export const ACTION_LABELS: Record<StaffAction, string> = {
   stamp_redeem: "Stamp card reward",
   vip_sell: "VIP membership sold",
 };
+
+const A = schema.staffActions;
 
 /** Largest single amount staff can enter at the till: catches typos like 12500 for 125.00. */
 export const MAX_TILL_CENTS = 5_000_00;
@@ -181,6 +183,7 @@ export async function staffVisit(actor: Actor, input: { customerId: string; rece
           and(
             eq(schema.staffActions.customerId, c.id),
             eq(schema.staffActions.action, "visit"),
+            eq(schema.staffActions.status, "done"),
             gt(schema.staffActions.createdAt, sql`now() - make_interval(hours => ${org.visitCooldownHours})`),
           ),
         )
@@ -198,6 +201,69 @@ export async function staffVisit(actor: Actor, input: { customerId: string; rece
     await finish(tx, id, { points }, receipt, actor.orgId);
     return { points };
   });
+}
+
+/** Who is taking points back. locationScope null = every location. */
+export type Decider = { orgId: string; userId: string; locationScope: string | null };
+
+/**
+ * Undo a purchase or check-in added by mistake: by its shift log entry, or by its order (which
+ * also covers purchases typed in on the dashboard). `short` is how many points couldn't come off
+ * because the customer already spent them: a balance never goes below 0.
+ */
+export async function takeBackPoints(by: Decider, what: { actionId: string } | { orderId: string }): Promise<{ taken: number; short: number }> {
+  const O = schema.orders;
+  const C = schema.customers;
+  return db.transaction(async (tx) => {
+    const [a] = await tx
+      .select()
+      .from(A)
+      .where(and(eq(A.orgId, by.orgId), "actionId" in what ? eq(A.id, what.actionId) : and(eq(A.orderId, what.orderId), eq(A.action, "purchase"))))
+      .for("update");
+    if ("actionId" in what && !a) throw new Error("That entry isn't there any more");
+    if (a?.status === "reversed") throw new Error("These points were already taken back");
+    if (a && a.action !== "purchase" && a.action !== "visit") throw new Error("Only purchases and check-ins can be taken back");
+
+    const orderId = "orderId" in what ? what.orderId : a!.orderId;
+    const [order] = orderId ? await tx.select().from(O).where(and(eq(O.id, orderId), eq(O.orgId, by.orgId))).for("update") : [];
+    if ("orderId" in what && !order) throw new Error("That sale isn't there any more");
+    if (order && (order.channel !== "in_store" || order.status !== "completed")) throw new Error("This sale can't be taken back here");
+    if (order) {
+      const [clover] = await tx.select({ id: schema.cloverOrders.id }).from(schema.cloverOrders).where(eq(schema.cloverOrders.orderId, order.id)).limit(1);
+      if (clover) throw new Error("This sale came from Clover. Refund it there and the points come off by themselves");
+    }
+    const sale = order
+      ? { locationId: order.locationId, customerId: order.customerId, points: order.pointsEarned, spentCents: order.totalCents }
+      : { locationId: a!.locationId, customerId: a!.customerId, points: a!.points, spentCents: 0 };
+    if (by.locationScope && sale.locationId !== by.locationScope) throw new Error("You don't have access to this location");
+    if (!sale.customerId) throw new Error("This customer was deleted");
+
+    const before = await loadCustomer(tx, by.orgId, sale.customerId, true);
+    if (order) await setOrderStatusTx(tx, by.orgId, order.id, "cancelled");
+    else {
+      const points = -Math.min(sale.points, Math.max(0, before.pointsBalance));
+      await applyPoints(tx, { orgId: by.orgId, customerId: before.id, points, type: "adjust", locationId: sale.locationId, note: "Check-in taken back" });
+    }
+    const [after] = await tx
+      .update(C)
+      .set({
+        lifetimePoints: sql`greatest(0, ${C.lifetimePoints} - ${sale.points})`,
+        totalSpentCents: sql`greatest(0, ${C.totalSpentCents} - ${sale.spentCents})`,
+        visitCount: sql`greatest(0, ${C.visitCount} - 1)`,
+        walletUpdatedAt: sql`now()`,
+      })
+      .where(eq(C.id, before.id))
+      .returning({ balance: C.pointsBalance });
+    if (a) await tx.update(A).set({ status: "reversed", decidedBy: by.userId, decidedAt: sql`now()` }).where(eq(A.id, a.id));
+    const taken = before.pointsBalance - after!.balance;
+    return { taken, short: Math.max(0, sale.points - taken) };
+  });
+}
+
+/** What to tell the manager afterwards. */
+export function takenBackMessage(r: { taken: number; short: number }) {
+  const n = (v: number) => v.toLocaleString("en-US");
+  return `${n(r.taken)} points taken back${r.short ? `. The other ${n(r.short)} were already spent` : ""}`;
 }
 
 export async function staffRedeem(actor: Actor, input: { customerId: string; rewardId?: string | null }) {
@@ -430,6 +496,9 @@ export type ActivityFilter = {
   limit?: number;
 };
 
+/** Totals leave out what a manager took back. */
+const counted = (f: ActivityFilter) => and(where(f), eq(A.status, "done"));
+
 function where(f: ActivityFilter) {
   const w: SQL[] = [eq(schema.staffActions.orgId, f.orgId)];
   if (f.locationId) w.push(eq(schema.staffActions.locationId, f.locationId));
@@ -452,6 +521,9 @@ export async function listActivity(f: ActivityFilter) {
       note: schema.staffActions.note,
       hasReceipt: schema.staffActions.hasReceipt,
       offline: schema.staffActions.offline,
+      status: schema.staffActions.status,
+      orderId: schema.staffActions.orderId,
+      locationId: schema.staffActions.locationId,
       createdAt: schema.staffActions.createdAt,
       customerId: schema.staffActions.customerId,
       customerName: sql<string | null>`coalesce(${schema.customers.name}, ${schema.customers.phone}, ${schema.customers.email})`,
@@ -469,7 +541,6 @@ export async function listActivity(f: ActivityFilter) {
 
 const sumIf = (cond: SQL, col: AnyPgColumn) => sql<number>`coalesce(sum(${col}) filter (where ${cond}), 0)::int`;
 const countIf = (cond: SQL) => sql<number>`(count(*) filter (where ${cond}))::int`;
-const A = schema.staffActions;
 
 function totalsSelect() {
   return {
@@ -489,7 +560,7 @@ function totalsSelect() {
 }
 
 export async function activityTotals(f: ActivityFilter) {
-  const [t] = await db.select(totalsSelect()).from(A).where(where(f));
+  const [t] = await db.select(totalsSelect()).from(A).where(counted(f));
   return t!;
 }
 
@@ -499,7 +570,7 @@ export async function activityByStaff(f: ActivityFilter) {
     .select({ userId: A.userId, name: schema.users.name, ...totalsSelect() })
     .from(A)
     .leftJoin(schema.users, eq(schema.users.id, A.userId))
-    .where(where(f))
+    .where(counted(f))
     .groupBy(A.userId, schema.users.name)
     .orderBy(desc(sql`count(*)`));
 }
@@ -510,7 +581,7 @@ export async function activityByLocation(f: ActivityFilter) {
     .select({ locationId: A.locationId, name: schema.locations.name, ...totalsSelect() })
     .from(A)
     .leftJoin(schema.locations, eq(schema.locations.id, A.locationId))
-    .where(where(f))
+    .where(counted(f))
     .groupBy(A.locationId, schema.locations.name)
     .orderBy(desc(sql`count(*)`));
 }
@@ -594,6 +665,6 @@ export async function hoursSinceLastVisit(orgId: string, customerId: string) {
   const [r] = await db
     .select({ h: sql<number>`extract(epoch from now() - max(${A.createdAt})) / 3600` })
     .from(A)
-    .where(and(eq(A.orgId, orgId), eq(A.customerId, customerId), eq(A.action, "visit")));
+    .where(and(eq(A.orgId, orgId), eq(A.customerId, customerId), eq(A.action, "visit"), eq(A.status, "done")));
   return r?.h == null ? null : Number(r.h);
 }

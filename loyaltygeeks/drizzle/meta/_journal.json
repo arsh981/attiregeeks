@@ -183,6 +183,13 @@
       "when": 1798591370657,
       "tag": "0025_order_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798592107405,
+      "tag": "0026_take_back_points",
+      "breakpoints": true
     }
   ]
 }
