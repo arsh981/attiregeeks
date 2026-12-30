@@ -130,3 +130,34 @@ export async function getOrders(auth: AuthContext, opts: { locationId?: string; 
     : [];
   return rows.map((r) => ({ ...r, items: items.filter((i) => i.orderId === r.order.id) }));
 }
+
+/**
+ * Online orders nobody has started yet, newest first: what the order alert rings for. Card orders
+ * count once they're paid. After 12 hours an untouched order stops ringing.
+ */
+export async function getWaitingOrders(auth: AuthContext, locationId?: string | null) {
+  const O = schema.orders;
+  const at = auth.locationScope ?? locationId;
+  return db
+    .select({
+      id: O.id,
+      number: O.number,
+      location: schema.locations.name,
+      totalCents: O.totalCents,
+      fulfillment: O.fulfillment,
+    })
+    .from(O)
+    .innerJoin(schema.locations, eq(schema.locations.id, O.locationId))
+    .where(
+      and(
+        eq(O.orgId, auth.org.id),
+        at ? eq(O.locationId, at) : undefined,
+        eq(O.channel, "online"),
+        eq(O.status, "received"),
+        sql`${O.paymentStatus} <> 'pending'`,
+        sql`${O.createdAt} > now() - interval '12 hours'`,
+      ),
+    )
+    .orderBy(desc(O.createdAt))
+    .limit(50);
+}

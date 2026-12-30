@@ -176,6 +176,13 @@
       "when": 1798587138833,
       "tag": "0024_orders_to_clover",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798591370657,
+      "tag": "0025_order_alerts",
+      "breakpoints": true
     }
   ]
 }

@@ -751,3 +751,28 @@ export const usageAlerts = pgTable("usage_alerts", {
   key: text("key").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Browsers that asked for a notification on every new online order. A row belongs to a sign-in, so
+ * logging out (or a sign-in running out) stops the notifications on that device.
+ */
+export const orderPushSubscriptions = pgTable(
+  "order_push_subscriptions",
+  {
+    id: id(),
+    endpoint: text("endpoint").notNull().unique(),
+    sessionId: text("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    /** null = every location this person can see */
+    locationId: uuid("location_id").references(() => locations.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_push_subscriptions_org").on(t.orgId)],
+);
+
+/** The key pair that identifies LoyaltyGeeks to browsers' push services. One row, made on first use. */
+export const pushKeys = pgTable("push_keys", {
+  id: integer("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateJwk: jsonb("private_jwk").$type<JsonWebKey>().notNull(),
+});
