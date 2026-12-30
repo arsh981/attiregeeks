@@ -21,6 +21,8 @@ import {
   staffRedeem,
   staffReviewRequest,
   staffVisit,
+  takeBackPoints,
+  takenBackMessage,
 } from "@/server/staff";
 import { shortDate } from "@/server/features";
 import { findCustomerByMember } from "@/server/wallet";
@@ -101,6 +103,20 @@ export async function checkIn(fd: FormData) {
     back(here, errMsg(e), "error");
   }
   back(`${here}?ask=1`, msg);
+}
+
+/** Managers undo a purchase or check-in added by mistake. */
+export async function takeBack(fd: FormData) {
+  const here = `/scanner/c/${str(fd, "id")}`;
+  const { auth, isManager } = await scannerContext(here);
+  let msg = "";
+  try {
+    if (!isManager) throw new Error("Only managers and owners can take points back");
+    msg = takenBackMessage(await takeBackPoints({ orgId: auth.org.id, userId: auth.user.id, locationScope: auth.locationScope }, { actionId: str(fd, "actionId") }));
+  } catch (e) {
+    back(here, errMsg(e), "error");
+  }
+  back(here, msg);
 }
 
 /** Staff redeem a reward (from the rewards menu, or the standard money-off reward). */

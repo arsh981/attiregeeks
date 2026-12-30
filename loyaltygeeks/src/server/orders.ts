@@ -282,58 +282,61 @@ export const ORDER_FLOW = ["received", "preparing", "ready", "completed"] as con
 export type OrderStatus = (typeof ORDER_FLOW)[number] | "cancelled";
 
 export async function setOrderStatus(orgId: string, orderId: string, status: OrderStatus) {
-  return db.transaction(async (tx) => {
-    const [before] = await tx
-      .select()
-      .from(schema.orders)
-      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.orgId, orgId)))
-      .for("update");
-    if (!before) throw new Error("Order not found");
-    if (before.status === "cancelled") throw new Error("This order was already cancelled");
+  return db.transaction((tx) => setOrderStatusTx(tx, orgId, orderId, status));
+}
 
-    const [o] = await tx
-      .update(schema.orders)
-      .set({
-        status,
-        // An unpaid online-card order that's cancelled will never be paid.
-        ...(status === "cancelled" && before.paymentStatus === "pending" && { paymentStatus: "failed" as const }),
-      })
-      .where(eq(schema.orders.id, orderId))
-      .returning();
+/** setOrderStatus inside a transaction the caller already opened. */
+export async function setOrderStatusTx(tx: Tx, orgId: string, orderId: string, status: OrderStatus) {
+  const [before] = await tx
+    .select()
+    .from(schema.orders)
+    .where(and(eq(schema.orders.id, orderId), eq(schema.orders.orgId, orgId)))
+    .for("update");
+  if (!before) throw new Error("Order not found");
+  if (before.status === "cancelled") throw new Error("This order was already cancelled");
 
-    // Pay-at-pickup orders count for challenges, referrals and stamps once they're handed over.
-    if (status === "completed") await afterPurchase(tx, orderId);
-    if (status === "cancelled") await undoPurchaseBonuses(tx, orderId);
+  const [o] = await tx
+    .update(schema.orders)
+    .set({
+      status,
+      // An unpaid online-card order that's cancelled will never be paid.
+      ...(status === "cancelled" && before.paymentStatus === "pending" && { paymentStatus: "failed" as const }),
+    })
+    .where(eq(schema.orders.id, orderId))
+    .returning();
 
-    // Cancelling gives back any reward used and takes back points earned.
-    if (status === "cancelled" && before.customerId) {
-      const net = before.pointsRedeemed - (pointsAwarded(before) ? before.pointsEarned : 0);
-      if (net !== 0) {
-        await tx
-          .update(schema.customers)
-          .set({ pointsBalance: sql`greatest(0, ${schema.customers.pointsBalance} + ${net})`, walletUpdatedAt: sql`now()` })
-          .where(eq(schema.customers.id, before.customerId));
-        scheduleWalletSync(before.customerId);
-        // Undo exactly what the order's points were worth. Null (worked out later) if any row predates values.
-        const P = schema.pointsTransactions;
-        const [v] = await tx
-          .select({ cents: sql<number | null>`case when bool_and(${P.valueCents} is not null) then -sum(${P.valueCents}) end` })
-          .from(P)
-          .where(eq(P.orderId, orderId));
-        await tx.insert(P).values({
-          orgId,
-          customerId: before.customerId,
-          locationId: before.locationId,
-          orderId,
-          type: "adjust",
-          points: net,
-          valueCents: v?.cents ?? null,
-          note: `Order #${before.number} cancelled`,
-        });
-      }
+  // Pay-at-pickup orders count for challenges, referrals and stamps once they're handed over.
+  if (status === "completed") await afterPurchase(tx, orderId);
+  if (status === "cancelled") await undoPurchaseBonuses(tx, orderId);
+
+  // Cancelling gives back any reward used and takes back points earned.
+  if (status === "cancelled" && before.customerId) {
+    const net = before.pointsRedeemed - (pointsAwarded(before) ? before.pointsEarned : 0);
+    if (net !== 0) {
+      await tx
+        .update(schema.customers)
+        .set({ pointsBalance: sql`greatest(0, ${schema.customers.pointsBalance} + ${net})`, walletUpdatedAt: sql`now()` })
+        .where(eq(schema.customers.id, before.customerId));
+      scheduleWalletSync(before.customerId);
+      // Undo exactly what the order's points were worth. Null (worked out later) if any row predates values.
+      const P = schema.pointsTransactions;
+      const [v] = await tx
+        .select({ cents: sql<number | null>`case when bool_and(${P.valueCents} is not null) then -sum(${P.valueCents}) end` })
+        .from(P)
+        .where(eq(P.orderId, orderId));
+      await tx.insert(P).values({
+        orgId,
+        customerId: before.customerId,
+        locationId: before.locationId,
+        orderId,
+        type: "adjust",
+        points: net,
+        valueCents: v?.cents ?? null,
+        note: `Order #${before.number} cancelled`,
+      });
     }
-    return o;
-  });
+  }
+  return o;
 }
 
 async function findOrUpsert(tx: Tx, orgId: string, c: ContactInput | { id: string }, locationId: string) {

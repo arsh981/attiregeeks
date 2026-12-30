@@ -6,7 +6,7 @@ import { assertLocationAccess, requireAuth, type AuthContext } from "@/lib/auth"
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
 import { formatMoney, normalizeEmail, normalizePhone } from "@/lib/loyalty";
 import { getLocations } from "@/server/queries";
-import { addStoreCredit, cancelGiftCard, sellGiftCard, type Actor } from "@/server/staff";
+import { addStoreCredit, cancelGiftCard, sellGiftCard, takeBackPoints, takenBackMessage, type Actor } from "@/server/staff";
 
 /** Gift cards and credit from the dashboard count against the chosen location. */
 async function actorFor(auth: AuthContext, fd: FormData): Promise<Actor> {
@@ -67,6 +67,20 @@ export async function giveCredit(fd: FormData) {
     if (!id) throw new Error("No customer with that phone or email");
     const bal = await addStoreCredit(actor, { customerId: id, amountCents: cents(fd, "amount"), note: optStr(fd, "note") });
     msg = `Store credit added. New balance ${formatMoney(bal, auth.org.currency)}`;
+  } catch (e) {
+    back(from, errMsg(e), "error");
+  }
+  back(from, msg);
+}
+
+/** Managers undo a purchase or check-in added by mistake (Staff activity and the customer page). */
+export async function takeBack(fd: FormData) {
+  const auth = await requireAuth("manager");
+  const from = /^\/dashboard\/(activity|customers)\b/.test(str(fd, "from")) ? str(fd, "from") : "/dashboard/activity";
+  let msg = "";
+  try {
+    const what = str(fd, "orderId") ? { orderId: str(fd, "orderId") } : { actionId: str(fd, "actionId") };
+    msg = takenBackMessage(await takeBackPoints({ orgId: auth.org.id, userId: auth.user.id, locationScope: auth.locationScope }, what));
   } catch (e) {
     back(from, errMsg(e), "error");
   }

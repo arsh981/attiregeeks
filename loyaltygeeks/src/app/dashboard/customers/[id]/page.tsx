@@ -11,8 +11,9 @@ import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Stars, St
 import { addCustomerPurchase, adjustPoints, redeemReward, requestReview, sendCardLink, updateCustomer } from "../../actions";
 import { cardUrl, walletStatus } from "@/server/wallet";
 import { deliveryConfigured } from "@/server/messaging";
+import { TakeBack } from "@/components/take-back";
 import { StatusBadge } from "../../orders/status";
-import { giveCredit } from "../../counter-actions";
+import { giveCredit, takeBack } from "../../counter-actions";
 import { getCardExtras, shortDate } from "@/server/features";
 import { ACTION_LABELS, listActivity, listGiftCards } from "@/server/staff";
 
@@ -35,9 +36,10 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       .orderBy(desc(schema.pointsTransactions.createdAt))
       .limit(50),
     db
-      .select({ o: schema.orders, location: schema.locations.name })
+      .select({ o: schema.orders, location: schema.locations.name, clover: schema.cloverOrders.id })
       .from(schema.orders)
       .innerJoin(schema.locations, eq(schema.locations.id, schema.orders.locationId))
+      .leftJoin(schema.cloverOrders, eq(schema.cloverOrders.orderId, schema.orders.id))
       .where(eq(schema.orders.customerId, id))
       .orderBy(desc(schema.orders.createdAt))
       .limit(20),
@@ -47,6 +49,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   ]);
   const [counter, gifts] = await Promise.all([listActivity({ orgId: auth.org.id, customerId: id, limit: 30 }), listGiftCards(auth.org.id, { customerId: id })]);
   const org = auth.org;
+  const canTakeBack = (locationId: string | null) => auth.role !== "staff" && (!auth.locationScope || auth.locationScope === locationId);
   const extras = await getCardExtras(org, c);
   const extraFacts = [
     ...(extras.offers ?? []).map((o) => ["Offer", `${o.title}, until ${shortDate(o.expiresAt)}`]),
@@ -84,8 +87,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title="Orders">
-            <Table head={["#", "Location", "Channel", "Status", "Total", "Points"]}>
-              {orders.map(({ o, location }) => (
+            <Table head={["#", "Location", "Channel", "Status", "Total", "Points", ""]}>
+              {orders.map(({ o, location, clover }) => (
                 <tr key={o.id}>
                   <Td>{o.number}</Td>
                   <Td>{location}</Td>
@@ -94,7 +97,14 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     <StatusBadge status={o.status} />
                   </Td>
                   <Td>{formatMoney(o.totalCents, auth.org.currency)}</Td>
-                  <Td>+{o.pointsEarned}</Td>
+                  <Td>
+                    <span className={o.status === "cancelled" ? "text-slate-400 line-through" : undefined}>+{o.pointsEarned}</span>
+                  </Td>
+                  <Td>
+                    {canTakeBack(o.locationId) && o.channel === "in_store" && o.status === "completed" && !clover && (
+                      <TakeBack action={takeBack} fields={{ orderId: o.id, from: `/dashboard/customers/${c.id}` }} points={o.pointsEarned} />
+                    )}
+                  </Td>
                 </tr>
               ))}
             </Table>
@@ -115,7 +125,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </Card>
           {counter.length > 0 && (
             <Card title="At the counter">
-              <Table head={["When", "What", "Team member", "Amount", "Receipt"]}>
+              <Table head={["When", "What", "Team member", "Amount", "Receipt", ""]}>
                 {counter.map((a) => (
                   <tr key={a.id}>
                     <Td className="whitespace-nowrap">{a.createdAt.toLocaleDateString()}</Td>
@@ -135,6 +145,17 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                         </a>
                       ) : (
                         "—"
+                      )}
+                    </Td>
+                    <Td>
+                      {a.status === "reversed" ? (
+                        <Badge>taken back</Badge>
+                      ) : (
+                        // Purchases have theirs in the Orders list above.
+                        a.action === "visit" &&
+                        canTakeBack(a.locationId) && (
+                          <TakeBack action={takeBack} fields={{ actionId: a.id, from: `/dashboard/customers/${c.id}` }} points={a.points} />
+                        )
                       )}
                     </Td>
                   </tr>

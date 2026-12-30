@@ -5,8 +5,11 @@ import { requireAuth } from "@/lib/auth";
 import { formatMoney } from "@/lib/loyalty";
 import { getLocations } from "@/server/queries";
 import { ACTION_LABELS, activityByLocation, activityByStaff, activityTotals, listActivity, type StaffAction } from "@/server/staff";
-import { Badge, Card, Empty, PageHeader, Stat, Table, Td, cx } from "@/components/ui";
+import { Badge, Card, Empty, Flash, PageHeader, Stat, Table, Td, cx } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { TakeBack } from "@/components/take-back";
+import { flashFrom } from "@/lib/forms";
+import { takeBack } from "../counter-actions";
 
 const RANGES = [
   { key: "1", label: "Today" },
@@ -59,6 +62,8 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
         title="Staff activity"
         subtitle="Everything your team does at the counter: points added, check-ins, redemptions, gift cards and store credit. Tap a camera icon to see the receipt."
       />
+
+      <Flash {...flashFrom(sp)} />
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <Pills items={RANGES.map((r) => ({ label: r.label, href: href({ days: r.key }), on: Number(r.key) === days }))} />
@@ -155,7 +160,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
         {log.length === 0 ? (
           <Empty>Nothing here yet. Staff actions from the scanner show up as they happen.</Empty>
         ) : (
-          <Table head={["When", "What", "Customer", "Team member", "Location", "Amount", "Receipt"]}>
+          <Table head={["When", "What", "Customer", "Team member", "Location", "Amount", "Receipt", ""]}>
             {log.map((a) => (
               <tr key={a.id}>
                 <Td className="whitespace-nowrap text-slate-500">
@@ -166,6 +171,11 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                   {a.offline && (
                     <span className="ml-1.5">
                       <Badge tone="amber">offline</Badge>
+                    </span>
+                  )}
+                  {a.status === "reversed" && (
+                    <span className="ml-1.5">
+                      <Badge>taken back</Badge>
                     </span>
                   )}
                   {a.note && <div className="text-xs text-slate-500">{a.note}</div>}
@@ -182,7 +192,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                 <Td>{a.staffName ?? "—"}</Td>
                 <Td>{a.locationName ?? "—"}</Td>
                 <Td className="whitespace-nowrap">
-                  {a.points !== 0 && <div className={a.points < 0 ? "text-rose-600" : "text-emerald-600"}>{`${a.points > 0 ? "+" : ""}${a.points.toLocaleString()} pts`}</div>}
+                  {a.points !== 0 && <div className={a.status === "reversed" ? "text-slate-400 line-through" : a.points < 0 ? "text-rose-600" : "text-emerald-600"}>{`${a.points > 0 ? "+" : ""}${a.points.toLocaleString()} pts`}</div>}
                   {a.amountCents !== 0 && <div className="text-slate-500">{formatMoney(a.amountCents, auth.org.currency)}</div>}
                 </Td>
                 <Td>
@@ -198,6 +208,11 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
                     </a>
                   ) : (
                     <Icon name="minus" className="h-4 w-4 text-slate-300" />
+                  )}
+                </Td>
+                <Td>
+                  {a.status === "done" && a.customerId && (a.action === "purchase" || a.action === "visit") && (
+                    <TakeBack action={takeBack} fields={{ actionId: a.id, from: href({}) }} points={a.points} />
                   )}
                 </Td>
               </tr>
