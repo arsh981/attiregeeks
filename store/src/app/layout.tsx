@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Figtree, Inter, Marcellus, Montserrat } from "next/font/google";
 import { getSite } from "@/server/site";
-import { absoluteUrl, SHARE_IMAGES } from "@/lib/storefront";
+import { getTheme } from "@/server/theme";
+import { absoluteUrl, iconsFor, SHARE_IMAGES } from "@/lib/storefront";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -23,7 +24,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite();
   const home = HOME_SEO[site.brand] ?? { title: `${site.name} | ${site.tagline}`, description: site.tagline };
   const image = { url: absoluteUrl(SHARE_IMAGES[site.brand], site.origin), width: 1200, height: 628, alt: site.name };
+  const { favicon, appleIcon } = (await getTheme()).brand;
   return {
+    icons: site.brand === "attire" ? iconsFor(favicon, appleIcon) : iconsFor("", ""),
     metadataBase: new URL(site.origin),
     title: { default: home.title, template: `%s – ${site.name}` },
     description: home.description,

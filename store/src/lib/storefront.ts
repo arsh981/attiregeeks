@@ -5,7 +5,7 @@ import type { Brand } from "./brand";
  * Look-and-feel settings copied from the AttireGeeks Shopify theme.
  * The logo, share image, hero videos and product photos were copied off
  * Shopify into public/media, so nothing breaks when Shopify is cancelled.
- * LOGO_URL in Cloudflare still overrides the logo. The homepage video, featured items and texts are set in /admin/theme.
+ * A logo or favicon uploaded in /admin/theme replaces these; without one, LOGO_URL in Cloudflare still overrides the logo. The homepage video, featured items and texts are set in /admin/theme.
  */
 export const LOGOS: Record<Brand, string> = {
   attire: "/media/brand/attire_geeks_black.png",
@@ -23,9 +23,14 @@ export function absoluteUrl(url: string, origin = process.env.APP_URL || "http:/
   return url.startsWith("/") ? `${origin.replace(/\/$/, "")}${url}` : url;
 }
 
-/** Full address of the logo (emails need one). */
-export function logoFor(brand: Brand) {
-  return absoluteUrl((brand === "attire" ? process.env.LOGO_URL : process.env.WELLNESS_LOGO_URL) || LOGOS[brand]);
+/** The browser tab icon and iPhone home screen icon: the ones uploaded in /admin/theme, or the originals. */
+export function iconsFor(favicon: string, appleIcon: string) {
+  return favicon ? { icon: favicon, apple: appleIcon || favicon } : { icon: "/media/brand/icon.png", apple: "/media/brand/apple-icon.png" };
+}
+
+/** Full address of the logo (emails need one). `uploaded` is the AttireGeeks logo from /admin/theme, if any. */
+export function logoFor(brand: Brand, uploaded = "") {
+  return absoluteUrl((brand === "attire" && uploaded) || (brand === "attire" ? process.env.LOGO_URL : process.env.WELLNESS_LOGO_URL) || LOGOS[brand]);
 }
 
 export function announcement() {

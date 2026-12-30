@@ -5,6 +5,9 @@ import { hasCutout } from "@/components/hung-garment";
 import { collectionBanner } from "@/server/collection-banner";
 import { DEFAULT_THEME, getTheme, mergeTheme, saveTheme, type Theme } from "@/server/theme";
 import { uploadKey } from "@/server/media";
+import { artBounds, placeInside } from "@/app/admin/theme/brand-image";
+import { iconsFor, logoFor } from "@/lib/storefront";
+import { renderEmailHtml } from "@/server/email-layout";
 import { themeFromForm } from "@/app/admin/theme/actions";
 import { resetDb } from "./helpers";
 
@@ -65,6 +68,40 @@ describe("theme settings", () => {
     expect(saved.hero.desktopVideo).toBe("/uploads/theme/1-new.mp4");
     expect(saved.hero.mobileVideo).toBe(DEFAULT_THEME.hero.mobileVideo); // blank box = original
     expect(saved.featured.handles).toEqual(["hoodie", "tee", "cap"]);
+  });
+
+  it("saves an uploaded logo and favicon, uses them on the shop and in emails, and goes back to the originals", async () => {
+    expect(logoFor("attire")).toMatch(/attire_geeks_black\.png$/);
+    const f = new FormData();
+    f.set("brand.logo", "/uploads/theme/5-logo.png");
+    f.set("brand.favicon", "/uploads/theme/6-favicon.png");
+    f.set("brand.appleIcon", "/uploads/theme/7-apple-icon.png");
+    await saveTheme(await themeFromForm(f));
+    const { brand } = await getTheme();
+    expect(iconsFor(brand.favicon, brand.appleIcon)).toEqual({ icon: "/uploads/theme/6-favicon.png", apple: "/uploads/theme/7-apple-icon.png" });
+    expect(logoFor("attire", brand.logo)).toMatch(/^https?:\/\/.*\/uploads\/theme\/5-logo\.png$/);
+    expect(logoFor("wellness", brand.logo)).toMatch(/wellness_geeks_black\.png$/);
+    expect(renderEmailHtml({ subject: "Hi", text: "Hi", logo: brand.logo })).toContain("/uploads/theme/5-logo.png");
+
+    await saveTheme(await themeFromForm(new FormData()));
+    const original = (await getTheme()).brand;
+    expect(original).toEqual(DEFAULT_THEME.brand);
+    expect(iconsFor(original.favicon, original.appleIcon).icon).toBe("/media/brand/icon.png");
+    expect(logoFor("attire", original.logo)).toMatch(/attire_geeks_black\.png$/);
+  });
+
+  it("only takes our own uploads as the logo or favicon", async () => {
+    const f = new FormData();
+    f.set("brand.logo", "https://evil.test/x.png");
+    await expect(themeFromForm(f)).rejects.toThrow();
+  });
+
+  it("trims a logo's empty edges and centres it", () => {
+    const data = new Uint8ClampedArray(10 * 10 * 4);
+    for (const [x, y] of [[2, 3], [7, 5]]) data[(y * 10 + x) * 4 + 3] = 255;
+    expect(artBounds(data, 10, 10)).toEqual({ x: 2, y: 3, width: 6, height: 3 });
+    expect(artBounds(new Uint8ClampedArray(16), 2, 2)).toBeNull();
+    expect(placeInside({ width: 200, height: 100 }, { width: 1200, height: 650 }, { width: 1000, height: 420 })).toEqual({ x: 180, y: 115, width: 840, height: 420 });
   });
 
   it("goes back to the original rail when every garment is removed", async () => {

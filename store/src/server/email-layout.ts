@@ -171,7 +171,7 @@ function renderBlock(b: EmailBlock, c: Palette): string {
 }
 
 /** The branded HTML version of an email: logo, the store look's colours, footer with shop links and socials. */
-export function renderEmailHtml({ subject, text, content, brand = "attire", unsubscribeUrl, channelUrl, look = "stone" }: { subject: string; text: string; content?: EmailContent; brand?: Brand; unsubscribeUrl?: string; channelUrl?: string; look?: Look }) {
+export function renderEmailHtml({ subject, text, content, brand = "attire", unsubscribeUrl, channelUrl, look = "stone", logo }: { subject: string; text: string; content?: EmailContent; brand?: Brand; unsubscribeUrl?: string; channelUrl?: string; look?: Look; logo?: string }) {
   const c = PALETTES[look];
   const name = BRANDS[brand].name;
   const shop = appUrl("/");
@@ -191,7 +191,7 @@ export function renderEmailHtml({ subject, text, content, brand = "attire", unsu
 <tr><td align="center" style="padding:28px 12px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px">
     <tr><td align="center" style="background:${c.header};border-radius:16px 16px 0 0;padding:22px 24px;border-bottom:${c.headerLine}">
-      <a href="${esc(shop)}" style="text-decoration:none"><img src="${esc(logoFor(brand))}" width="220" alt="${esc(name)}" style="display:block;width:220px;max-width:70%;height:auto;border:0;margin:0 auto;font-family:${FONT};font-size:24px;font-weight:800;color:#111"></a>
+      <a href="${esc(shop)}" style="text-decoration:none"><img src="${esc(logoFor(brand, logo))}" width="220" alt="${esc(name)}" style="display:block;width:220px;max-width:70%;height:auto;border:0;margin:0 auto;font-family:${FONT};font-size:24px;font-weight:800;color:#111"></a>
     </td></tr>
     <tr><td style="background:${c.card};padding:32px 32px 18px;border-left:1px solid ${c.line};border-right:1px solid ${c.line}">
       <h1 style="margin:0 0 20px;font-family:${c.titleFont || FONT};line-height:1.3;color:${c.title};${c.titleStyle}">${esc(content?.heading ?? subject)}</h1>

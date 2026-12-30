@@ -29,7 +29,7 @@ export async function sendEmail(email: Email): Promise<boolean> {
     to,
     subject: email.subject,
     text: email.unsubscribeUrl ? `${text}\n\n---\nDon't want these reminders? Unsubscribe: ${email.unsubscribeUrl}` : text,
-    html: renderEmailHtml({ ...email, look: theme.look.style, channelUrl }),
+    html: renderEmailHtml({ ...email, look: theme.look.style, logo: theme.brand.logo, channelUrl }),
     ...(email.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } } : {}),
     replyTo: email.replyTo ?? process.env.EMAIL_REPLY_TO ?? undefined,
   });
