@@ -171,6 +171,7 @@ describe("clover card scans", () => {
     const memberNo = member.id.replace(/-/g, "").slice(0, 8).toUpperCase();
 
     const calls: { method: string; path: string; body?: unknown; auth: string | null }[] = [];
+    let knownInClover = false;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       const u = new URL(url);
       const method = init?.method ?? "GET";
@@ -179,7 +180,7 @@ describe("clover card scans", () => {
       const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
       const p = u.pathname;
       if (p === `/v3/merchants/${merchantId}`) return auth === "Bearer device-token" ? json({ id: merchantId }) : new Response("no", { status: 401 });
-      if (p === `/v3/merchants/${merchantId}/customers` && method === "GET") return json({ elements: [] });
+      if (p === `/v3/merchants/${merchantId}/customers` && method === "GET") return json({ elements: knownInClover ? [{ id: "CUST1" }] : [] });
       if (p === `/v3/merchants/${merchantId}/customers` && method === "POST") return json({ id: "CUST1" });
       if (p === `/v3/merchants/${merchantId}/orders/ORDER1` && method === "POST") return json({ id: "ORDER1" });
       if (p === `/v3/merchants/${merchantId}/orders/ORDER1`)
@@ -199,14 +200,17 @@ describe("clover card scans", () => {
     expect(res.customer.name).toBe("Priya Shah");
     expect(res.customer.points).toBe(200); // order already paid: $20 x 10 pts
 
-    const create = calls.find((c) => c.method === "POST" && c.path.endsWith("/customers"))!;
-    expect(create.body).toEqual({ firstName: "Priya", lastName: "Shah", phoneNumbers: [{ phoneNumber: "+16045550199" }] });
+    // Not in the merchant's Clover customers: we never create one (no customer write
+    // permission), and the points still come from the scan.
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/customers"))).toBe(false);
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/orders/ORDER1"))).toBe(false);
+
+    // Already a Clover customer: shown on the Clover order. Scanning again changes no points.
+    knownInClover = true;
+    const again = await handleCloverScan({ merchantId, token: "device-token", code: memberNo, orderId: "ORDER1" });
     const attach = calls.find((c) => c.method === "POST" && c.path.endsWith("/orders/ORDER1"))!;
     expect(attach.body).toEqual({ customers: [{ id: "CUST1" }] });
     expect(attach.auth).toBe("Bearer device-token");
-
-    // Scanning again changes nothing.
-    const again = await handleCloverScan({ merchantId, token: "device-token", code: memberNo, orderId: "ORDER1" });
     expect(again.customer.points).toBe(200);
   });
 });

@@ -4,7 +4,7 @@ A small Android app that runs on the Clover device next to Register. When staff 
 customer's LoyaltyGeeks card (barcode or QR) with the Clover scanner during a sale, it:
 
 1. checks the card with LoyaltyGeeks (`POST /loyalty/api/clover/scan`, signed with the merchant's Clover token),
-2. attaches that member to the order open in Register (creating them as a Clover customer if needed),
+2. attaches that member to the order open in Register (when the merchant already has them as a Clover customer; otherwise the sale is linked on our side only),
 3. shows a banner with their name and points.
 
 Two ways to scan, because scanners differ:
@@ -24,7 +24,7 @@ Same Clover app as the web integration (sandbox: QXTC11Y2Z1RC4; production: KVE3
 only after Clover approves the current web version):
 
 - App Type: tick **Android** as well as Web. Package name `com.attiregeeks.loyaltygeeks.clover`.
-- Permissions: add **Orders: Write** and **Customers: Write** (attach the member to the order, create the Clover customer).
+- Permissions: **Orders: Write** (already on the production app) to attach the member to the order. No customer write permission is needed: the app never creates Clover customers.
 - App Releases: upload the signed APK from the "Clover app" workflow (Run workflow).
 
 ## Signing

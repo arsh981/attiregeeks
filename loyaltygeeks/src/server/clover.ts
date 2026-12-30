@@ -631,13 +631,17 @@ export class ScanError extends Error {
 
 type CloverCustomer = { id: string };
 
-/** The Clover customer for this member: found by phone or email, else created. */
-async function ensureCloverCustomer(
+/**
+ * The merchant's existing Clover customer for this member, found by phone or email. We never
+ * create Clover customers, so the app needs no customer write permission: points follow the
+ * scan through clover_orders either way.
+ */
+async function findCloverCustomer(
   api: string,
   token: string,
   merchantId: string,
-  c: { name: string | null; phone: string | null; email: string | null; member: string },
-): Promise<string> {
+  c: { phone: string | null; email: string | null },
+): Promise<string | null> {
   const base = `/v3/merchants/${merchantId}/customers`;
   for (const [field, value] of [
     ["phoneNumber", c.phone],
@@ -648,14 +652,7 @@ async function ensureCloverCustomer(
     const id = found.elements?.[0]?.id;
     if (id) return id;
   }
-  const [first, ...rest] = (c.name ?? "").trim().split(/\s+/);
-  const created = (await scanPost(api, token, base, {
-    firstName: first || "Member",
-    lastName: rest.join(" ") || c.member,
-    ...(c.phone && { phoneNumbers: [{ phoneNumber: c.phone }] }),
-    ...(c.email && { emailAddresses: [{ emailAddress: c.email }] }),
-  })) as CloverCustomer;
-  return created.id;
+  return null;
 }
 
 /**
@@ -700,15 +697,16 @@ export async function handleCloverScan(input: { merchantId: string; token: strin
 
   let attached = false;
   if (input.orderId) {
-    const cloverCustomerId = await ensureCloverCustomer(c.api, input.token, input.merchantId, {
-      name: customer.name,
+    // Show the member on the Clover order and receipt when the merchant already has them in Clover.
+    const cloverCustomerId = await findCloverCustomer(c.api, input.token, input.merchantId, {
       phone: customer.phone,
       email: customer.email,
-      member: memberNumber(customer.id),
     });
-    await scanPost(c.api, input.token, `/v3/merchants/${input.merchantId}/orders/${input.orderId}`, {
-      customers: [{ id: cloverCustomerId }],
-    });
+    if (cloverCustomerId) {
+      await scanPost(c.api, input.token, `/v3/merchants/${input.merchantId}/orders/${input.orderId}`, {
+        customers: [{ id: cloverCustomerId }],
+      });
+    }
     attached = true;
     // Remember who was scanned, so members without a phone or email still get the points.
     await db

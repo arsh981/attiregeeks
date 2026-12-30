@@ -42,7 +42,7 @@ export default function PrivacyPage() {
         sale their loyalty points, take points back on refunds, show those sales in the business&apos;s dashboard, and copy the menu to
         its online ordering page. If the business
         switches it on, we also add its online orders to Clover, with the customer&apos;s name, phone number and order note, and remove
-        them there when they are cancelled. We change nothing else in Clover and never see full card numbers. Access tokens are stored encrypted, and the business can disconnect at
+        them there when they are cancelled. When staff scan a LoyaltyGeeks card during a Clover sale, we also link that sale to the member and, if the business already has them as a Clover customer, show them on the order. We change nothing else in Clover and never see full card numbers. Access tokens are stored encrypted, and the business can disconnect at
         any time from Dashboard &gt; POS integrations or by uninstalling the app in Clover.
       </p>
 
