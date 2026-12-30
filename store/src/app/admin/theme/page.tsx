@@ -3,10 +3,12 @@ import { COLLECTION_BANNERS, MAX_ON_BANNER, originalPicks } from "@/lib/collecti
 import { COLLECTIONS, findCollection, productsIn } from "@/lib/collections";
 import { colourPhotos, listProducts } from "@/server/catalog";
 import { mediaBucket } from "@/server/media";
+import { iconsFor, logoFor } from "@/lib/storefront";
 import { DEFAULT_THEME, getTheme } from "@/server/theme";
 import { ActionForm } from "../ui";
 import { inputClass } from "../input-class";
 import { resetThemeAction, saveThemeAction } from "./actions";
+import { BrandField } from "./brand-field";
 import { RailPicker } from "./rail-picker";
 import { UploadField } from "./upload-field";
 
@@ -56,7 +58,7 @@ export default async function AdminTheme() {
     <>
       <h1 className="text-2xl font-bold tracking-tight">Theme</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Change the homepage, collection banners and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
+        Change the logo, favicon, homepage, collection banners and tracking codes without code. Leave a box empty to use the original. Press <b>Save theme</b> at the bottom when you&apos;re done; it shows on the site straight away.
       </p>
       {!uploads && (
         <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -66,6 +68,16 @@ export default async function AdminTheme() {
 
       {/* After saving, the browser puts each box back to its first value; the keys make choices start from the saved one. */}
       <ActionForm action={saveThemeAction} submit="Save theme" pendingText="Saving…" className="mt-6 space-y-6">
+        <Section title="Logo and favicon" open>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <BrandField key={`logo${theme.brand.logo}`} kind="logo" saved={theme.brand.logo} original={logoFor("attire")} />
+            <BrandField key={`icon${theme.brand.favicon}`} kind="favicon" saved={theme.brand.favicon} savedApple={theme.brand.appleIcon} original={iconsFor("", "").icon} />
+          </div>
+          <p className="text-xs text-neutral-500">
+            The logo shows at the top of the shop and in customer emails. A dark logo with a transparent background works best. Browsers can keep an old favicon for a while; closing the tab and opening the shop again usually updates it.
+          </p>
+        </Section>
+
         <Section title="Store look" open>
           <fieldset key={theme.look.style} className="grid gap-3 sm:grid-cols-2">
             <legend className="sr-only">Store look</legend>

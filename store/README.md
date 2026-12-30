@@ -81,7 +81,7 @@ Judge.me reviews come in with **Reviews → Import**. After an order ships, the 
 | `STRIPE_ADAPTIVE_PRICING` | var | `0` turns off local currencies at checkout |
 | `GA_MEASUREMENT_ID` / `GOOGLE_ADS_ID` / `META_PIXEL_ID` | var | Tracking tags. They default to the IDs the Shopify store uses (G-1V0C74P3Y6, AW-17501535170, Meta pixel 2000468010712008); set one to `off` to remove it |
 | `HERO_VIDEO_URL` / `HERO_VIDEO_MOBILE_URL` | var | The homepage video (16:9 and 9:16). They default to the current videos on the Shopify CDN; copy them to Cloudflare before cancelling Shopify |
-| `LOGO_URL`, `WELLNESS_LOGO_URL` | var | Override the header logos |
+| `LOGO_URL`, `WELLNESS_LOGO_URL` | var | Override the header logos (a logo uploaded in Admin → Theme wins) |
 | `ANNOUNCEMENT_TEXT` | var | Text in the thin bar above the header |
 | `WHATSAPP_NUMBER` | var | Number for the floating "Chat with us" button; empty hides it |
 | `TAWK_PROPERTY_ID`, `TAWK_WIDGET_ID` | var | Tawk.to live chat widget; empty hides it |
@@ -138,7 +138,7 @@ Every day after 17:00 UTC the bot makes the day's typography designs (50 by defa
 
 ## Look
 
-The storefront look is "Soft Stone": warm stone backgrounds, dark brown-black text, rounded shapes, Marcellus titles and Figtree text, with clothes hanging on a wardrobe rail at the top of the homepage. Colours and button styles live in `src/app/globals.css`. **Admin → Theme → Clothes on the rail** picks the garments, colours and order. **Admin → Theme → Store look** switches the shop and the customer emails between Soft Stone and the original dark look; the dark one is the `[data-look="night"]` part of the same file, and the email colours are in `src/server/email-layout.ts`.
+The storefront look is "Soft Stone": warm stone backgrounds, dark brown-black text, rounded shapes, Marcellus titles and Figtree text, with clothes hanging on a wardrobe rail at the top of the homepage. Colours and button styles live in `src/app/globals.css`. **Admin → Theme → Logo and favicon** replaces the header and email logo and the browser tab icon. **Admin → Theme → Clothes on the rail** picks the garments, colours and order. **Admin → Theme → Store look** switches the shop and the customer emails between Soft Stone and the original dark look; the dark one is the `[data-look="night"]` part of the same file, and the email colours are in `src/server/email-layout.ts`.
 
 ## How orders flow
 

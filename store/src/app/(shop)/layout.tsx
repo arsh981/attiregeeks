@@ -180,7 +180,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
             <Link href="/" aria-label={site.name} className="justify-self-center">
               <span className="site-logo">
                 {/* eslint-disable-next-line @next/next/no-img-element -- logo from the brand's image host */}
-                <img src={logoFor(site.brand)} alt={site.name} width={300} height={162} />
+                <img src={logoFor(site.brand, theme.brand.logo)} alt={site.name} width={300} height={162} />
               </span>
             </Link>
 

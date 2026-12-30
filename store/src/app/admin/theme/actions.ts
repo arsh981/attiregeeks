@@ -43,6 +43,7 @@ export async function themeFromForm(form: FormData): Promise<Theme> {
 
   const rail = railFromForm(form, "hero.rail");
   return themeSchema.parse({
+    brand: { logo: str(form, "brand.logo"), favicon: str(form, "brand.favicon"), appleIcon: str(form, "brand.appleIcon") },
     announcement: { text: str(form, "announcement.text"), link: str(form, "announcement.link") },
     look: { style: form.get("look.style") === "night" ? "night" : "stone" },
     hero: {

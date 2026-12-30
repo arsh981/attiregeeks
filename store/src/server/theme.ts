@@ -19,7 +19,12 @@ export const tileSchema = z.object({ slug: short, title: short, image: link });
 /** One garment on the homepage rail. An empty colour means the product's first one. */
 export const railItemSchema = z.object({ handle: short, colour: short });
 
+/** A picture uploaded for the logo or favicon. These go on every page and in emails, so only our own uploads are accepted. */
+const upload = z.string().regex(/^(\/uploads\/theme\/[\w-]+\.png)?$/, "Upload the logo or favicon again");
+
 export const themeSchema = z.object({
+  /** Empty = the original logo and icons (lib/storefront.ts). appleIcon is the favicon for iPhone home screens. */
+  brand: z.object({ logo: upload, favicon: upload, appleIcon: upload }),
   /** "stone" = Soft Stone (Dec 2026), "night" = the original dark neon look. The store emails follow it too. */
   look: z.object({ style: z.enum(["stone", "night"]) }),
   announcement: z.object({ text: short, link }),
@@ -69,6 +74,7 @@ const DEFAULT_RAIL = [
 ];
 
 export const DEFAULT_THEME: Theme = {
+  brand: { logo: "", favicon: "", appleIcon: "" },
   look: { style: "stone" },
   announcement: { text: "Made to order · Ships worldwide · 14-day returns", link: "/collections/all" },
   hero: { style: "wardrobe", rail: DEFAULT_RAIL, desktopVideo: "/media/video/hero-desktop.mp4", mobileVideo: "/media/video/hero-mobile.mp4", poster: "", buttonText: "Shop Essentials", buttonLink: "/collections/essential-hoodies" },
