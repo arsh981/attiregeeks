@@ -13,7 +13,14 @@ import { OfflineScan } from "./ui";
 type Status = "starting" | "scanning" | "found" | "denied" | "notcard";
 
 /** Live camera that reads a loyalty card (QR code or barcode) or gift card and opens it. QR cards work offline too. */
-export function Camera({ currency }: { currency?: string }) {
+export function Camera({
+  currency,
+  justDone,
+}: {
+  currency?: string;
+  /** Codes (customer id, member number) of the card staff just finished with, which may still be in view. */
+  justDone?: string[];
+}) {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<MediaStreamTrack | null>(null);
@@ -21,8 +28,13 @@ export function Camera({ currency }: { currency?: string }) {
   const [torch, setTorch] = useState<boolean | null>(null);
   const [offlineCard, setOfflineCard] = useState<string | null>(null);
   const paused = useRef(false);
-  /** The card just handled offline, so it isn't picked up again while still in view. */
-  const recent = useRef<{ id: string; until: number } | null>(null);
+  /** The card just handled, so it isn't picked up again until it has been out of view for a few seconds. */
+  const recent = useRef<{ codes: string[]; until: number } | null>(null);
+
+  const doneCodes = justDone?.join();
+  useEffect(() => {
+    if (doneCodes) recent.current = { codes: doneCodes.split(","), until: Date.now() + 5000 };
+  }, [doneCodes]);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -57,7 +69,9 @@ export function Camera({ currency }: { currency?: string }) {
         }
         if (text) {
           const target = scanTarget(text);
-          const seen = target?.kind === "customer" && recent.current?.id === target.id && Date.now() < recent.current.until;
+          const code = target?.kind === "customer" ? target.id : target?.code;
+          const seen = !!code && !!recent.current?.codes.includes(code) && Date.now() < recent.current.until;
+          if (seen) recent.current!.until = Date.now() + 3000;
           if (target && !seen) {
             navigator.vibrate?.(80);
             setStatus("found");
@@ -155,7 +169,7 @@ export function Camera({ currency }: { currency?: string }) {
           customerId={offlineCard}
           currency={currency}
           onDone={() => {
-            recent.current = { id: offlineCard, until: Date.now() + 5000 };
+            recent.current = { codes: [offlineCard], until: Date.now() + 5000 };
             setOfflineCard(null);
             setStatus("scanning");
             paused.current = false;
