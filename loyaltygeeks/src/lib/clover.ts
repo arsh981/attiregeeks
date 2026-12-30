@@ -71,3 +71,21 @@ export function safeEqual(a: string, b: string): boolean {
 }
 
 export const CLOVER_STATE_COOKIE = "lg_clover_state";
+
+/** What a card scanned on a Clover device holds: a member number (barcode cards) or the card's QR link. */
+export type CardScan = { kind: "member"; member: string } | { kind: "customer"; id: string };
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * Reads a scanned LoyaltyGeeks card. Returns null for anything else (product barcodes, other
+ * QR codes), so the Clover app can stay quiet and let Register treat it as an item scan.
+ */
+export function parseCardScan(raw: string): CardScan | null {
+  const s = raw.trim();
+  if (/^[0-9a-f]{8}$/i.test(s)) return { kind: "member", member: s.toUpperCase() };
+  // QR cards hold https://…/scanner/c/<customer id> (older cards: /c/<customer id>).
+  const m = /\/(?:scanner\/)?c\/([0-9a-f-]{36})(?:[/?#]|$)/i.exec(s);
+  if (m && UUID.test(m[1])) return { kind: "customer", id: m[1].toLowerCase() };
+  return null;
+}
