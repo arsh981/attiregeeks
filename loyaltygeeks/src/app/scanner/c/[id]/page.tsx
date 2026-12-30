@@ -50,7 +50,6 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
   ]);
   const t = tierFor(c.lifetimePoints, org.tiers);
   const name = c.name || c.phone || c.email || "Customer";
-  const first = c.name?.split(" ")[0] ?? "them";
   const options = rewardOptions(org, rewards);
   const nextReward = options.find((o) => o.cost > c.pointsBalance);
   const progress = t.next ? Math.min(100, Math.round(((c.lifetimePoints - (t.tier?.minPoints ?? 0)) / (t.next.minPoints - (t.tier?.minPoints ?? 0))) * 100)) : 100;
@@ -61,7 +60,6 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
       ? `Checked in ${hoursSinceVisit < 1 ? `${Math.max(1, Math.round(hoursSinceVisit * 60))} min` : `${Math.floor(hoursSinceVisit)} h`} ago. Next check-in in ${Math.ceil(org.visitCooldownHours - hoursSinceVisit)} h`
       : null;
   const giftBalance = gifts.filter((g) => !g.card.disabledAt).reduce((s, g) => s + g.card.balanceCents, 0);
-  const showAsk = sp.ask === "1" && org.scannerReviewPrompt && review.ok;
 
   const tabs = [
     { key: "purchase", label: "Purchase", icon: "receipt" as const },
@@ -113,24 +111,6 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
           </div>
         )}
       </div>
-
-      {showAsk && (
-        <form action={askReview} className="animate-pop flex items-center gap-3 rounded-2xl bg-amber-300/10 p-3.5 ring-1 ring-amber-200/30">
-          <input type="hidden" name="id" value={c.id} />
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-300/20 text-amber-200">
-            <Icon name="star" className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1 text-sm">
-            <div className="font-semibold">Ask {first} for a review?</div>
-            <div className="text-xs text-white/60">We&apos;ll {review.channel} a 10-second review link</div>
-          </div>
-          <div className="w-24">
-            <SubmitButton variant="white" className="py-2.5 text-sm">
-              Send
-            </SubmitButton>
-          </div>
-        </form>
-      )}
 
       {extras.boost?.now && (
         <div className="flex items-center gap-2 rounded-2xl bg-amber-300/10 px-4 py-3 text-sm font-semibold text-amber-200 ring-1 ring-amber-200/30">
@@ -331,21 +311,19 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
         }}
       </Panels>
 
-      {!showAsk && (
-        <form action={askReview} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3.5 ring-1 ring-white/10">
-          <input type="hidden" name="id" value={c.id} />
-          <Icon name="star" className="h-5 w-5 shrink-0 text-amber-300" />
-          <div className="min-w-0 flex-1 text-sm">
-            <div className="font-medium">Ask for a review</div>
-            <div className="truncate text-xs text-white/50">{review.ok ? `Sends a review link by ${review.channel}` : review.reason}</div>
-          </div>
-          <div className="w-24">
-            <SubmitButton variant="glass" className="py-2.5 text-sm" disabled={!review.ok}>
-              Send
-            </SubmitButton>
-          </div>
-        </form>
-      )}
+      <form action={askReview} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3.5 ring-1 ring-white/10">
+        <input type="hidden" name="id" value={c.id} />
+        <Icon name="star" className="h-5 w-5 shrink-0 text-amber-300" />
+        <div className="min-w-0 flex-1 text-sm">
+          <div className="font-medium">Ask for a review</div>
+          <div className="truncate text-xs text-white/50">{review.ok ? `Sends a review link by ${review.channel}` : review.reason}</div>
+        </div>
+        <div className="w-24">
+          <SubmitButton variant="glass" className="py-2.5 text-sm" disabled={!review.ok}>
+            Send
+          </SubmitButton>
+        </div>
+      </form>
 
       {recent.length > 0 && (
         <div>

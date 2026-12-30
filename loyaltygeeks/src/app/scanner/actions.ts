@@ -73,7 +73,7 @@ export async function chooseLocation(fd: FormData) {
   back(next.startsWith("/scanner") ? next : "/scanner", `Working at ${loc.name}`);
 }
 
-/** Staff add a purchase: points for the amount (plus any tier bonus), with an optional receipt photo. */
+/** Staff add a purchase: points for the amount (plus any tier bonus), with an optional receipt photo. Then back to scanning. */
 export async function addPurchase(fd: FormData) {
   const id = str(fd, "id");
   const here = `/scanner/c/${id}`;
@@ -85,10 +85,10 @@ export async function addPurchase(fd: FormData) {
   } catch (e) {
     back(here, errMsg(e), "error");
   }
-  back(`${here}?ask=1`, msg);
+  back(`/scanner?done=${id}`, msg);
 }
 
-/** One-tap visit check-in. */
+/** One-tap visit check-in, then back to scanning. */
 export async function checkIn(fd: FormData) {
   const id = str(fd, "id");
   const here = `/scanner/c/${id}`;
@@ -100,7 +100,7 @@ export async function checkIn(fd: FormData) {
   } catch (e) {
     back(here, errMsg(e), "error");
   }
-  back(`${here}?ask=1`, msg);
+  back(`/scanner?done=${id}`, msg);
 }
 
 /** Staff redeem a reward (from the rewards menu, or the standard money-off reward). */
@@ -207,7 +207,7 @@ export async function spendCredit(fd: FormData) {
 /** Text (or email) the customer a review link. */
 export async function askReview(fd: FormData) {
   const id = str(fd, "id");
-  const here = `/scanner/c/${id}`;
+  const here = str(fd, "from") === "scan" ? `/scanner?done=${id}` : `/scanner/c/${id}`;
   const { actor } = await scannerContext(here);
   let msg = "";
   try {

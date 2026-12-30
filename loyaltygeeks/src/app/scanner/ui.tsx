@@ -306,6 +306,18 @@ function ToastOnce({ msg, error }: ToastProps) {
   );
 }
 
+/**
+ * Buzzes once for a finished sale and tidies the address, so a refresh (or the copy the phone
+ * keeps for offline use) is the plain scan page and not this customer.
+ */
+export function SaleDone() {
+  useEffect(() => {
+    buzz("success");
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, []);
+  return null;
+}
+
 /** Segmented control that switches between panels without a page load. */
 export function Panels({ tabs, initial, children }: { tabs: { key: string; label: string; icon: IconName }[]; initial?: string; children: Record<string, ReactNode> }) {
   const [active, setActive] = useState(initial && children[initial] ? initial : tabs[0]!.key);
@@ -423,6 +435,20 @@ function pointsFor(amount: string, r: PointsRules) {
   return r.bonusPct > 0 ? Math.floor((base * (100 + r.bonusPct)) / 100) : base;
 }
 
+/** After saving offline from a customer's card: show the message for a moment, then go back to scanning. */
+function useBackToScanning(saved: boolean) {
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(async () => {
+      const home = `${basePath()}/scanner`;
+      // With no connection the page has to come from the phone's saved copy, so stay put if there isn't one.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load, so the saved copy can answer it offline
+      if (navigator.onLine || ("caches" in window && (await caches.match(home)))) window.location.assign(home);
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [saved]);
+}
+
 /** When the phone is offline, save the scan for later instead of submitting. Returns true if it queued. */
 async function queueIfOffline(e: FormEvent<HTMLFormElement>, scan: Omit<QueuedScan, "clientRef" | "at">) {
   if (navigator.onLine) return false;
@@ -452,6 +478,7 @@ export function PurchaseForm({
   const [receipt, setReceipt] = useState<string | null>(null);
   const [queued, setQueued] = useState<string | null>(null);
   const preview = pointsFor(amount, rules);
+  useBackToScanning(!!queued);
 
   return (
     <form
@@ -524,6 +551,7 @@ export function CheckInForm({
   clientRef: string;
 }) {
   const [queued, setQueued] = useState(false);
+  useBackToScanning(queued);
   return (
     <form
       action={action}
@@ -558,6 +586,13 @@ export function OfflineScan({ customerId, onDone, currency }: { customerId: stri
   const [done, setDone] = useState<string | null>(null);
   const label = `Card ${customerId.slice(0, 4).toUpperCase()}`;
   const cents = Math.round(Number(amount.replace(/[$₹,\s]/g, "")) * 100);
+
+  // Straight on to the next card; the button is there for anyone quicker.
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(onDone, 2000);
+    return () => clearTimeout(t);
+  }, [done, onDone]);
 
   const save = async (kind: "purchase" | "visit") => {
     await enqueue({ kind, customerId, label, amountCents: kind === "purchase" ? cents : undefined, receipt: kind === "purchase" ? receipt : null });
