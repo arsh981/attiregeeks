@@ -51,11 +51,20 @@ public class ScanCardActivity extends Activity {
         input = findViewById(R.id.member);
         status = findViewById(R.id.status);
         input.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_DONE || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+            if (actionId == EditorInfo.IME_ACTION_DONE || (event != null && isEndKey(event.getKeyCode()))) {
                 submit(input.getText().toString());
                 return true;
             }
             return false;
+        });
+        // A scanner set up without an Enter suffix: send once the burst of keys stops.
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void afterTextChanged(android.text.Editable text) {
+                idle.removeCallbacksAndMessages(null);
+                if (text.length() >= 8) idle.postDelayed(() -> submit(input.getText().toString()), 600);
+            }
         });
         findViewById(R.id.add).setOnClickListener(v -> submit(input.getText().toString()));
         findViewById(R.id.cancel).setOnClickListener(v -> finish());
@@ -76,8 +85,16 @@ public class ScanCardActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        idle.removeCallbacksAndMessages(null);
         work.shutdownNow();
         super.onDestroy();
+    }
+
+    private final android.os.Handler idle = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Scanners end a scan with Enter by default; some are set to keypad Enter or Tab. */
+    private static boolean isEndKey(int code) {
+        return code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_TAB;
     }
 
     /** Keyboard-style scanners: collect characters until Enter, even if the text box lost focus. */
@@ -85,7 +102,7 @@ public class ScanCardActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (input.hasFocus()) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            if (e.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
+            if (isEndKey(e.getKeyCode())) {
                 submit(typed.toString());
                 typed.setLength(0);
                 return true;
@@ -100,6 +117,7 @@ public class ScanCardActivity extends Activity {
     }
 
     private void submit(String raw) {
+        idle.removeCallbacksAndMessages(null);
         if (busy || raw == null || raw.trim().isEmpty()) return;
         String code = raw.trim();
         if (!CardScan.looksLikeCard(code)) {

@@ -45,3 +45,7 @@ connected to a LoyaltyGeeks location:
 4. Pay with a test card: points arrive on the card within seconds.
 
 Local build: `./gradlew assembleDebug` (needs the Android SDK).
+
+## Store scanner: Zebra DS2208 (USB, corded)
+
+The stores use a Zebra DS2208, a 2D imager, so it reads both barcode and QR cards. It types each scan as keyboard input over USB. Expect staff to tap the **LoyaltyGeeks** button on Register's pay screen and scan there; whether Register also broadcasts its scans to the background listener has to be checked on a Station Duo. The scan screen accepts Enter, keypad Enter or Tab after a scan, and sends on its own after a short pause if the scanner adds nothing. If the scanner was reset, Zebra's DS2208 guide has the "Add Enter key" barcode to scan.
