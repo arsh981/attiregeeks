@@ -1,14 +1,16 @@
 import "server-only";
 import { after } from "next/server";
+import { sendOrderToClover } from "./clover-orders";
 import { pushNewOrder } from "./order-push";
 
 /**
- * An online order is ready to be made: placed with pay at pickup, or paid by card. Never called
- * for an order still waiting for payment. The customer's order must go through whatever happens
- * here, so this never throws, and the work runs once they have their answer.
+ * Call once when an online order is ready to be made: placed with pay at pickup, or paid by card.
+ * Never for an order still waiting for payment. The customer's order must go through whatever
+ * happens here, so this never throws, and each job runs on its own after they have their answer.
  */
 export function newOnlineOrder(orderId: string) {
-  later("push", () => pushNewOrder(orderId));
+  later("notifying staff", () => pushNewOrder(orderId));
+  later("sending to Clover", () => sendOrderToClover(orderId));
 }
 
 function later(what: string, job: () => Promise<unknown>) {

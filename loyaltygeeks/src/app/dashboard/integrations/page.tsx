@@ -4,7 +4,7 @@ import { Badge, Button, Card, Flash, Input, PageHeader } from "@/components/ui";
 import { getLocations } from "@/server/queries";
 import { appUrl } from "@/server/messaging";
 import { cloverCallbackUrl, cloverConfig, cloverStats, getCloverConnections } from "@/server/clover";
-import { disconnectCloverAction } from "./actions";
+import { disconnectCloverAction, setOrdersToClover } from "./actions";
 
 /** POS integrations: link each location to its Clover account so sales earn points by themselves. */
 export default async function IntegrationsPage({ searchParams }: PageProps<"/dashboard/integrations">) {
@@ -44,6 +44,14 @@ export default async function IntegrationsPage({ searchParams }: PageProps<"/das
                             : "Not linked to Clover"}
                         </div>
                         {c?.lastError && <div className="mt-1 text-xs text-red-600">Last problem: {c.lastError}</div>}
+                        {c && (
+                          <form action={setOrdersToClover} className="mt-2 flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="locationId" value={l.id} />
+                            <input type="hidden" name="on" value={l.ordersToClover ? "" : "on"} />
+                            <Badge tone={l.ordersToClover ? "green" : "gray"}>{l.ordersToClover ? "Online orders go to Clover" : "Online orders stay in the dashboard"}</Badge>
+                            <Button variant="secondary">{l.ordersToClover ? "Stop sending" : "Send online orders to Clover"}</Button>
+                          </form>
+                        )}
                       </div>
                       {c ? (
                         <form action={disconnectCloverAction}>
@@ -73,6 +81,15 @@ export default async function IntegrationsPage({ searchParams }: PageProps<"/das
               <li>Refunds on Clover take the points back. Adding the customer after payment still works.</li>
             </ol>
           </Card>
+
+          <Card title="Online orders on Clover">
+            <ul className="list-disc space-y-2 pl-5 text-sm text-slate-600">
+              <li>Switch it on for a location and each new online order also appears on that store&apos;s Clover and goes to its order printer. Orders paid by card are sent once they&apos;re paid.</li>
+              <li>Orders paid online show $0 on Clover and say PAID ONLINE, so nobody is charged twice. For pay at pickup, take the payment on Clover.</li>
+              <li>Points and sales are counted once, on the online order. Mark orders ready or cancel them on Orders &amp; POS; cancelling there takes an unpaid order off Clover.</li>
+              <li>If you connected Clover before this was added, uninstall LoyaltyGeeks in Clover, install it again and connect again, so Clover lets us add orders.</li>
+            </ul>
+          </Card>
         </div>
 
         <div className="space-y-4">
@@ -88,7 +105,7 @@ export default async function IntegrationsPage({ searchParams }: PageProps<"/das
               <div className="space-y-2 text-xs text-slate-600">
                 <p>
                   In the Clover developer dashboard, create one app with permissions Read customers, Read orders, Read payments,
-                  Read merchant and Read inventory (for menu import).
+                  Read merchant, Read inventory (for menu import) and Write orders (for sending online orders).
                   Set its Site URL to:
                 </p>
                 <Input readOnly value={cloverCallbackUrl()} className="font-mono text-xs" aria-label="Clover site URL" />

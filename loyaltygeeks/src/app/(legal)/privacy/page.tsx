@@ -38,10 +38,11 @@ export default function PrivacyPage() {
       <p>
         If a business connects its Clover POS, LoyaltyGeeks reads that merchant&apos;s orders, payments, customers, merchant name
         and, when the business asks to import its menu, items, categories and modifiers
-        through Clover&apos;s API, with the read permissions the business approves. We use this only to give customers attached to a
+        through Clover&apos;s API, with the permissions the business approves. We use this only to give customers attached to a
         sale their loyalty points, take points back on refunds, show those sales in the business&apos;s dashboard, and copy the menu to
-        its online ordering page. We never
-        change data in Clover and never see full card numbers. Access tokens are stored encrypted, and the business can disconnect at
+        its online ordering page. If the business
+        switches it on, we also add its online orders to Clover, with the customer&apos;s name, phone number and order note, and remove
+        them there when they are cancelled. We change nothing else in Clover and never see full card numbers. Access tokens are stored encrypted, and the business can disconnect at
         any time from Dashboard &gt; POS integrations or by uninstalling the app in Clover.
       </p>
 

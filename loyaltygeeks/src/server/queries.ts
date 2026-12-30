@@ -99,11 +99,20 @@ export async function getOverview(auth: AuthContext) {
 export async function getOrders(auth: AuthContext, opts: { locationId?: string; active?: boolean; limit?: number } = {}) {
   const locationId = auth.locationScope ?? opts.locationId;
   const rows = await db
-    .select({ order: schema.orders, location: schema.locations.name, customer: schema.customers, delivery: schema.deliveries })
+    .select({
+      order: schema.orders,
+      location: schema.locations.name,
+      customer: schema.customers,
+      delivery: schema.deliveries,
+      clover: schema.cloverSentOrders,
+      // Should this order be on Clover? (switched on, and Clover is connected)
+      toClover: sql<boolean>`(${schema.locations.ordersToClover} and ${schema.orders.channel} = 'online' and exists (select 1 from ${schema.cloverConnections} where ${schema.cloverConnections.locationId} = ${schema.locations.id}))`,
+    })
     .from(schema.orders)
     .innerJoin(schema.locations, eq(schema.locations.id, schema.orders.locationId))
     .leftJoin(schema.customers, eq(schema.customers.id, schema.orders.customerId))
     .leftJoin(schema.deliveries, eq(schema.deliveries.orderId, schema.orders.id))
+    .leftJoin(schema.cloverSentOrders, eq(schema.cloverSentOrders.orderId, schema.orders.id))
     .where(
       and(
         eq(schema.orders.orgId, auth.org.id),

@@ -10,6 +10,7 @@ import { parseOptions } from "@/lib/menu-options";
 import type { MenuPhoto } from "@/lib/menu-photo";
 import { cleanHours, DAYS, TIME_ZONES } from "@/lib/hours";
 import { bookDriver, cancelDriver, markOutForDelivery } from "@/server/deliveries";
+import { cancelOnClover, sendOrderToClover } from "@/server/clover-orders";
 import { addMember } from "@/server/team";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
@@ -31,6 +32,7 @@ export async function updateOrderStatus(fd: FormData) {
   const status = str(fd, "status") as OrderStatus;
   let refunded = false;
   let driver: string | null = null;
+  let clover: string | null = null;
   try {
     const [o] = await db
       .select({ locationId: schema.orders.locationId })
@@ -43,11 +45,31 @@ export async function updateOrderStatus(fd: FormData) {
     if (status === "preparing") driver = await bookDriver(auth.org.id, str(fd, "orderId"));
     if (status === "cancelled") driver = await cancelDriver(auth.org.id, str(fd, "orderId"));
     if (status === "cancelled" && (await refundOrder(str(fd, "orderId")))) refunded = true;
+    if (status === "cancelled") clover = await cancelOnClover(str(fd, "orderId"));
   } catch (e) {
     back("/dashboard/orders", errMsg(e), "error");
   }
   const done = refunded ? "Order cancelled and refunded to the customer's card" : `Order marked ${status}`;
-  back("/dashboard/orders", driver ? `${done}. ${driver}` : done);
+  back("/dashboard/orders", [done, driver, clover].filter(Boolean).join(". "));
+}
+
+/** Send an online order to Clover (again), or print it there once more. */
+export async function sendToClover(fd: FormData) {
+  const auth = await requireAuth();
+  const orderId = str(fd, "orderId");
+  let msg: string | null = null;
+  try {
+    const [o] = await db
+      .select({ locationId: schema.orders.locationId })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.orgId, auth.org.id)));
+    if (!o) throw new Error("Order not found");
+    assertLocationAccess(auth, o.locationId);
+    msg = await sendOrderToClover(orderId, { staff: true });
+  } catch (e) {
+    back("/dashboard/orders", errMsg(e), "error");
+  }
+  back("/dashboard/orders", msg ?? "This order is already being sent to Clover");
 }
 
 /** Delivery buttons on an order: book a driver (again), deliver it ourselves, or say our driver has left. */

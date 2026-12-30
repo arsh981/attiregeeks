@@ -1,6 +1,6 @@
 {
-  "id": "3084aac3-8790-4a50-87f4-7ae753b87d93",
-  "prevId": "7cc7bc1d-c3f3-41c0-b07b-c9936362e841",
+  "id": "10fa26c9-1fd7-49ec-a268-8d77055400ad",
+  "prevId": "2d8afebf-f65c-4f1b-9961-7cf0beabbf8d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -866,6 +866,100 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.clover_sent_orders": {
+      "name": "clover_sent_orders",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "merchant_id": {
+          "name": "merchant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "clover_order_id": {
+          "name": "clover_order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'sending'"
+        },
+        "printed": {
+          "name": "printed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "clover_sent_orders_clover": {
+          "name": "clover_sent_orders_clover",
+          "columns": [
+            {
+              "expression": "merchant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "clover_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "clover_sent_orders_order_id_orders_id_fk": {
+          "name": "clover_sent_orders_order_id_orders_id_fk",
+          "tableFrom": "clover_sent_orders",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.courier_connections": {
       "name": "courier_connections",
       "schema": "",
@@ -1649,6 +1743,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "orders_to_clover": {
+          "name": "orders_to_clover",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
