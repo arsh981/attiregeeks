@@ -7,7 +7,7 @@ import { addressLine, COURIERS, type Courier } from "@/lib/delivery";
 import { syncDeliveries } from "@/server/deliveries";
 import { getLocations, getOrders } from "@/server/queries";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
-import { deliveryStep, inStoreSale, updateOrderStatus } from "../actions";
+import { deliveryStep, inStoreSale, sendToClover, updateOrderStatus } from "../actions";
 import { StatusBadge } from "./status";
 import { AutoRefresh } from "@/components/auto-refresh";
 
@@ -91,6 +91,34 @@ function DeliveryBox({ d, started, currency }: { d: Delivery; started: boolean; 
   );
 }
 
+type Clover = Awaited<ReturnType<typeof getOrders>>[number]["clover"];
+
+/** Whether the order is on the store's Clover, and a button when it isn't or didn't print. */
+function CloverLine({ orderId, c }: { orderId: string; c: Clover }) {
+  const info =
+    c?.status === "sent"
+      ? { label: c.printed ? "On Clover, sent to the printer" : "On Clover, not printed", tone: c.error ? ("amber" as const) : ("green" as const), button: "Print again" }
+      : c?.status === "sending"
+        ? { label: "Sending to Clover…", tone: "amber" as const, button: null }
+        : c?.status === "unsure"
+          ? { label: "Clover not confirmed", tone: "red" as const, button: "It isn't there, send again" }
+          : { label: "Not on Clover", tone: "red" as const, button: "Send to Clover" };
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <Badge tone={info.tone}>{info.label}</Badge>
+      {c?.error && <span className="text-red-700">{c.error}</span>}
+      {/* A send that hung can be tried again after 2 minutes, so its button comes back with the next refresh. */}
+      {(info.button || isStuck(c)) && (
+        <form action={sendToClover}>
+          <input type="hidden" name="orderId" value={orderId} />
+          <Button variant="secondary">{info.button ?? "Send again"}</Button>
+        </form>
+      )}
+    </div>
+  );
+}
+const isStuck = (c: Clover) => c?.status === "sending" && c.updatedAt.getTime() < Date.now() - 120_000;
+
 export default async function OrdersPage({ searchParams }: PageProps<"/dashboard/orders">) {
   const auth = await requireAuth();
   const sp = await searchParams;
@@ -130,7 +158,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
         <div className="space-y-4 lg:col-span-2">
           <h2 className="text-2xl">Open orders ({active.length})</h2>
           {active.length === 0 && <Empty>No open orders right now.</Empty>}
-          {active.map(({ order, location, customer, items, delivery }) => (
+          {active.map(({ order, location, customer, items, delivery, clover, toClover }) => (
             <Card key={order.id}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -164,6 +192,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/dashboard
                 <p className="mt-2 text-sm text-emerald-700">Reward applied: −{formatMoney(order.discountCents, auth.org.currency)}</p>
               )}
               {delivery && <DeliveryBox d={delivery} started={order.status !== "received"} currency={auth.org.currency} />}
+              {toClover && <CloverLine orderId={order.id} c={clover} />}
               <div className="mt-3 flex gap-2">
                 {NEXT[order.status] && (
                   <form action={updateOrderStatus}>

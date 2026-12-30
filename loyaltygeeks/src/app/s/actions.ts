@@ -7,6 +7,7 @@ import { cleanAddress } from "@/lib/delivery";
 import { errMsg } from "@/lib/forms";
 import { formatMoney } from "@/lib/loyalty";
 import { customerQuote, deliveryOffered } from "@/server/deliveries";
+import { newOnlineOrder } from "@/server/new-online-order";
 import { placeOrder, setOrderStatus } from "@/server/orders";
 import { canTakeCardPayments, createOrderCheckout } from "@/server/payments";
 import { findLocation, findOrg } from "@/server/store-links";
@@ -139,7 +140,7 @@ export async function checkout(_prev: CheckoutState, fd: FormData): Promise<Chec
         await setOrderStatus(row.org.id, order.id, "cancelled");
         throw e;
       }
-    }
+    } else newOnlineOrder(order.id);
   } catch (e) {
     return { error: errMsg(e) };
   }
