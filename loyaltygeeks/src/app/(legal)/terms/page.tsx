@@ -42,7 +42,8 @@ export default function TermsPage() {
       <h2>Plans and billing</h2>
       <p>
         Paid plans are billed in advance through Stripe and renew until cancelled. Trials end on the date shown in your dashboard.
-        You can cancel at any time; access continues until the end of the paid period.
+        You can cancel at any time; access continues until the end of the paid period. Businesses that connect their Clover account
+        use LoyaltyGeeks free of charge, and any paid plan they had is cancelled when they connect.
       </p>
 
       <h2>Acceptable use</h2>

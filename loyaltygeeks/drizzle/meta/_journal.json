@@ -85,6 +85,104 @@
       "when": 1797890000000,
       "tag": "0011_card_barcode",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797900000000,
+      "tag": "0012_points_value",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798020000000,
+      "tag": "0013_free_via_clover",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798006000000,
+      "tag": "0014_deleted_businesses",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798008000000,
+      "tag": "0015_free_via_clover_catch_up",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798177518297,
+      "tag": "0016_loyalty_extras",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798438637258,
+      "tag": "0017_usage_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798524012080,
+      "tag": "0018_restaurant_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798526998863,
+      "tag": "0019_courier_account_per_location",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798527758108,
+      "tag": "0020_stripe_account_per_location",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798529034799,
+      "tag": "0021_menu_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798531733314,
+      "tag": "0022_old_store_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798531793314,
+      "tag": "0023_links_from_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798587138833,
+      "tag": "0024_orders_to_clover",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798591370657,
+      "tag": "0025_order_alerts",
+      "breakpoints": true
     }
   ]
 }

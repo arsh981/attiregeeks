@@ -44,14 +44,14 @@ export default async function GiftCardsPage({ searchParams }: PageProps<"/dashbo
       <Flash {...flash} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Gift cards sold" value={formatMoney(totals.soldCents, auth.org.currency)} hint={`${totals.cards} cards`} icon="card" />
-        <Stat label="Unspent gift card balance" value={formatMoney(totals.outstandingCents, auth.org.currency)} hint="What customers can still spend" icon="wallet" tone="amber" />
-        <Stat label="Store credit owed" value={formatMoney(totals.creditCents, auth.org.currency)} hint={`${totals.creditCustomers} customers`} icon="coins" tone="green" />
+        <Stat label="Unspent gift card balance" value={formatMoney(totals.outstandingCents, auth.org.currency)} hint="What customers can still spend" icon="wallet" />
+        <Stat label="Store credit owed" value={formatMoney(totals.creditCents, auth.org.currency)} hint={`${totals.creditCustomers} customers`} icon="coins" />
         <Stat
           label="Redeemed so far"
           value={formatMoney(Math.max(0, totals.soldCents - totals.outstandingCents), auth.org.currency)}
           hint="Gift card money already used"
           icon="check"
-          tone="sky"
+         
         />
       </div>
 

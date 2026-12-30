@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
+import { PendingButton } from "@/components/pending-button";
 import { db, schema } from "@/db";
 import { submitFeedback } from "./actions";
 
@@ -12,7 +13,7 @@ export default async function ReviewLanding({ params, searchParams }: PageProps<
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.reviewRequests.orgId))
     .innerJoin(schema.customers, eq(schema.customers.id, schema.reviewRequests.customerId))
     .leftJoin(schema.locations, eq(schema.locations.id, schema.reviewRequests.locationId))
-    .where(eq(schema.reviewRequests.token, token));
+    .where(and(eq(schema.reviewRequests.token, token), isNull(schema.organizations.deletedAt)));
   if (!row) notFound();
   const googleUrl = row.loc?.googleReviewUrl ?? row.org.googleReviewUrl;
   const done = !!row.req.respondedAt || sp.done === "1";
@@ -45,7 +46,7 @@ export default async function ReviewLanding({ params, searchParams }: PageProps<
                 placeholder="Tell us more (optional)"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-              <button className="w-full rounded-lg bg-brand-600 py-2.5 font-medium text-white">Send feedback</button>
+              <PendingButton className="w-full rounded-lg bg-brand-600 py-2.5 font-medium text-white">Send feedback</PendingButton>
             </form>
           </>
         )}

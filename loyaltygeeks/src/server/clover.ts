@@ -1,7 +1,6 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { tierFor } from "@/lib/loyalty";
 import {
   cloverHosts,
   cloverOrderPoints,
@@ -13,10 +12,14 @@ import {
   type CloverRegion,
   parseCardScan,
 } from "@/lib/clover";
+import type { CloverItem } from "@/lib/menu-import";
 import { applyPoints, recordVisit, upsertCustomer } from "./customers";
-import { orgHasAccess } from "./platform";
+import { afterPurchase, undoPurchaseBonuses } from "./extras";
+import { earnBonusPct } from "./features";
+import { orgHasAccess, setFreeViaClover } from "./platform";
 import { appUrl } from "./messaging";
 import { findCustomerByMember, memberNumber } from "./wallet";
+import { isOurCloverOrder } from "./clover-orders";
 
 /**
  * Clover POS: a business connects each location to its Clover merchant account, and every
@@ -87,56 +90,101 @@ type TokenResponse = {
   refresh_token_expiration?: number;
 };
 
+/** Clover asks every caller to say who it is (required since April 2026). */
+const USER_AGENT = "LoyaltyGeeks/1.0";
+
 const fromUnix = (s?: number) => (s ? new Date(s * 1000) : null);
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "user-agent": USER_AGENT }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error(`Clover ${new URL(url).pathname} failed (${res.status})`);
   return (await res.json()) as T;
 }
 
-/** Swap the one-time code from the Clover redirect for tokens and link the merchant to a location. */
-export async function connectClover(input: { orgId: string; locationId: string; merchantId: string; code: string }) {
+/** What Clover tells us about a merchant, used to pre-fill sign-up for merchants new to LoyaltyGeeks. */
+export type CloverMerchantInfo = {
+  name: string | null;
+  ownerName: string | null;
+  email: string | null;
+  phone: string | null;
+  city: string | null;
+};
+
+/** Tokens for a merchant who approved the app, not yet linked to a location. */
+export type CloverGrant = {
+  merchantId: string;
+  accessToken: string;
+  accessTokenExpiresAt: number | null;
+  refreshToken: string | null;
+  refreshTokenExpiresAt: number | null;
+  merchant: CloverMerchantInfo;
+};
+
+const validMerchantId = (id: string) => /^[A-Z0-9]{6,20}$/i.test(id);
+
+/** Swap the one-time code from the Clover redirect for tokens, and read the merchant's details. */
+export async function exchangeCloverCode(merchantId: string, code: string): Promise<CloverGrant> {
   const c = cloverConfig();
   if (!c) throw new Error("Clover isn't set up on this platform yet");
-  if (!/^[A-Z0-9]{6,20}$/i.test(input.merchantId)) throw new Error("Clover sent an unexpected merchant ID");
+  if (!validMerchantId(merchantId)) throw new Error("Clover sent an unexpected merchant ID");
+  const t = await postJson<TokenResponse>(`${c.api}/oauth/v2/token`, { client_id: c.appId, client_secret: c.appSecret, code });
+  if (!t.access_token) throw new Error("Clover didn't return an access token");
+
+  const merchant: CloverMerchantInfo = { name: null, ownerName: null, email: null, phone: null, city: null };
+  try {
+    const m = (await cloverGetWith(c.api, t.access_token, `/v3/merchants/${merchantId}?expand=owner,address`)) as {
+      name?: string;
+      phoneNumber?: string;
+      owner?: { name?: string; email?: string };
+      address?: { city?: string };
+    };
+    merchant.name = m.name?.trim() || null;
+    merchant.phone = m.phoneNumber?.trim() || null;
+    merchant.ownerName = m.owner?.name?.trim() || null;
+    merchant.email = m.owner?.email?.trim() || null;
+    merchant.city = m.address?.city?.trim() || null;
+  } catch {
+    // Details are only for display and pre-filling forms.
+  }
+  return {
+    merchantId,
+    accessToken: t.access_token,
+    accessTokenExpiresAt: t.access_token_expiration ?? null,
+    refreshToken: t.refresh_token ?? null,
+    refreshTokenExpiresAt: t.refresh_token_expiration ?? null,
+    merchant,
+  };
+}
+
+/** Link an approved Clover merchant to one of the business's locations (one Clover account per location). */
+export async function saveCloverConnection(input: { orgId: string; locationId: string; grant: CloverGrant }) {
+  const { grant } = input;
   const [loc] = await db
     .select()
     .from(schema.locations)
     .where(and(eq(schema.locations.id, input.locationId), eq(schema.locations.orgId, input.orgId)));
   if (!loc) throw new Error("Location not found");
-  const [taken] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.merchantId, input.merchantId));
+  // A deleted business doesn't hold on to its Clover account.
+  const [taken] = await db
+    .select({ locationId: schema.cloverConnections.locationId })
+    .from(schema.cloverConnections)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.cloverConnections.orgId))
+    .where(and(eq(schema.cloverConnections.merchantId, grant.merchantId), isNull(schema.organizations.deletedAt)));
   if (taken && taken.locationId !== loc.id) {
     throw new Error("That Clover account is already linked to another location. Disconnect it there first.");
   }
-
-  const t = await postJson<TokenResponse>(`${c.api}/oauth/v2/token`, {
-    client_id: c.appId,
-    client_secret: c.appSecret,
-    code: input.code,
-  });
-  if (!t.access_token) throw new Error("Clover didn't return an access token");
-
-  let merchantName: string | null = null;
-  try {
-    const m = (await cloverGetWith(c.api, t.access_token, `/v3/merchants/${input.merchantId}`)) as { name?: string };
-    merchantName = m.name ?? null;
-  } catch {
-    // Name is only for display.
-  }
-
   const values = {
     orgId: input.orgId,
     locationId: loc.id,
-    merchantId: input.merchantId,
-    merchantName,
-    accessToken: await sealToken(t.access_token),
-    accessTokenExpiresAt: fromUnix(t.access_token_expiration),
-    refreshToken: t.refresh_token ? await sealToken(t.refresh_token) : null,
-    refreshTokenExpiresAt: fromUnix(t.refresh_token_expiration),
+    merchantId: grant.merchantId,
+    merchantName: grant.merchant.name,
+    accessToken: await sealToken(grant.accessToken),
+    accessTokenExpiresAt: fromUnix(grant.accessTokenExpiresAt ?? undefined),
+    refreshToken: grant.refreshToken ? await sealToken(grant.refreshToken) : null,
+    refreshTokenExpiresAt: fromUnix(grant.refreshTokenExpiresAt ?? undefined),
     lastError: null,
   };
-  return db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
     // One Clover account per location: replace whatever was linked here before.
     await tx.delete(schema.cloverConnections).where(eq(schema.cloverConnections.locationId, loc.id));
     const [row] = await tx
@@ -146,7 +194,59 @@ export async function connectClover(input: { orgId: string; locationId: string; 
       .returning();
     return row;
   });
+  // Clover businesses use LoyaltyGeeks free, including ones already on a paid plan.
+  await setFreeViaClover(input.orgId);
+  return row;
 }
+
+/** Swap the one-time code from the Clover redirect for tokens and link the merchant to a location. */
+export async function connectClover(input: { orgId: string; locationId: string; merchantId: string; code: string }) {
+  if (!validMerchantId(input.merchantId)) throw new Error("Clover sent an unexpected merchant ID");
+  const [loc] = await db
+    .select()
+    .from(schema.locations)
+    .where(and(eq(schema.locations.id, input.locationId), eq(schema.locations.orgId, input.orgId)));
+  if (!loc) throw new Error("Location not found");
+  const [taken] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.merchantId, input.merchantId));
+  if (taken && taken.locationId !== loc.id) {
+    throw new Error("That Clover account is already linked to another location. Disconnect it there first.");
+  }
+  const grant = await exchangeCloverCode(input.merchantId, input.code);
+  return saveCloverConnection({ orgId: input.orgId, locationId: loc.id, grant });
+}
+
+// ---------- Installs from Clover by merchants new to LoyaltyGeeks ----------
+
+/**
+ * A merchant who installed the app from Clover but has no LoyaltyGeeks login yet: their
+ * approved grant waits in an encrypted cookie while they sign up (pre-filled from Clover)
+ * or log in, then it's linked to their location.
+ */
+export const CLOVER_PENDING_COOKIE = "lg_clover_pending";
+const PENDING_MINUTES = 30;
+
+export async function sealPendingGrant(grant: CloverGrant) {
+  return sealToken(JSON.stringify({ ...grant, exp: Date.now() + PENDING_MINUTES * 60_000 }));
+}
+
+export async function openPendingGrant(sealed: string | undefined | null): Promise<CloverGrant | null> {
+  if (!sealed) return null;
+  try {
+    const g = JSON.parse(await openToken(sealed)) as CloverGrant & { exp?: number };
+    if (!g.exp || g.exp < Date.now() || !validMerchantId(g.merchantId) || !g.accessToken) return null;
+    return g;
+  } catch {
+    return null;
+  }
+}
+
+export const pendingCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: PENDING_MINUTES * 60,
+};
 
 export async function disconnectClover(orgId: string, locationId: string) {
   await db
@@ -179,15 +279,60 @@ async function accessToken(conn: Connection): Promise<string> {
 }
 
 async function cloverGetWith(api: string, token: string, path: string): Promise<unknown> {
-  const res = await fetch(`${api}${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
-  if (!res.ok) throw new Error(`Clover GET ${path.split("?")[0]} failed (${res.status})`);
+  const res = await fetch(`${api}${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json", "user-agent": USER_AGENT } });
+  if (!res.ok) throw new CloverApiError(`Clover GET ${path.split("?")[0]} failed (${res.status})`, res.status);
   return res.json();
 }
 
-async function cloverGet(conn: Connection, path: string) {
+/** Clover answered with an error. 401 and 403 mean it won't let us read that (no permission, or disconnected). */
+export class CloverApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export async function cloverGet(conn: Connection, path: string) {
   const c = cloverConfig();
   if (!c) throw new Error("Clover isn't set up on this platform yet");
   return cloverGetWith(c.api, await accessToken(conn), path);
+}
+
+/** Change something on Clover. Throws CloverApiError when Clover says no; any other error means we can't be sure. */
+export async function cloverSend(conn: Connection, method: "POST" | "DELETE", path: string, body?: unknown): Promise<unknown> {
+  const c = cloverConfig();
+  if (!c) throw new Error("Clover isn't set up on this platform yet");
+  const token = await fresh(conn)
+    .then(accessToken)
+    .catch(() => {
+      // Nothing was sent, so this is a sure no.
+      throw new CloverApiError("Clover sign-in has run out. Connect Clover again on the POS integrations page", 0);
+    });
+  const res = await fetch(`${c.api}${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json",
+      "user-agent": USER_AGENT,
+      ...(body !== undefined && { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    const said = await res.text().catch(() => "");
+    console.error(`[clover] ${method} ${path} ${res.status}: ${said.slice(0, 300)}`);
+    throw new CloverApiError(`Clover ${method} ${path.split("/").at(-1)} failed (${res.status})`, res.status);
+  }
+  return res.json().catch(() => null);
+}
+
+/** The connection as it is now: refresh tokens only work once, and `conn` may still hold a used one. */
+async function fresh(conn: Connection): Promise<Connection> {
+  const [now] = await db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.id, conn.id));
+  return now ?? conn;
 }
 
 // ---------- Points ----------
@@ -250,9 +395,13 @@ export async function applyCloverOrder(input: {
     if (rec.customerId && rec.customerId !== customer.id && awarded > 0) {
       await takeBack(tx, org.id, rec.customerId, conn.locationId, order?.id ?? null, awarded, "Clover POS: moved to another customer");
       awarded = 0;
+      if (order) await undoPurchaseBonuses(tx, order.id);
+    } else if (order && earnable === 0) {
+      await undoPurchaseBonuses(tx, order.id);
     }
 
-    const bonusPct = order ? rec.tierBonusPct : (tierFor(customer.lifetimePoints, org.tiers).tier?.bonusPct ?? 0);
+    // Tier, VIP and double points as they were at the sale, so a later refund uses the same rate.
+    const bonusPct = order ? rec.tierBonusPct : await earnBonusPct(tx, org, customer);
     const target = cloverOrderPoints(earnable, org.pointsPerDollar, bonusPct);
     const diff = target - awarded;
 
@@ -311,6 +460,7 @@ export async function applyCloverOrder(input: {
         updatedAt: sql`now()`,
       })
       .where(eq(schema.cloverOrders.id, rec.id));
+    if (order && earnable > 0) await afterPurchase(tx, order.id);
     return { points: diff, customerId: customer.id, skipped: null };
   });
 }
@@ -323,7 +473,25 @@ async function takeBack(tx: Tx, orgId: string, customerId: string, locationId: s
     .where(eq(schema.customers.id, customerId))
     .for("update");
   const n = Math.min(points, Math.max(0, c?.balance ?? 0));
-  if (n > 0) await applyPoints(tx, { orgId, customerId, points: -n, type: "adjust", locationId, orderId, note });
+  if (n <= 0) return;
+  // Take back what the points were worth when given, even if the reward levels changed since.
+  const P = schema.pointsTransactions;
+  const [given] = orderId
+    ? await tx
+        .select({ rate: sql<number | null>`sum(${P.valueCents}) / nullif(sum(${P.points}), 0)` })
+        .from(P)
+        .where(and(eq(P.orderId, orderId), eq(P.type, "earn"), sql`${P.valueCents} is not null`))
+    : [];
+  await applyPoints(tx, {
+    orgId,
+    customerId,
+    points: -n,
+    type: "adjust",
+    locationId,
+    orderId,
+    note,
+    valueCents: given?.rate == null ? null : -n * given.rate,
+  });
 }
 
 type List<T> = { elements?: T[] };
@@ -334,7 +502,11 @@ export async function syncCloverOrder(conn: Connection, cloverOrderId: string) {
     payments?: List<CloverPayment>;
     refunds?: List<CloverMoney>;
     customers?: List<{ id: string }>;
+    externalReferenceId?: string | null;
+    note?: string | null;
   };
+  // An online order we put on Clover: its points and sale are already counted.
+  if (await isOurCloverOrder(conn, cloverOrderId, o)) return null;
   const earnable = earnableCents(o.payments?.elements ?? [], o.refunds?.elements ?? []);
   let contact: CloverContact | null = null;
   const cid = o.customers?.elements?.[0]?.id;
@@ -395,6 +567,29 @@ export async function handleCloverEvents(events: CloverEvent[]) {
   return { failed };
 }
 
+const ITEMS_PER_PAGE = 200;
+const MAX_ITEMS = 5000;
+
+/** Every item in a location's Clover inventory, with its categories and modifiers. Needs Clover's "Read inventory" permission. */
+export async function fetchCloverItems(conn: Connection): Promise<CloverItem[]> {
+  const c = cloverConfig();
+  if (!c) throw new Error("Clover isn't set up on this platform yet");
+  // One token for all pages: refresh tokens only work once, and `conn` would still hold the old one.
+  const token = await accessToken(conn);
+  const items: CloverItem[] = [];
+  for (let offset = 0; offset < MAX_ITEMS; offset += ITEMS_PER_PAGE) {
+    const page = (await cloverGetWith(
+      c.api,
+      token,
+      `/v3/merchants/${conn.merchantId}/items?expand=categories,modifierGroups.modifiers&limit=${ITEMS_PER_PAGE}&offset=${offset}`,
+    )) as { elements?: CloverItem[] };
+    const got = page.elements ?? [];
+    items.push(...got);
+    if (got.length < ITEMS_PER_PAGE) return items;
+  }
+  throw new Error(`That Clover account has more than ${MAX_ITEMS.toLocaleString("en-US")} items, which is too many to import`);
+}
+
 export async function getCloverConnections(orgId: string) {
   return db.select().from(schema.cloverConnections).where(eq(schema.cloverConnections.orgId, orgId));
 }
@@ -414,7 +609,7 @@ export async function cloverStats(orgId: string) {
 
 // ---------- Card scans from the LoyaltyGeeks app on Clover devices ----------
 
-async function cloverSend(api: string, token: string, path: string, body: unknown): Promise<unknown> {
+async function scanPost(api: string, token: string, path: string, body: unknown): Promise<unknown> {
   const res = await fetch(`${api}${path}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, accept: "application/json", "content-type": "application/json" },
@@ -454,7 +649,7 @@ async function ensureCloverCustomer(
     if (id) return id;
   }
   const [first, ...rest] = (c.name ?? "").trim().split(/\s+/);
-  const created = (await cloverSend(api, token, base, {
+  const created = (await scanPost(api, token, base, {
     firstName: first || "Member",
     lastName: rest.join(" ") || c.member,
     ...(c.phone && { phoneNumbers: [{ phoneNumber: c.phone }] }),
@@ -511,7 +706,7 @@ export async function handleCloverScan(input: { merchantId: string; token: strin
       email: customer.email,
       member: memberNumber(customer.id),
     });
-    await cloverSend(c.api, input.token, `/v3/merchants/${input.merchantId}/orders/${input.orderId}`, {
+    await scanPost(c.api, input.token, `/v3/merchants/${input.merchantId}/orders/${input.orderId}`, {
       customers: [{ id: cloverCustomerId }],
     });
     attached = true;

@@ -14,6 +14,7 @@ import { markManualShipped, refreshFromPrintful, printfulExternalId, submitToPri
 import { registerPrintfulWebhook } from "@/server/printful";
 import { deleteReview, importJudgeMeCsv, setReviewPublished } from "@/server/reviews";
 import { removeSubscriber, syncAllToResend } from "@/server/subscribers";
+import { deleteProducts } from "@/server/delete-products";
 import { copyToPrintful, syncFromPrintful } from "@/server/printful-sync";
 
 export type ActionState = { ok?: string; error?: string } | null;
@@ -85,6 +86,7 @@ export async function copyToPrintfulAction(): Promise<ActionState> {
     const parts = [`Copied ${s.copied} products to Printful.`];
     if (s.left) parts.push(`${s.left} still to go: press the button again.`);
     else if (!s.failed.length) parts.push("All products are in Printful now.");
+    if (s.noLabel.length) parts.push(`Copied without the inside neck label, because Printful refused it: ${s.noLabel.join("; ")}.`);
     if (s.failed.length) parts.push(`Couldn't copy: ${s.failed.join("; ")}`);
     return s.failed.length && !s.copied ? { error: parts.join(" ") } : { ok: parts.join(" ") };
   } catch (e) {
@@ -135,6 +137,22 @@ export async function bulkProductsAction(form: FormData) {
     .set({ visible: op === "show", updatedAt: new Date() })
     .where(inArray(schema.products.id, ids));
   revalidatePath("/", "layout");
+}
+
+/** Delete products for good, from the shop and Printful. Called by DeleteProducts after the owner confirms. */
+export async function deleteProductsAction(input: string[]): Promise<ActionState> {
+  await requireAdmin();
+  const ids = z.array(z.string().min(1).max(64)).max(1000).parse(input);
+  try {
+    const r = await deleteProducts(ids);
+    revalidatePath("/", "layout");
+    const parts = [`Deleted ${r.deleted} product${r.deleted === 1 ? "" : "s"}.`];
+    if (r.kept.length) parts.push(`Not deleted: ${r.kept.join("; ")}.`);
+    if (r.left) parts.push(`${r.left} still to go: tick them and press Delete again.`);
+    return r.kept.length ? { error: parts.join(" ") } : { ok: parts.join(" ") };
+  } catch (e) {
+    return { error: msg(e) };
+  }
 }
 
 export async function importReviewsAction(_: ActionState, form: FormData): Promise<ActionState> {

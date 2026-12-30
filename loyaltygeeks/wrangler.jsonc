@@ -21,12 +21,16 @@
   // Same schedule as the old Vercel cron: 17:00 UTC daily.
   "triggers": { "crons": ["0 17 * * *"] },
   "observability": { "enabled": true },
-  // Plain settings. Secrets (DATABASE_URL, CRON_SECRET, API keys) are added in the
+  // Plain settings. Secrets (DATABASE_URL, API keys) are added in the
   // Cloudflare dashboard under Settings > Variables and Secrets, never here.
   "vars": {
     "BASE_PATH": "/loyalty",
     "APP_URL": "https://hub.attiregeeks.com/loyalty",
     "ALLOWED_ORIGINS": "hub.attiregeeks.com",
-    "HUB_URL": "https://hub.attiregeeks.com"
+    "HUB_URL": "https://hub.attiregeeks.com",
+    // Sender of every email. Its domain must be verified in Resend (RESEND_API_KEY is a secret).
+    "EMAIL_FROM_ADDRESS": "loyaltysupport@attiregeeks.com",
+    // Neon project whose compute and traffic are watched (needs the NEON_API_KEY secret). Not a secret itself.
+    "NEON_PROJECT_ID": "purple-bar-76245117"
   }
 }

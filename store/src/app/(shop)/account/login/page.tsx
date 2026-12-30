@@ -19,7 +19,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   if (await currentCustomer()) redirect(to);
   return (
     <AccountShell title="Log in">
-      {error && ERRORS[error] && <p className="mb-4 text-sm text-rose-300">{ERRORS[error]}</p>}
+      {error && ERRORS[error] && <p className="mb-4 text-sm text-red-700">{ERRORS[error]}</p>}
       {googleEnabled() && (
         <>
           <GoogleButton next={to} />
@@ -28,15 +28,15 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       )}
       <AuthForm action={signInAction} submit="Log in">
         <input type="hidden" name="next" value={to} />
-        <input name="email" type="email" required autoComplete="email" placeholder="Email" aria-label="Email" className="field-dark" />
-        <input name="password" type="password" required autoComplete="current-password" placeholder="Password" aria-label="Password" className="field-dark" />
-        <Link href="/account/forgot" className="self-end text-sm text-white/70 underline underline-offset-4 hover:text-white">
+        <input name="email" type="email" required autoComplete="email" placeholder="Email" aria-label="Email" className="shop-field" />
+        <input name="password" type="password" required autoComplete="current-password" placeholder="Password" aria-label="Password" className="shop-field" />
+        <Link href="/account/forgot" className="self-end text-sm text-mute underline underline-offset-4 hover:text-bark">
           Forgot your password?
         </Link>
       </AuthForm>
-      <p className="mt-6 text-center text-sm text-white/70">
+      <p className="mt-6 text-center text-sm text-mute">
         New here?{" "}
-        <Link href="/account/register" className="font-semibold text-neon-sky underline underline-offset-4">
+        <Link href="/account/register" className="font-semibold text-bark underline underline-offset-4">
           Create an account
         </Link>
       </p>

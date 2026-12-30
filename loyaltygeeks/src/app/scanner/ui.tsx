@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { cx } from "@/components/ui";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { buzz } from "./native";
-import { basePath, enqueue, listQueue, onQueueChange, removeQueued, syncQueue, type QueuedScan } from "./offline";
+import { basePath, enqueue, listQueue, onQueueChange, removeQueued, setPlace, syncQueue, type QueuedScan } from "./offline";
 
 // ---------- Connection ----------
 
@@ -48,13 +48,16 @@ function useQueue() {
  * Online/offline pill and the "waiting to sync" queue. Also installs the scanner's service
  * worker and sends queued scans whenever the connection comes back.
  */
-export function SyncStatus({ currency }: { currency?: string }) {
+export function SyncStatus({ currency, orgId, locationId }: { currency?: string; orgId: string; locationId: string }) {
   const online = useOnline();
   const queue = useQueue();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => setPlace({ orgId, locationId, currency }), [orgId, locationId, currency]);
+
+  // Again after a switch, so the page kept for offline use is the current business's.
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       const base = basePath();
@@ -63,7 +66,7 @@ export function SyncStatus({ currency }: { currency?: string }) {
         .then(() => precache(base))
         .catch(() => {});
     }
-  }, []);
+  }, [orgId, locationId]);
 
   useEffect(() => {
     if (!online) return;
@@ -121,7 +124,7 @@ export function SyncStatus({ currency }: { currency?: string }) {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">
-                      {q.kind === "visit" ? "Visit check-in" : `Purchase ${money(q.amountCents ?? 0, currency)}`} · {q.label ?? "Card"}
+                      {q.kind === "visit" ? "Visit check-in" : `Purchase ${money(q.amountCents ?? 0, q.currency ?? currency)}`} · {q.label ?? "Card"}
                     </div>
                     <div className={cx("truncate text-xs", q.error ? "text-red-300" : "text-white/50")}>
                       {q.error ?? `Saved ${new Date(q.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${q.receipt ? " · receipt photo" : ""}`}
@@ -139,10 +142,14 @@ export function SyncStatus({ currency }: { currency?: string }) {
           {online && waiting > 0 && (
             <button
               type="button"
-              onClick={() => void syncQueue().then(() => router.refresh())}
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void syncQueue().then(() => router.refresh()).catch(() => {}).finally(() => setBusy(false));
+              }}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3 text-sm font-semibold text-slate-900"
             >
-              <Icon name="refresh" className="h-4 w-4" /> Sync now
+              {busy ? <Spinner /> : <Icon name="refresh" className="h-4 w-4" />} {busy ? "Syncing…" : "Sync now"}
             </button>
           )}
         </Sheet>
@@ -263,8 +270,14 @@ export function Spinner({ className = "h-4 w-4" }: { className?: string }) {
   return <span className={cx("inline-block animate-spin rounded-full border-2 border-current border-r-transparent", className)} />;
 }
 
-/** Success / error banner that slides in, buzzes the phone and fades out. */
-export function Toast({ msg, error }: { msg?: string; error?: string }) {
+type ToastProps = { msg?: string; error?: string; id?: string };
+
+/** Success / error banner that slides in, buzzes the phone and fades out. A new `id` shows it again. */
+export function Toast(p: ToastProps) {
+  return <ToastOnce key={p.id ?? p.error ?? p.msg} {...p} />;
+}
+
+function ToastOnce({ msg, error }: ToastProps) {
   const [show, setShow] = useState(true);
   const text = error ?? msg;
   useEffect(() => {
@@ -479,7 +492,7 @@ export function PurchaseForm({
         </div>
         <div className="mt-2 flex items-center justify-between text-xs">
           <span className="text-white/50">
-            {rules.pointsPerDollar} pts per {currencySymbol(rules.currency)}1{rules.bonusPct > 0 && ` · +${rules.bonusPct}% tier bonus`}
+            {rules.pointsPerDollar} pts per {currencySymbol(rules.currency)}1{rules.bonusPct > 0 && ` · +${rules.bonusPct}% bonus`}
           </span>
           <span className={cx("font-semibold tabular-nums transition", preview ? "text-brand-200" : "text-white/30")}>
             +{preview.toLocaleString("en-US")} pts

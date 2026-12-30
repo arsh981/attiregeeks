@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
+import { AdminBanner } from "@/components/admin-banner";
 import { TabBar } from "./nav";
 
 const base = process.env.BASE_PATH ?? "";
@@ -15,6 +17,9 @@ export const viewport: Viewport = { themeColor: "#020617", width: "device-width"
 export default function ScannerLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="bg-scanner min-h-dvh text-white selection:bg-fuchsia-500/40">
+      <Suspense>
+        <AdminBanner />
+      </Suspense>
       {children}
       <TabBar />
     </div>

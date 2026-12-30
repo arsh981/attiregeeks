@@ -4,10 +4,12 @@ import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { Brand } from "@/lib/brand";
-import { toCents } from "@/lib/money";
+import { cartDiscountCents, unitDiscountCents } from "@/lib/discount";
+import { formatMoney, toCents } from "@/lib/money";
 import { absoluteUrl } from "@/lib/storefront";
 import { apparelShipping } from "@/lib/shipping-zones";
 import { manualShippingCents, storeCurrency } from "./config";
+import { checkCode, DiscountError } from "./discounts";
 import { printfulEnabled, shippingRates } from "./printful";
 import { stripe } from "./stripe";
 
@@ -117,6 +119,7 @@ export async function startCheckout(input: {
   customer?: { id: string; email: string; name: string | null; stripeCustomerId: string | null } | null;
   /** Ticked "email me a reminder" on the cart page. */
   remindMe?: boolean;
+  discountCode?: string | null;
 }) {
   const country = input.country.toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw new CheckoutError("Choose the country you're shipping to.");
@@ -124,6 +127,12 @@ export async function startCheckout(input: {
   if (["US", "CA", "AU"].includes(country) && !state) throw new CheckoutError("Choose your state or province.");
 
   const cart = await priceCart(input.lines, input.brands);
+  const discount = input.discountCode ? await checkCode(input.discountCode, input.customer) : null;
+  if (discount && cart.subtotalCents < discount.minCents) {
+    throw new DiscountError(`That discount code needs a subtotal of ${formatMoney(discount.minCents, storeCurrency())} or more.`);
+  }
+  const percent = discount?.percent ?? 0;
+  const discountCents = cartDiscountCents(cart.lines.map((l) => ({ priceCents: l.unitPriceCents, quantity: l.quantity })), percent);
   const options = await shippingOptions(cart, country, state);
   const currency = storeCurrency();
   const token = randomToken();
@@ -140,7 +149,10 @@ export async function startCheckout(input: {
       shippingState: state,
       currency,
       subtotalCents: cart.subtotalCents,
-      totalCents: cart.subtotalCents,
+      discountCode: discount?.code ?? null,
+      discountPercent: percent,
+      discountCents,
+      totalCents: cart.subtotalCents - discountCents,
       manualShippingCents: cart.hasManual ? manualShippingCents(country) : 0,
     })
     .returning();
@@ -163,15 +175,17 @@ export async function startCheckout(input: {
       mode: "payment",
       line_items: cart.lines.map((l) => {
         const listed = l.variant.imageUrl ?? l.product.images[0];
+        const details = [l.variant.title !== "Default Title" ? l.variant.title : "", percent ? `${percent}% off` : ""].filter(Boolean).join(" · ");
         const image = listed ? absoluteUrl(listed, origin) : undefined;
         return {
           quantity: l.quantity,
           price_data: {
             currency,
-            unit_amount: l.unitPriceCents,
+            // Taken off each item here: the store's restricted Stripe key can't create Stripe coupons.
+            unit_amount: l.unitPriceCents - unitDiscountCents(l.unitPriceCents, percent),
             product_data: {
               name: l.product.title,
-              ...(l.variant.title && l.variant.title !== "Default Title" ? { description: l.variant.title } : {}),
+              ...(details ? { description: details } : {}),
               ...(image?.startsWith("https://") ? { images: [image] } : {}),
             },
           },

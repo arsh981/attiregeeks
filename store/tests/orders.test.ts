@@ -28,6 +28,8 @@ type Call = { method: string; path: string; body?: unknown };
 let printfulCalls: Call[] = [];
 let printfulOrders = new Map<string, { id: number; external_id: string; status: string; shipments: unknown[] }>();
 let failCreate: string | null = null;
+let refuseSlip = false;
+let refuseLabel = false;
 function fakePrintful() {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const u = new URL(url);
@@ -42,6 +44,8 @@ function fakePrintful() {
       ]);
     }
     if (u.pathname === "/orders" && init.method === "POST") {
+      if (refuseSlip && body.packing_slip) return json(400, "Bad request");
+      if (refuseLabel && body.items.some((i: { files: { type?: string }[] }) => i.files.some((f) => f.type === "label_inside"))) return json(400, "Unsupported file type: label_inside");
       if (failCreate) return json(400, failCreate);
       const o = { id: 77000 + printfulOrders.size, external_id: body.external_id, status: "pending", shipments: [] };
       printfulOrders.set(body.external_id, o);
@@ -207,7 +211,9 @@ describe("after payment", () => {
       recipient: { name: "Buyer Person", address1: "1 King St W", city: "Toronto", state_code: "ON", country_code: "CA", zip: "M5H 1A1", email: "buyer@x.test" },
       items: [{ variant_id: 4012, quantity: 2, retail_price: "34.99", files: [{ type: "default", url: "https://files.test/front.png" }] }],
       retail_costs: { currency: "CAD", shipping: "8.49" },
+      packing_slip: { store_name: "AttireGeeks", custom_order_id: `#${order.number}`, logo_url: "https://shop.test/media/brand/attiregeeks-slip.png" },
     });
+    expect((create.body as { packing_slip: { message: string } }).packing_slip.message).toContain("Thank you, Buyer.");
 
     const fs = await db.select().from(schema.fulfillments).where(eq(schema.fulfillments.orderNumber, order.number));
     expect(fs.find((f) => f.kind === "printful")).toMatchObject({ status: "submitted", printfulOrderId: "77000" });
@@ -226,6 +232,37 @@ describe("after payment", () => {
     expect(printfulCalls.filter((c) => c.method === "POST" && c.path.startsWith("/orders"))).toHaveLength(1);
     expect(sent).toHaveLength(2);
     expect(await db.select().from(schema.fulfillments)).toHaveLength(2);
+  });
+
+  it("still sends the order when Printful refuses the branded packing slip", async () => {
+    refuseSlip = true;
+    try {
+      const { order } = await paidMixedOrder();
+      const [pf] = await db.select().from(schema.fulfillments).where(eq(schema.fulfillments.kind, "printful"));
+      expect(pf).toMatchObject({ status: "submitted", error: null });
+      expect([...printfulOrders.keys()]).toEqual([`AG-${order.number}`]);
+    } finally {
+      refuseSlip = false;
+    }
+  });
+
+  it("still sends the order when Printful refuses the inside neck label", async () => {
+    refuseLabel = true;
+    try {
+      const c = await seedCatalog();
+      await db.update(schema.variants).set({ printfulFiles: [{ type: "default", id: 11 }, { type: "label_inside", id: 12 }] }).where(eq(schema.variants.id, c.m.id));
+      await checkout([{ variantId: c.m.id, quantity: 1 }]);
+      const [order] = await db.select().from(schema.orders);
+      const { markOrderPaid } = await import("@/server/orders");
+      await markOrderPaid(order.number, session(order.number), "STANDARD");
+      const [pf] = await db.select().from(schema.fulfillments).where(eq(schema.fulfillments.kind, "printful"));
+      expect(pf).toMatchObject({ status: "submitted", error: null });
+      const sends = printfulCalls.filter((x) => x.method === "POST" && x.path.startsWith("/orders"));
+      expect(sends).toHaveLength(3); // as saved, on Printful's label template, then without
+      expect(sends[2].body).toMatchObject({ items: [{ files: [{ type: "default", id: 11 }] }], packing_slip: { store_name: "AttireGeeks" } });
+    } finally {
+      refuseLabel = false;
+    }
   });
 
   it("records tracking from Printful and emails the customer once", async () => {
@@ -270,7 +307,8 @@ describe("after payment", () => {
     expect(await submitToPrintful(pf.id)).toMatchObject({ status: "submitted", error: null });
     // Retrying again does nothing because it's already submitted
     await submitToPrintful(pf.id);
-    expect(printfulCalls.filter((c) => c.method === "POST" && c.path.startsWith("/orders"))).toHaveLength(2);
+    // The refused send tries twice (the second time without the packing slip note), the retry once.
+    expect(printfulCalls.filter((c) => c.method === "POST" && c.path.startsWith("/orders"))).toHaveLength(3);
     expect(printfulOrders.size).toBe(1);
     expect(order.number).toBeGreaterThan(1000);
   });

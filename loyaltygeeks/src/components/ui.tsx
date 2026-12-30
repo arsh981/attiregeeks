@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { PendingButton } from "./pending-button";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -10,7 +11,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">{title}</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">{title}</h1>
         {subtitle && <p className="mt-1.5 text-sm text-slate-500 md:text-base">{subtitle}</p>}
       </div>
       {actions}
@@ -23,7 +24,7 @@ export function Card({ className, children, title, actions }: { className?: stri
     <section className={cx("rounded-2xl bg-white p-5 shadow-card ring-1 ring-slate-900/5 md:p-6", className)}>
       {(title || actions) && (
         <div className="mb-4 flex items-center justify-between gap-2">
-          {title && <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
+          {title && <h2 className="text-xl font-semibold text-slate-900">{title}</h2>}
           {actions}
         </div>
       )}
@@ -32,37 +33,24 @@ export function Card({ className, children, title, actions }: { className?: stri
   );
 }
 
-const statTone = {
-  brand: "bg-brand-50 text-brand-600",
-  green: "bg-emerald-50 text-emerald-600",
-  amber: "bg-amber-50 text-amber-600",
-  sky: "bg-sky-50 text-sky-600",
-};
-
 export function Stat({
   label,
   value,
   hint,
   icon,
-  tone = "brand",
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
   icon?: IconName;
-  tone?: keyof typeof statTone;
 }) {
   return (
     <div className="rounded-2xl bg-white p-5 shadow-card ring-1 ring-slate-900/5">
       <div className="flex items-center justify-between gap-2">
         <div className="text-sm font-medium text-slate-500">{label}</div>
-        {icon && (
-          <span className={cx("grid h-9 w-9 place-items-center rounded-xl", statTone[tone])}>
-            <Icon name={icon} className="h-[18px] w-[18px]" />
-          </span>
-        )}
+        {icon && <Icon name={icon} className="h-5 w-5 text-[#a87932]" />}
       </div>
-      <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900">{value}</div>
+      <div className="mt-2 text-3xl font-semibold tabular-nums text-slate-900">{value}</div>
       {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
     </div>
   );
@@ -75,14 +63,19 @@ const btn = {
   ghost: "text-slate-600 hover:bg-slate-100",
 };
 const btnBase =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2";
+  "inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:scale-[0.97]";
 
 export function Button({ variant = "primary", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof btn }) {
-  return <button className={cx(btnBase, "disabled:cursor-not-allowed disabled:opacity-50", btn[variant], className)} {...p} />;
+  return <PendingButton className={cx(btnBase, "disabled:cursor-not-allowed disabled:opacity-50", btn[variant], className)} {...p} />;
 }
 
 export function ButtonLink({ variant = "primary", className, ...p }: ComponentProps<typeof Link> & { variant?: keyof typeof btn }) {
   return <Link className={cx(btnBase, btn[variant], className)} {...p} />;
+}
+
+/** For files and other addresses that aren't pages. Unlike ButtonLink, `href` needs the base path. */
+export function ButtonAnchor({ variant = "primary", className, ...p }: ComponentProps<"a"> & { variant?: keyof typeof btn }) {
+  return <a className={cx(btnBase, btn[variant], className)} {...p} />;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
@@ -124,13 +117,14 @@ export function Badge({ tone = "gray", children }: { tone?: keyof typeof badgeTo
   );
 }
 
-export function Flash({ msg, error }: { msg?: string; error?: string }) {
+export function Flash({ msg, error, id }: { msg?: string; error?: string; id?: string }) {
   if (!msg && !error) return null;
   return (
     <div
+      key={id}
       role={error ? "alert" : "status"}
       className={cx(
-        "mb-5 flex items-start gap-2 rounded-xl px-4 py-3 text-sm ring-1 ring-inset",
+        "animate-pop mb-5 flex items-start gap-2 rounded-xl px-4 py-3 text-sm ring-1 ring-inset",
         error ? "bg-red-50 text-red-700 ring-red-200" : "bg-emerald-50 text-emerald-800 ring-emerald-200",
       )}
     >
@@ -164,7 +158,7 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
   return (
     <div className="overflow-x-auto rounded-xl ring-1 ring-slate-200">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <thead className="bg-slate-50 text-xs font-medium text-slate-500">
           <tr>
             {head.map((h, i) => (
               <th key={i} className="px-4 py-2.5 font-medium">

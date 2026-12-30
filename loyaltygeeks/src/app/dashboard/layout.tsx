@@ -2,9 +2,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
-import { Icon, Logo } from "@/components/icons";
+import { AdminBanner } from "@/components/admin-banner";
+import { Icon, Wordmark } from "@/components/icons";
 import { HUB_URL } from "@/components/hub-bar";
+import { BusinessGuard } from "@/components/business-guard";
+import { BusinessMenu } from "@/components/business-menu";
+import { OrderAlerts } from "@/components/order-alerts";
+import { getLocations } from "@/server/queries";
+import { listMyBusinesses } from "@/server/team";
 import { isScannerApp } from "@/lib/scanner-app";
+import { PendingButton } from "@/components/pending-button";
+import { lux } from "../lux";
 import { logout } from "../(auth)/actions";
 import { MobileNav, SideNav, StaticNav } from "./nav";
 
@@ -21,14 +29,14 @@ async function Account() {
   const auth = await getAuth();
   if (!auth) return null;
   return (
-    <div className="m-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-900/5">
+    <div className="border-t border-white/15 p-4">
       <div className="flex items-center gap-3">
-        <span className="bg-brand-gradient grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold text-white">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gold text-sm font-semibold text-plum">
           {initials(auth.user.name) || "?"}
         </span>
         <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-slate-900">{auth.org.name}</div>
-          <div className="truncate text-xs capitalize text-slate-500">
+          <div className="truncate text-sm font-semibold text-white">{auth.org.name}</div>
+          <div className="truncate text-xs capitalize text-[#cdb9d4]">
             {auth.user.name} · {auth.role}
           </div>
         </div>
@@ -36,14 +44,14 @@ async function Account() {
       {auth.isAdmin && (
         <Link
           href="/admin"
-          className="mt-3 flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-2 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+          className="mt-3 flex items-center justify-center gap-1 rounded-lg border border-[#7f6089] px-2 py-1.5 text-xs font-semibold text-white hover:border-white"
         >
           <Icon name="settings" className="h-3.5 w-3.5" /> Admin
         </Link>
       )}
       <Link
         href="/scanner"
-        className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+        className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-gold px-2 py-2 text-xs font-semibold text-plum hover:bg-gold-light"
       >
         <Icon name="scan" className="h-3.5 w-3.5" /> Staff scanner
       </Link>
@@ -51,18 +59,39 @@ async function Account() {
         <Link
           href={`/s/${auth.org.slug}`}
           target="_blank"
-          className="flex items-center justify-center gap-1 rounded-lg bg-white px-2 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:text-brand-700"
+          className="flex items-center justify-center gap-1 rounded-lg border border-[#7f6089] px-2 py-1.5 text-xs font-medium text-white hover:border-white"
         >
           Store <Icon name="external" className="h-3.5 w-3.5" />
         </Link>
         <form action={logout}>
-          <button className="flex w-full items-center justify-center gap-1 rounded-lg bg-white px-2 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:text-red-600">
+          <PendingButton className="flex w-full items-center justify-center gap-1 rounded-lg border border-[#7f6089] px-2 py-1.5 text-xs font-medium text-white hover:border-white">
             <Icon name="logout" className="h-3.5 w-3.5" /> Log out
-          </button>
+          </PendingButton>
         </form>
       </div>
+      <Link href="/password" className="mt-3 block text-center text-xs font-medium text-[#cdb9d4] hover:text-white">
+        Change password
+      </Link>
     </div>
   );
+}
+
+async function Businesses({ className }: { className?: string }) {
+  const auth = await getAuth();
+  if (!auth) return null;
+  return <BusinessMenu businesses={await listMyBusinesses(auth.user.id)} currentId={auth.org.id} className={className} />;
+}
+
+async function Guard() {
+  const auth = await getAuth();
+  return auth && <BusinessGuard key={auth.org.id} orgId={auth.org.id} />;
+}
+
+async function Alerts() {
+  const auth = await getAuth();
+  if (!auth || (!auth.access && !auth.isAdmin)) return null;
+  const locations = (await getLocations(auth)).map((l) => ({ id: l.id, name: l.name }));
+  return <OrderAlerts key={auth.org.id} orgId={auth.org.id} locations={locations} base={process.env.BASE_PATH ?? ""} />;
 }
 
 async function TrialBanner() {
@@ -86,14 +115,20 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   // The phone app only covers the staff scanner; plans and settings stay on the website.
   if (await isScannerApp()) redirect("/scanner");
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <a href={HUB_URL} className="flex items-center gap-1.5 px-6 pt-4 text-xs font-medium text-slate-400 hover:text-brand-600">
+    <div className={`${lux} flex min-h-screen bg-slate-50`}>
+      <Suspense>
+        <Guard />
+      </Suspense>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-plum text-white md:flex">
+        <a href={HUB_URL} className="flex items-center gap-1.5 px-6 pt-4 text-xs font-medium text-[#cdb9d4] hover:text-white">
           <Icon name="arrowLeft" className="h-3.5 w-3.5" /> Geeks Hub
         </a>
         <Link href="/dashboard" className="px-6 pt-3 pb-5">
-          <Logo />
+          <Wordmark dark className="text-[26px]" />
         </Link>
+        <Suspense>
+          <Businesses className="mx-3 mb-3" />
+        </Suspense>
         <Suspense fallback={<StaticNav />}>
           <SideNav />
         </Suspense>
@@ -102,27 +137,36 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         </Suspense>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur md:hidden">
+        <Suspense>
+          <AdminBanner />
+        </Suspense>
+        <header className="sticky top-0 z-10 bg-plum text-white md:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">
-              <a href={HUB_URL} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Back to Geeks Hub">
+              <a href={HUB_URL} className="rounded-lg p-1.5 text-[#dccbe1] hover:bg-white/10" aria-label="Back to Geeks Hub">
                 <Icon name="arrowLeft" className="h-4 w-4" />
               </a>
               <Link href="/dashboard">
-                <Logo size="sm" />
+                <Wordmark dark className="text-[22px]" />
               </Link>
             </div>
             <div className="flex items-center gap-1">
-              <Link href="/scanner" className="rounded-lg p-2 text-brand-600 hover:bg-slate-100" aria-label="Staff scanner">
+              <Link href="/scanner" className="rounded-lg p-2 text-gold hover:bg-white/10" aria-label="Staff scanner">
                 <Icon name="scan" />
               </Link>
+              <Link href="/password" className="rounded-lg p-2 text-[#dccbe1] hover:bg-white/10" aria-label="Change password">
+                <Icon name="settings" />
+              </Link>
               <form action={logout}>
-                <button className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out">
+                <PendingButton className="rounded-lg p-2 text-[#dccbe1] hover:bg-white/10" aria-label="Log out">
                   <Icon name="logout" />
-                </button>
+                </PendingButton>
               </form>
             </div>
           </div>
+          <Suspense>
+            <Businesses className="mx-3 mb-2" />
+          </Suspense>
           <Suspense>
             <MobileNav />
           </Suspense>
@@ -130,6 +174,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         <main className="mx-auto max-w-6xl px-4 py-6 md:px-10 md:py-10">
           <Suspense>
             <TrialBanner />
+          </Suspense>
+          <Suspense>
+            <Alerts />
           </Suspense>
           {children}
         </main>

@@ -7,9 +7,10 @@ import { flashFrom } from "@/lib/forms";
 import { currencySymbol, formatMoney } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { ACTION_LABELS, findGiftCard, listActivity } from "@/server/staff";
+import { findCardBusiness } from "@/server/team";
 import { spendGift } from "../../actions";
 import { scannerContext } from "../../auth";
-import { Loading, ScannerFrame } from "../../shell";
+import { CardNotFound, Loading, ScannerFrame } from "../../shell";
 import { SubmitButton, Toast } from "../../ui";
 
 async function Card({ params, searchParams }: PageProps<"/scanner/g/[code]">) {
@@ -20,6 +21,7 @@ async function Card({ params, searchParams }: PageProps<"/scanner/g/[code]">) {
   if (!code) notFound();
   const card = await findGiftCard(ctx.auth.org.id, code);
   const flash = flashFrom(await searchParams);
+  if (!card && (await findCardBusiness(ctx.auth.user.id, ctx.auth.org.id, { giftCode: code }))) return <CardNotFound ctx={ctx} here={here} card={{ giftCode: code }} />;
   if (!card)
     return (
       <ScannerFrame ctx={ctx} here={here}>

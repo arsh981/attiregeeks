@@ -71,14 +71,14 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Points given" value={totals.pointsGiven.toLocaleString()} hint={`${totals.purchases} purchases · ${totals.visits} check-ins`} icon="sparkle" />
-        <Stat label="Sales logged" value={formatMoney(totals.salesCents, auth.org.currency)} hint={`${pct(totals.receipts, totals.purchases + totals.visits)} with a receipt photo`} icon="receipt" tone="green" />
-        <Stat label="Rewards redeemed" value={totals.redeems.toLocaleString()} hint={`${totals.pointsRedeemed.toLocaleString()} points`} icon="gift" tone="amber" />
+        <Stat label="Sales logged" value={formatMoney(totals.salesCents, auth.org.currency)} hint={`${pct(totals.receipts, totals.purchases + totals.visits)} with a receipt photo`} icon="receipt" />
+        <Stat label="Rewards redeemed" value={totals.redeems.toLocaleString()} hint={`${totals.pointsRedeemed.toLocaleString()} points`} icon="gift" />
         <Stat
           label="Gift cards"
           value={formatMoney(totals.giftSoldCents, auth.org.currency)}
           hint={`sold · ${formatMoney(totals.giftSpentCents, auth.org.currency)} spent · ${totals.reviewAsks} review asks`}
           icon="card"
-          tone="sky"
+         
         />
       </div>
 

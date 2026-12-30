@@ -12,7 +12,7 @@ async function Member({ params }: PageProps<"/scanner/m/[code]">) {
   const ctx = await scannerContext(here);
   const member = memberNumberFrom(code);
   const id = member ? await findCustomerByMember(ctx.auth.org.id, member) : null;
-  if (!id) return <CardNotFound ctx={ctx} here={here} />;
+  if (!id) return <CardNotFound ctx={ctx} here={here} card={{ member: code }} />;
   redirect(`/scanner/c/${id}`);
 }
 

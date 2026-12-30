@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { PLANS, PLAN_IDS, formatUsd, statusGivesAccess } from "@/lib/plans";
+import { PLANS, PLAN_IDS, formatPlanPrice, statusGivesAccess } from "@/lib/plans";
 import { Icon } from "@/components/icons";
 import { Badge, Button, Card, Flash, PageHeader, cx } from "@/components/ui";
 import { billingEnabled, locationCount } from "@/server/billing";
@@ -23,6 +23,20 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
   if (auth.role !== "owner") redirect(`/dashboard?error=${encodeURIComponent("Only the owner can manage billing")}`);
   const flash = flashFrom(await searchParams);
   const o = auth.org;
+  if (o.freeViaClover) {
+    return (
+      <>
+        <PageHeader title="Plan & billing" subtitle="Your plan and what it costs." />
+        <Flash {...flash} />
+        <Card title="Your plan" actions={<Badge tone="green">Free with Clover</Badge>}>
+          <p className="text-sm text-slate-600">
+            You joined LoyaltyGeeks through the Clover App Market, so everything is free for your business, at every location. There&apos;s
+            nothing to pay and no card to add.
+          </p>
+        </Card>
+      </>
+    );
+  }
   const locations = await locationCount(o.id);
   const subscribed = !!o.stripeSubscriptionId && statusGivesAccess(o.subscriptionStatus);
   const current = subscribed ? o.billingPlan : null;
@@ -31,7 +45,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
   let summary: string;
   if (subscribed && current && current in PLANS) {
     const p = PLANS[current as keyof typeof PLANS];
-    summary = `${p.name}: ${formatUsd(p.priceCents * locations)}/month for ${locations} location${locations === 1 ? "" : "s"}.`;
+    summary = `${p.name}: ${formatPlanPrice(p.priceCents * locations)}/month for ${locations} location${locations === 1 ? "" : "s"}.`;
     if (o.currentPeriodEnd) summary += ` Renews ${o.currentPeriodEnd.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`;
   } else if (o.plan === "active") {
     summary = "Full access is on for your business. No payment is needed right now.";
@@ -86,17 +100,17 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
                 )}
               >
                 {popular && (
-                  <span className="bg-brand-gradient absolute -top-3 left-6 rounded-full px-3 py-0.5 text-xs font-semibold text-white">Most popular</span>
+                  <span className="bg-gold absolute -top-3 left-6 rounded-full px-3 py-0.5 text-xs font-semibold text-plum">Most popular</span>
                 )}
-                <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
+                <h3 className="font-display text-2xl text-slate-900">{p.name}</h3>
                 <p className="mt-1 text-sm text-slate-500">{p.blurb}</p>
                 <p className="mt-4">
-                  <span className="text-3xl font-bold tracking-tight text-slate-900">{formatUsd(p.priceCents)}</span>
+                  <span className="font-display text-4xl text-slate-900">{formatPlanPrice(p.priceCents)}</span>
                   <span className="text-sm text-slate-500"> /location/month</span>
                 </p>
                 {locations > 1 && (
                   <p className="mt-1 text-xs text-slate-500">
-                    {formatUsd(p.priceCents * locations)}/month for your {locations} locations
+                    {formatPlanPrice(p.priceCents * locations)}/month for your {locations} locations
                   </p>
                 )}
                 <ul className="mt-5 flex-1 space-y-2 text-sm text-slate-700">
@@ -117,7 +131,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
           })}
         </div>
       )}
-      <p className="mt-6 text-xs text-slate-400">Prices in USD. Taxes may apply. Payments are processed securely by Stripe.</p>
+      <p className="mt-6 text-xs text-slate-400">Prices in Canadian dollars (CAD). Taxes may apply. Payments are processed securely by Stripe.</p>
     </>
   );
 }

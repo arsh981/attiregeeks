@@ -2,6 +2,7 @@
 
 import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { CARD_IMAGE_SPECS, imageNamesFor, type BarcodeFormat, type CardColors, type CardImageKind, type CardImageName } from "@/lib/card-design";
+import { loadImage } from "@/lib/load-image";
 import { saveCardDesignAction } from "../actions";
 
 type Props = {
@@ -12,16 +13,6 @@ type Props = {
   logoUrl: string | null;
   bannerUrl: string | null;
 };
-
-function loadImage(src: File | string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("That file isn't an image we can read. Try a PNG or JPG."));
-    img.src = typeof src === "string" ? src : URL.createObjectURL(src);
-  });
-}
 
 /** Banner framing: zoom (1 = just fills the card) and the image point shown at the center (0..1). */
 type Crop = { zoom: number; cx: number; cy: number };

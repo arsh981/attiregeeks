@@ -2,6 +2,8 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  /* Headings on the ordering page; the font loads in app/s/[org]/layout.tsx. */
+  --font-display: var(--font-store), Didot, Georgia, serif;
 }
 
 /* LoyaltyGeeks brand: a warm violet. Every "brand-*" utility reads from here. */
@@ -17,6 +19,12 @@
   --color-brand-800: #5b21b6;
   --color-brand-900: #4c1d95;
   --color-brand-950: #2e1065;
+  /* Geeks Hub colors, same as hub.attiregeeks.com */
+  --color-plum: #2b1233;
+  --color-plum-dark: #1b0b22;
+  --color-berry: #6b2150;
+  --color-gold: #e2b866;
+  --color-gold-light: #f0cc83;
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
   --shadow-lift: 0 10px 30px -12px rgb(76 29 149 / 0.25);
 }
@@ -28,6 +36,43 @@
   background-image: linear-gradient(135deg, var(--color-brand-600), #c026d3);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
+/* Geeks Hub look. Added with `lux` from app/lux.ts; it swaps the palette, fonts and corners inside it. */
+.lux {
+  --font-geist-sans: var(--font-figtree);
+  --font-store: var(--font-marcellus);
+  --color-brand-50: #f7f1f8;
+  --color-brand-100: #eee2f0;
+  --color-brand-200: #dcc8e1;
+  --color-brand-300: #c09fc9;
+  --color-brand-400: #9a6fa7;
+  --color-brand-500: #7a4a89;
+  --color-brand-600: #4a2356;
+  --color-brand-700: #3a1945;
+  --color-brand-800: #2b1233;
+  --color-brand-900: #220d29;
+  --color-brand-950: #1b0b22;
+  --color-slate-50: #faf7fb;
+  --color-slate-100: #f3edf5;
+  --color-slate-200: #e6dce9;
+  --color-slate-300: #d3c4d8;
+  --color-slate-400: #8f7d96;
+  --color-slate-500: #6b5a72;
+  --color-slate-600: #574560;
+  --color-slate-700: #44324c;
+  --color-slate-800: #322038;
+  --color-slate-900: #24102b;
+  --color-slate-950: #1b0b22;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.5rem;
+  --radius-3xl: 0.625rem;
+  font-family: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  color: var(--color-slate-900);
+}
+.lux :is(h1, h2) { font-family: var(--font-marcellus), Georgia, serif; font-weight: 400; letter-spacing: 0; text-wrap: balance; }
+.lux .bg-brand-gradient { background-image: linear-gradient(135deg, #4a2356, #8c2f5b); }
+body:has(.lux) .lg-progress { background-image: linear-gradient(90deg, #c9974a, var(--color-gold)); }
+
 .bg-dots {
   background-image: radial-gradient(rgb(15 23 42 / 0.06) 1px, transparent 1px);
   background-size: 18px 18px;
@@ -67,3 +112,27 @@
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.18) 45%, transparent 60%);
 }
+
+/* Button feedback: every press shows at once, even before the server answers. */
+@layer base {
+  button:not(:disabled), summary, [type="submit"]:not(:disabled) { cursor: pointer; }
+  a, button, summary, label { touch-action: manipulation; }
+  button:not(:disabled):active { scale: .97; }
+}
+/* PendingButton while its action runs. */
+button[data-pending] { position: relative; cursor: progress; opacity: 1; }
+button[data-pending="label"] { -webkit-text-fill-color: transparent; }
+button[data-pending="label"] > * { visibility: hidden; }
+button[data-pending="row"] > * { opacity: .35; }
+button[data-pending]::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 1.1em; height: 1.1em; min-width: 14px; min-height: 14px;
+  border-radius: 9999px; border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg) } }
+.lg-progress {
+  position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; pointer-events: none; transform-origin: left;
+  background-image: linear-gradient(90deg, var(--color-brand-500), #c026d3);
+  animation: lg-progress 8s cubic-bezier(.05,.75,.2,1) both;
+}
+@keyframes lg-progress { from { transform: scaleX(.08) } to { transform: scaleX(.95) } }

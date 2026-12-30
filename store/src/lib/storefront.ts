@@ -50,7 +50,7 @@ export const POLICY_LINKS = [
 export const SOCIALS = [
   { label: "Facebook", href: "https://www.facebook.com/profile.php?id=61582501196062" },
   { label: "Instagram", href: "https://instagram.com/attiregeeks/" },
-  { label: "YouTube", href: "https://www.youtube.com/@attiregeeks111" },
+  { label: "YouTube", href: "https://www.youtube.com/@attiregeeks" },
   { label: "TikTok", href: "https://www.tiktok.com/@attiregeeks" },
   { label: "Snapchat", href: "https://www.snapchat.com/add/attiregeeks/" },
 ] as const;

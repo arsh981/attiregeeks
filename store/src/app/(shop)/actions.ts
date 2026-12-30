@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { claimOffer, DiscountError } from "@/server/discounts";
 import { getSite } from "@/server/site";
 import { submitCustomerReview } from "@/server/reviews";
 import { addSubscriber } from "@/server/subscribers";
@@ -23,6 +24,25 @@ export async function subscribeAction(_prev: unknown, form: FormData): Promise<R
     return { ok: false, error: "Something went wrong. Please try again." };
   }
   return { ok: true };
+}
+
+/** The pop-up bar: emails a first-order code. The code itself comes back only if the email couldn't be sent. */
+export async function claimOfferAction(
+  _prev: unknown,
+  form: FormData,
+): Promise<{ ok: true; emailed: true } | { ok: true; emailed: false; code: string } | { ok: false; error: string }> {
+  if (form.get("company")) return { ok: true, emailed: true };
+  const parsed = email.safeParse(form.get("email"));
+  if (!parsed.success) return { ok: false, error: "Please enter a valid email address." };
+  const site = await getSite();
+  try {
+    const r = await claimOffer({ email: parsed.data, brand: site.brand });
+    return r.emailed ? { ok: true, emailed: true } : { ok: true, emailed: false, code: r.code };
+  } catch (e) {
+    if (e instanceof DiscountError) return { ok: false, error: e.message };
+    console.error("New visitor offer failed", e);
+    return { ok: false, error: "Something went wrong. Please try again." };
+  }
 }
 
 const review = z.object({

@@ -16,6 +16,7 @@ export async function resetDb() {
     db.delete(schema.pages),
     db.delete(schema.subscribers),
     db.delete(schema.settings),
+    db.delete(schema.discountCodes),
   ]);
 }
 

@@ -341,6 +341,8 @@ export function designSvg(input: {
   maxWidth?: number;
   top?: number;
   bottom?: number;
+  /** Where short art sits in the space between top and bottom: 0 = at the top, 0.5 = centred. */
+  valign?: number;
 }) {
   const { svg, bottom } = RENDER[input.layout]({ p: input.phrase, ink: input.ink, category: input.category, serial: input.serial });
   const artH = Math.ceil(bottom + 60 - TOP);
@@ -350,6 +352,7 @@ export function designSvg(input: {
   const top = input.top ?? 0.03;
   const s = Math.min(input.maxWidth ?? 0.78, (ch * ((input.bottom ?? 0.93) - top)) / artH);
   const tx = (W - W * s) / 2;
-  const ty = ch * top - TOP * s;
+  const free = Math.max(0, ch * ((input.bottom ?? 0.93) - top) - artH * s);
+  const ty = ch * top + free * (input.valign ?? 0) - TOP * s;
   return { svg: `${head(W, ch, `0 0 ${W} ${ch}`)}<g transform="translate(${r1(tx)} ${r1(ty)}) scale(${s.toFixed(4)})">${svg}</g></svg>`, width: W, height: ch };
 }

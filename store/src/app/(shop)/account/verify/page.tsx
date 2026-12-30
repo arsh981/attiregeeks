@@ -10,10 +10,10 @@ export default async function Verify({ searchParams }: { searchParams: Promise<{
   const ok = token ? await verifyEmail(token) : null;
   return (
     <AccountShell title={ok ? "Email confirmed" : "Link expired"}>
-      <p className="text-center text-white/75">
+      <p className="text-center text-mute">
         {ok ? "Thanks! Your past orders with this email now show in your account." : "This link has expired or was already used. You can send a new one from your account page."}
       </p>
-      <Link href="/account" className="btn-neon mt-6 block py-3 text-center">
+      <Link href="/account" className="btn-shop mt-6 block py-3 text-center">
         Go to my account
       </Link>
     </AccountShell>

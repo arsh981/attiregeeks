@@ -12,7 +12,7 @@ export default async function SetupPage({ params, searchParams }: PageProps<"/se
   if (!invite) {
     return (
       <>
-        <h1 className="text-2xl font-bold tracking-tight">Link expired</h1>
+        <h1 className="text-4xl leading-tight">Link expired</h1>
         <p className="mt-2 text-sm text-slate-500">
           This link has expired or was already used.{" "}
           <Link href="/forgot" className="font-semibold text-brand-600 hover:underline">
@@ -30,8 +30,8 @@ export default async function SetupPage({ params, searchParams }: PageProps<"/se
 
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">{reset ? "Choose a new password" : `Welcome, ${invite.name.split(" ")[0]}`}</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">
+      <h1 className="text-4xl leading-tight">{reset ? "Choose a new password" : `Welcome, ${invite.name.split(" ")[0]}`}</h1>
+      <p className="mt-2 mb-7 text-sm text-slate-500">
         {reset ? `For ${invite.email}.` : `Choose a password for ${invite.email} to finish setting up your account.`}
       </p>
       <Flash error={typeof sp.error === "string" ? sp.error : undefined} />

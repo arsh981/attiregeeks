@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requirePlatformAdmin } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
-import { listBusinesses, listPlatformAdmins } from "@/server/platform";
-import { Logo } from "@/components/icons";
+import { listBusinesses, listDeletedBusinesses, listPlatformAdmins } from "@/server/platform";
+import { PendingButton } from "@/components/pending-button";
 import {
   Badge,
   Card,
@@ -15,8 +15,11 @@ import {
   Table,
   Td,
 } from "@/components/ui";
-import { removeAdminAction, updateAccessAction } from "./actions";
+import { openBusinessAction, removeAdminAction, restoreBusinessAction, updateAccessAction } from "./actions";
 import { AddAdminForm, AdminSetupLinkButton, CreateBusinessForm, DeleteBusinessButton, SetupLinkButton } from "./forms";
+import { AdminHeader } from "./header";
+import { lux } from "../lux";
+import { AccessBadge } from "./status";
 
 export const metadata: Metadata = {
   title: "LoyaltyGeeks",
@@ -25,21 +28,13 @@ export const metadata: Metadata = {
 
 type Biz = Awaited<ReturnType<typeof listBusinesses>>[number];
 
-function Status({ b }: { b: Biz }) {
-  if (b.suspended) return <Badge tone="red">Paused</Badge>;
-  if (b.plan === "active") return <Badge tone="green">Full access</Badge>;
-  if (!b.ok) return <Badge tone="gray">Trial ended</Badge>;
-  if (b.daysLeft === null) return <Badge tone="blue">Trial</Badge>;
-  return (
-    <Badge tone={b.daysLeft <= 3 ? "amber" : "blue"}>
-      Trial · {b.daysLeft}d left
-    </Badge>
-  );
-}
-
 function AccessForm({ b }: { b: Biz }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <form action={openBusinessAction}>
+        <input type="hidden" name="orgId" value={b.id} />
+        <PendingButton className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800">Open dashboard</PendingButton>
+      </form>
       <form action={updateAccessAction} className="flex items-center gap-1">
         <input type="hidden" name="orgId" value={b.id} />
         <input type="hidden" name="op" value="extend" />
@@ -55,9 +50,9 @@ function AccessForm({ b }: { b: Biz }) {
             </option>
           ))}
         </select>
-        <button className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+        <PendingButton className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">
           Add trial
-        </button>
+        </PendingButton>
       </form>
       {b.plan !== "active" && <OpButton b={b} op="full" label="Full access" />}
       {b.plan === "trial" && b.ok && (
@@ -88,11 +83,11 @@ function OpButton({
     <form action={updateAccessAction}>
       <input type="hidden" name="orgId" value={b.id} />
       <input type="hidden" name="op" value={op} />
-      <button
+      <PendingButton
         className={`rounded-lg px-2 py-1 text-xs font-semibold ring-1 ${danger ? "text-red-600 ring-red-200 hover:bg-red-50" : "text-slate-700 ring-slate-300 hover:bg-slate-50"}`}
       >
         {label}
-      </button>
+      </PendingButton>
     </form>
   );
 }
@@ -118,31 +113,13 @@ async function AdminContent({
     typeof sp.view === "string" && sp.view in VIEWS
       ? (sp.view as View)
       : "active";
-  const [all, admins] = await Promise.all([listBusinesses(), listPlatformAdmins()]);
+  const [all, admins, deleted] = await Promise.all([listBusinesses(), listPlatformAdmins(), listDeletedBusinesses()]);
   const count = (v: View) => all.filter(VIEWS[v].test).length;
   const list = all.filter(VIEWS[view].test);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 md:px-8">
-          <div className="flex items-center gap-3">
-            <Logo />
-            <Badge tone="brand">Admin</Badge>
-          </div>
-          <div className="flex items-center gap-4 text-sm">
-            <span className="hidden text-slate-500 sm:inline">
-              {auth.user.email}
-            </span>
-            <Link
-              href="/dashboard"
-              className="font-semibold text-brand-600 hover:underline"
-            >
-              My dashboard →
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className={`${lux} min-h-screen bg-slate-50`}>
+      <AdminHeader email={auth.user.email} tab="businesses" />
       <main className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-10">
         <PageHeader
           title="Businesses"
@@ -153,7 +130,7 @@ async function AdminContent({
           <Link href="/admin?view=active#accounts">
             <Stat
               icon="check"
-              tone="green"
+             
               label="Active accounts"
               value={count("active")}
               hint="Trial or full access"
@@ -162,7 +139,7 @@ async function AdminContent({
           <Link href="/admin?view=trial#accounts">
             <Stat
               icon="clock"
-              tone="sky"
+             
               label="On trial"
               value={count("trial")}
             />
@@ -173,7 +150,7 @@ async function AdminContent({
           <Link href="/admin?view=ended#accounts">
             <Stat
               icon="pin"
-              tone="amber"
+             
               label="Ended or paused"
               value={count("ended")}
             />
@@ -222,7 +199,9 @@ async function AdminContent({
                   <tr key={b.id}>
                     <Td>
                       <div className="font-semibold text-slate-900">
-                        {b.name}
+                        <Link href={`/admin/reports/${b.id}`} className="hover:text-brand-700 hover:underline">
+                          {b.name}
+                        </Link>
                       </div>
                       <div className="text-xs text-slate-500">
                         Joined {b.createdAt}
@@ -238,7 +217,7 @@ async function AdminContent({
                       </div>
                     </Td>
                     <Td>
-                      <Status b={b} />
+                      <AccessBadge b={b} />
                     </Td>
                     <Td className="whitespace-nowrap text-slate-600">
                       {b.plan === "trial"
@@ -253,6 +232,10 @@ async function AdminContent({
                       {b.locations} location{b.locations === 1 ? "" : "s"}
                       <br />
                       Last login: {b.lastLogin ?? "never"}
+                      <br />
+                      <Link href={`/admin/reports/${b.id}`} className="font-semibold text-brand-600 hover:underline">
+                        See report →
+                      </Link>
                     </Td>
                     <Td>
                       <AccessForm b={b} />
@@ -263,6 +246,38 @@ async function AdminContent({
             )}
           </Card>
         </div>
+        {deleted.length > 0 && (
+          <div id="deleted" className="mt-6 scroll-mt-4">
+            <Card title={`Deleted businesses (${deleted.length})`}>
+              <p className="-mt-2 mb-4 text-sm text-slate-500">
+                Deleted businesses are off for everyone. Restore one within 1 month to bring back all its data. A paid plan has to be started again.
+              </p>
+              <Table head={["Business", "Deleted", "Erased for good", ""]}>
+                {deleted.map((d) => (
+                  <tr key={d.id}>
+                    <Td>
+                      <div className="font-semibold text-slate-900">{d.name}</div>
+                      <div className="text-xs text-slate-500">
+                        {d.customers} customer{d.customers === 1 ? "" : "s"}
+                      </div>
+                    </Td>
+                    <Td className="text-xs text-slate-500">
+                      {d.deletedOn}
+                      {d.deletedBy && <div>by {d.deletedBy}</div>}
+                    </Td>
+                    <Td className="text-xs text-slate-500">{d.erasedOn}</Td>
+                    <Td>
+                      <form action={restoreBusinessAction}>
+                        <input type="hidden" name="orgId" value={d.id} />
+                        <PendingButton className="rounded-lg bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">Restore</PendingButton>
+                      </form>
+                    </Td>
+                  </tr>
+                ))}
+              </Table>
+            </Card>
+          </div>
+        )}
         <div id="admins" className="mt-6 scroll-mt-4">
           <Card title={`Platform admins (${admins.length})`}>
             <p className="-mt-2 mb-4 text-sm text-slate-500">
@@ -304,9 +319,9 @@ async function AdminContent({
                         ) : (
                           <form action={removeAdminAction}>
                             <input type="hidden" name="email" value={a.email} />
-                            <button className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-200 hover:bg-red-50">
+                            <PendingButton className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-200 hover:bg-red-50">
                               Remove admin
-                            </button>
+                            </PendingButton>
                           </form>
                         )}
                       </Td>

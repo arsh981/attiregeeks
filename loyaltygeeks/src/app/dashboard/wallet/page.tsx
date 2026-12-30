@@ -1,3 +1,4 @@
+import Link from "next/link";
 import QRCode from "qrcode";
 import { requireAuth } from "@/lib/auth";
 import { Badge, Card, Flash, Input, PageHeader } from "@/components/ui";
@@ -49,6 +50,13 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
               </a>
             </div>
           </div>
+          <p className="mt-4 text-sm text-slate-600">
+            More than one store? Each has its own link and QR code under{" "}
+            <Link href="/dashboard/locations" className="font-medium text-brand-600 hover:underline">
+              Locations
+            </Link>
+            , so you can see which store brought people in.
+          </p>
           <p className="mt-4 text-xs text-slate-500">
             Customers who order online also get a link to their card. You can text or email any customer their card from their page under
             Customers.

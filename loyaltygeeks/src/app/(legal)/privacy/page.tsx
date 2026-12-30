@@ -36,10 +36,13 @@ export default function PrivacyPage() {
 
       <h2>Point-of-sale (Clover) connection</h2>
       <p>
-        If a business connects its Clover POS, LoyaltyGeeks reads that merchant&apos;s orders, payments, customers and merchant name
-        through Clover&apos;s API, with the read permissions the business approves. We use this only to give customers attached to a
-        sale their loyalty points, take points back on refunds, and show those sales in the business&apos;s dashboard. We never
-        change data in Clover and never see full card numbers. Access tokens are stored encrypted, and the business can disconnect at
+        If a business connects its Clover POS, LoyaltyGeeks reads that merchant&apos;s orders, payments, customers, merchant name
+        and, when the business asks to import its menu, items, categories and modifiers
+        through Clover&apos;s API, with the permissions the business approves. We use this only to give customers attached to a
+        sale their loyalty points, take points back on refunds, show those sales in the business&apos;s dashboard, and copy the menu to
+        its online ordering page. If the business
+        switches it on, we also add its online orders to Clover, with the customer&apos;s name, phone number and order note, and remove
+        them there when they are cancelled. We change nothing else in Clover and never see full card numbers. Access tokens are stored encrypted, and the business can disconnect at
         any time from Dashboard &gt; POS integrations or by uninstalling the app in Clover.
       </p>
 
@@ -53,7 +56,7 @@ export default function PrivacyPage() {
       <h2>How we use information</h2>
       <ul>
         <li>To run rewards programs: track points, tiers and rewards, and show customers their card.</li>
-        <li>To take and manage orders, and to process payments through the business&apos;s own Stripe account.</li>
+        <li>To take and manage orders, and to process payments through the store&apos;s own Stripe account.</li>
         <li>
           To send messages the business sets up (for example order updates, birthday offers or review requests). Marketing messages
           only go to customers who opted in, and every message has a way to unsubscribe or reply STOP.
@@ -63,6 +66,10 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>Service providers we use</h2>
+      <p>
+        When you choose delivery, your name, phone number, address, delivery instructions and items are passed to the driver, or to the delivery company
+        the business uses (Uber or DoorDash), so the order can reach you.
+      </p>
       <p>We share data only with providers that help us run LoyaltyGeeks, and only what they need:</p>
       <ul>
         <li>Cloudflare (hosting) and Neon (database).</li>

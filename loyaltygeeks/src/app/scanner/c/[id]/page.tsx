@@ -4,14 +4,16 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
+import { PendingButton } from "@/components/pending-button";
 import { cx } from "@/components/ui";
 import { flashFrom } from "@/lib/forms";
 import { isScannerApp } from "@/lib/scanner-app";
-import { formatMoney, rewardOptions, tierFor } from "@/lib/loyalty";
+import { formatMoney, rewardOptions, tierFor, withBonusPct } from "@/lib/loyalty";
 import { getRewards } from "@/server/customers";
+import { earnBonusPct, getCardExtras, getFeatures, shortDate } from "@/server/features";
 import { ACTION_LABELS, hoursSinceLastVisit, listActivity, listGiftCards, reviewAskStatus } from "@/server/staff";
 import { isUuid } from "@/server/wallet";
-import { addCredit, addPurchase, askReview, checkIn, redeem, sellGift, spendCredit } from "../../actions";
+import { addCredit, addPurchase, applyBirthday, applyOffer, askReview, checkIn, redeem, redeemStamps, sellGift, sellVip, spendCredit } from "../../actions";
 import { scannerContext } from "../../auth";
 import { CardNotFound, Loading, ScannerFrame } from "../../shell";
 import { CheckInForm, Panels, PurchaseForm, SubmitButton, Toast } from "../../ui";
@@ -19,27 +21,32 @@ import { CheckInForm, Panels, PurchaseForm, SubmitButton, Toast } from "../../ui
 const field =
   "w-full rounded-2xl bg-white/[0.06] px-4 py-3.5 text-[15px] ring-1 ring-white/10 placeholder:text-white/35 focus:ring-2 focus:ring-brand-400 focus:outline-none";
 
+const extraRow = "flex items-center gap-3 rounded-2xl bg-white/[0.06] p-3.5 ring-1 ring-white/10";
+
 async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) {
   const { id } = await params;
   const here = `/scanner/c/${id}`;
   const ctx = await scannerContext(here);
   const { auth, isManager } = ctx;
-  if (!isUuid(id)) return <CardNotFound ctx={ctx} here={here} />;
+  if (!isUuid(id)) return <CardNotFound ctx={ctx} here={here} card={{ customerId: id }} />;
   const [c] = await db
     .select()
     .from(schema.customers)
     .where(and(eq(schema.customers.id, id), eq(schema.customers.orgId, auth.org.id)));
-  if (!c) return <CardNotFound ctx={ctx} here={here} />;
+  if (!c) return <CardNotFound ctx={ctx} here={here} card={{ customerId: id }} />;
   const sp = await searchParams;
   const flash = flashFrom(sp);
   const org = auth.org;
   const app = await isScannerApp();
-  const [rewards, review, recent, lastVisit, gifts] = await Promise.all([
+  const [rewards, review, recent, lastVisit, gifts, extras, features, bonusPct] = await Promise.all([
     getRewards(org.id),
     reviewAskStatus(org.id, c.id),
     listActivity({ orgId: org.id, customerId: c.id, limit: 5 }),
     hoursSinceLastVisit(org.id, c.id),
     listGiftCards(org.id, { customerId: c.id, limit: 10 }),
+    getCardExtras(org, c),
+    getFeatures(org.id),
+    earnBonusPct(db, org, c),
   ]);
   const t = tierFor(c.lifetimePoints, org.tiers);
   const name = c.name || c.phone || c.email || "Customer";
@@ -95,7 +102,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
               {t.next
                 ? `${t.toNext.toLocaleString("en-US")} pts to ${t.next.name}`
                 : nextReward && `${(nextReward.cost - c.pointsBalance).toLocaleString("en-US")} pts to ${nextReward.label}`}
-              {t.tier && t.tier.bonusPct > 0 && ` · earning +${t.tier.bonusPct}%`}
+              {bonusPct > 0 && ` · earning +${bonusPct}%`}
             </div>
           </div>
         )}
@@ -125,16 +132,99 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
         </form>
       )}
 
+      {extras.boost?.now && (
+        <div className="flex items-center gap-2 rounded-2xl bg-amber-300/10 px-4 py-3 text-sm font-semibold text-amber-200 ring-1 ring-amber-200/30">
+          <Icon name="zap" className="h-4 w-4" /> {features.double_points.config.multiplier}x points right now
+        </div>
+      )}
+
+      {(extras.birthday?.ready || !!extras.offers?.length || extras.stamps || extras.vip) && (
+        <div className="space-y-2">
+          {extras.birthday?.ready && (
+            <form action={applyBirthday} className={extraRow}>
+              <input type="hidden" name="id" value={c.id} />
+              <Icon name="gift" className="h-5 w-5 shrink-0 text-amber-300" />
+              <div className="min-w-0 flex-1 text-sm">
+                <div className="font-semibold">Birthday today: {extras.birthday.percent}% off</div>
+                <div className="text-xs text-white/60">Today only, once. Take it off at your till.</div>
+              </div>
+              <div className="w-24 shrink-0">
+                <SubmitButton variant="white" className="py-2.5 text-sm">
+                  Use
+                </SubmitButton>
+              </div>
+            </form>
+          )}
+          {extras.offers?.map((o) => (
+            <form key={o.id} action={applyOffer} className={extraRow}>
+              <input type="hidden" name="id" value={c.id} />
+              <input type="hidden" name="offerId" value={o.id} />
+              <Icon name="message" className="h-5 w-5 shrink-0 text-emerald-300" />
+              <div className="min-w-0 flex-1 text-sm">
+                <div className="font-semibold">{o.title}</div>
+                <div className="text-xs text-white/60">
+                  {o.body && `${o.body} · `}Until {shortDate(o.expiresAt)}. Take it off at your till.
+                </div>
+              </div>
+              <div className="w-24 shrink-0">
+                <SubmitButton variant="white" className="py-2.5 text-sm">
+                  Use
+                </SubmitButton>
+              </div>
+            </form>
+          ))}
+          {extras.stamps && (
+            <form action={redeemStamps} className={extraRow}>
+              <input type="hidden" name="id" value={c.id} />
+              <Icon name="check" className="h-5 w-5 shrink-0 text-brand-200" />
+              <div className="min-w-0 flex-1 text-sm">
+                <div className="font-semibold">
+                  {extras.stamps.have} of {extras.stamps.needed} stamps
+                </div>
+                <div className="text-xs text-white/60">{extras.stamps.ready ? `${extras.stamps.reward} ready` : `Reward: ${extras.stamps.reward}`}</div>
+              </div>
+              {extras.stamps.ready > 0 && (
+                <div className="w-24 shrink-0">
+                  <SubmitButton variant="white" className="py-2.5 text-sm">
+                    Redeem
+                  </SubmitButton>
+                </div>
+              )}
+            </form>
+          )}
+          {extras.vip && (extras.vip.expiresAt || isManager) && (
+            <form action={sellVip} className={extraRow}>
+              <input type="hidden" name="id" value={c.id} />
+              <Icon name="star" className="h-5 w-5 shrink-0 text-amber-300" />
+              <div className="min-w-0 flex-1 text-sm">
+                <div className="font-semibold">{extras.vip.expiresAt ? `${extras.vip.name} until ${shortDate(extras.vip.expiresAt)}` : `${extras.vip.name} membership`}</div>
+                <div className="text-xs text-white/60">
+                  {extras.vip.perk ? `${extras.vip.perk}. ` : ""}
+                  {isManager && `${formatMoney(features.vip.config.priceCents, org.currency)} for ${features.vip.config.days} days. Take payment first.`}
+                </div>
+              </div>
+              {isManager && (
+                <div className="w-24 shrink-0">
+                  <SubmitButton variant="glass" className="py-2.5 text-sm">
+                    {extras.vip.expiresAt ? "Renew" : "Start"}
+                  </SubmitButton>
+                </div>
+              )}
+            </form>
+          )}
+        </div>
+      )}
+
       <Panels tabs={tabs} initial={typeof sp.tab === "string" ? sp.tab : undefined}>
         {{
           purchase: (
             <PurchaseForm
-              key={flash.msg ?? flash.error ?? "p"}
+              key={flash.id ?? "p"}
               action={addPurchase}
               customerId={c.id}
               label={name}
               clientRef={randomUUID()}
-              rules={{ pointsPerDollar: org.pointsPerDollar, bonusPct: t.tier?.bonusPct ?? 0, currency: org.currency }}
+              rules={{ pointsPerDollar: org.pointsPerDollar, bonusPct, currency: org.currency }}
               requireReceipt={org.requireReceiptPhoto}
             />
           ),
@@ -144,7 +234,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
               customerId={c.id}
               label={name}
               clientRef={randomUUID()}
-              points={t.tier && t.tier.bonusPct > 0 ? Math.floor((org.visitPoints * (100 + t.tier.bonusPct)) / 100) : org.visitPoints}
+              points={withBonusPct(org.visitPoints, bonusPct)}
               blockedReason={visitBlocked}
             />
           ),
@@ -157,7 +247,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                     <input type="hidden" name="id" value={c.id} />
                     <input type="hidden" name="rewardId" value={o.id ?? ""} />
                     <input type="hidden" name="label" value={o.label} />
-                    <button
+                    <PendingButton look="row"
                       disabled={!can}
                       className={cx(
                         "relative flex w-full items-center gap-3 overflow-hidden rounded-2xl p-4 text-left ring-1 transition active:scale-[0.99]",
@@ -175,7 +265,7 @@ async function Customer({ params, searchParams }: PageProps<"/scanner/c/[id]">) 
                         </span>
                       </span>
                       <span className="relative text-sm font-semibold tabular-nums">{o.cost.toLocaleString("en-US")} pts</span>
-                    </button>
+                    </PendingButton>
                   </form>
                 );
               })}

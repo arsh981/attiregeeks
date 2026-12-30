@@ -18,6 +18,9 @@ const ICONS: Record<StaffAction, IconName> = {
   credit_add: "wallet",
   credit_spend: "wallet",
   review_request: "star",
+  offer_use: "message",
+  stamp_redeem: "check",
+  vip_sell: "star",
 };
 
 async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
@@ -130,6 +133,9 @@ async function Shift({ searchParams }: PageProps<"/scanner/shift">) {
       </section>
 
       <LogoutButton action={scannerLogout} name={ctx.auth.user.name} />
+      <Link href="/password?next=/scanner" className="-mt-2 text-center text-sm text-white/60">
+        Change password
+      </Link>
     </ScannerFrame>
   );
 }

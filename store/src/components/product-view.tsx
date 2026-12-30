@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { labelPhotos } from "@/lib/photos";
+import type { SizeGuide } from "@/lib/size-guide";
 import { isColourOption } from "@/lib/storefront";
 import { AddToCart, firstPick, nextPick, type PickerVariant } from "./add-to-cart";
+import { ProductPhotos } from "./product-photos";
 import { Wardrobe, type WardrobeItem } from "./wardrobe";
 
 export function ProductView(props: {
@@ -13,8 +16,12 @@ export function ProductView(props: {
   optionNames: string[];
   variants: PickerVariant[];
   currency: string;
-  perks: string[];
+  sizeGuide: SizeGuide | null;
+  /** Show the size guide in cm first. */
+  metric: boolean;
+  promises: React.ReactNode;
   wardrobe: WardrobeItem[];
+  description: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const [picked, setPicked] = useState(() => firstPick(props.variants));
@@ -33,16 +40,21 @@ export function ProductView(props: {
   };
 
   const useWardrobe = colourIndex >= 0 && props.wardrobe.length >= 2;
+  const photos = useMemo(() => labelPhotos(props.images, props.wardrobe), [props.images, props.wardrobe]);
 
   return (
-    <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,68fr)_minmax(0,32fr)] lg:gap-10">
-      <div className="min-w-0 md:sticky md:top-32">
+    // Description under the photos, with the side panel spanning both rows. On a phone it comes after the panel, so the buy button stays close.
+    <div className="grid items-start gap-8 md:grid-rows-[auto_1fr] md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,68fr)_minmax(0,32fr)] lg:gap-10">
+      <div className="min-w-0">
         {useWardrobe ? (
-          <Wardrobe items={props.wardrobe} active={picked[colourIndex]} onPick={(c) => choose(colourIndex, c)} title={props.title} />
+          <>
+            <Wardrobe items={props.wardrobe} active={picked[colourIndex]} onPick={(c) => choose(colourIndex, c)} title={props.title} />
+            <ProductPhotos photos={photos} active={picked[colourIndex]} title={props.title} />
+          </>
         ) : (
-          <div className="aspect-square overflow-hidden rounded-xl border border-white/20 bg-gradient-to-b from-[#e6ecff] to-[#a9dcff] shadow-[0_0_40px_rgb(70_120_255/0.18)]">
+          <div className="aspect-square overflow-hidden rounded-[18px] bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element -- CDN images */}
-            {image && <img src={image} alt={props.title} className="h-full w-full object-contain" />}
+            {image && <img src={image} alt={props.title} className="h-full w-full object-contain p-[4%]" />}
           </div>
         )}
         {!useWardrobe && props.images.length > 1 && (
@@ -53,7 +65,7 @@ export function ProductView(props: {
                 type="button"
                 onClick={() => setImage(src)}
                 aria-label="Show this photo"
-                className={`aspect-square w-16 shrink-0 overflow-hidden rounded-lg bg-gradient-to-b from-[#e6ecff] to-[#a9dcff] ring-2 md:w-20 ${src === image ? "ring-neon-sky" : "ring-transparent"}`}
+                className={`aspect-square w-16 shrink-0 overflow-hidden rounded-lg bg-tile ring-2 md:w-20 ${src === image ? "ring-bark" : "ring-transparent"}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- CDN images */}
                 <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -62,9 +74,9 @@ export function ProductView(props: {
           </div>
         )}
       </div>
-      <div className="panel-neon min-w-0 p-5 md:p-6">
-        <p className="text-sm font-medium tracking-wider text-neon-sky uppercase">{props.brandName}</p>
-        <h1 className="mt-1 font-display text-2xl leading-tight font-bold break-words text-white md:text-3xl">{props.title}</h1>
+      <div className="buy-panel min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
+        <p className="brand-name text-sm text-mute">{props.brandName}</p>
+        <h1 className="shop-heading mt-1 text-3xl break-words">{props.title}</h1>
         <div className="mt-4">
           <AddToCart
             handle={props.handle}
@@ -75,20 +87,14 @@ export function ProductView(props: {
             currency={props.currency}
             picked={picked}
             onChoose={choose}
+            sizeGuide={props.sizeGuide}
+            metric={props.metric}
           />
         </div>
-        <ul className="mt-6 space-y-2.5 border-t border-white/10 pt-5 text-sm text-white/80">
-          {props.perks.map((p) => (
-            <li key={p} className="flex gap-2.5">
-              <span className="text-neon-sky" aria-hidden="true">
-                ✦
-              </span>
-              {p}
-            </li>
-          ))}
-        </ul>
+        {props.promises}
         {props.children}
       </div>
+      {props.description}
     </div>
   );
 }

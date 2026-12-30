@@ -18,6 +18,7 @@ const GROUPS: { title?: string; links: { href: string; label: string; icon: Icon
   {
     title: "Marketing",
     links: [
+      { href: "/admin/discounts", label: "Discounts", icon: "discount" },
       { href: "/admin/reviews", label: "Reviews", icon: "reviews", badge: "reviews" },
       { href: "/admin/subscribers", label: "Subscribers", icon: "subscribers" },
     ],

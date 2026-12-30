@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 
 /** Small hand-drawn stroke icon set (24px grid), so we don't pull in an icon package. */
 const PATHS = {
+  bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0",
   camera: "M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
   wifiOff: "M2 2l20 20M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8A15 15 0 0 0 10.7 5M12 20h.01",
   card: "M3 6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 10h18M7 15h4",
@@ -37,6 +38,7 @@ const PATHS = {
   clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 6v6l4 2",
   arrowRight: "M5 12h14M13 5l7 7-7 7",
   arrowLeft: "M19 12H5M11 19l-7-7 7-7",
+  truck: "M2 5h12v12H2zM14 9h4l4 4v4h-8M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1",
@@ -76,6 +78,19 @@ export function Logo({ className, dark = false, size = "md" }: { className?: str
       <span className={`${text} font-bold tracking-tight ${dark ? "text-white" : "text-slate-900"}`}>
         Loyalty<span className={dark ? "text-brand-300" : "text-brand-600"}>Geeks</span>
       </span>
+    </span>
+  );
+}
+
+/** Rewards card mark and the name, set in the Geeks Hub heading font. Only for pages inside `lux`. */
+export function Wordmark({ className = "text-[25px]", dark = false }: { className?: string; dark?: boolean }) {
+  return (
+    <span className={`font-display inline-flex items-center gap-[0.4em] leading-none whitespace-nowrap ${dark ? "text-white" : "text-plum"} ${className}`}>
+      <svg viewBox="0 0 24 24" className={`h-[1.12em] w-[1.12em] ${dark ? "text-gold" : "text-berry"}`} fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <rect x="2" y="4.5" width="20" height="15" rx="2.5" />
+        <path d="M12 7.6l1.4 2.9 3.2.45-2.3 2.25.55 3.2-2.85-1.5-2.85 1.5.55-3.2-2.3-2.25 3.2-.45Z" fill="currentColor" stroke="none" />
+      </svg>
+      LoyaltyGeeks
     </span>
   );
 }

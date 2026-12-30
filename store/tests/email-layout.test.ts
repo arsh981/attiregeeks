@@ -31,5 +31,15 @@ describe("branded email", () => {
     const h = renderEmailHtml({ subject: "Confirm", text: "Confirm your email to finish:\nhttps://x.test/account/verify?token=1" });
     expect(h).toMatch(/>Confirm my email<\/a>/);
   });
-  if (process.env.EMAIL_PREVIEW) writeFileSync(process.env.EMAIL_PREVIEW, html);
+  it("follows the store look: light by default, the original navy when picked", () => {
+    const night = renderEmailHtml({ subject: "Hi", text: "Hi", look: "night" });
+    expect(html).toContain("background:#f3f1ed");
+    expect(html).not.toContain("#060918");
+    expect(night).toContain("background:#060918");
+    expect(night).not.toContain("#f3f1ed");
+  });
+  if (process.env.EMAIL_PREVIEW) {
+    writeFileSync(process.env.EMAIL_PREVIEW, html);
+    writeFileSync(`${process.env.EMAIL_PREVIEW}.night.html`, renderEmailHtml({ subject: "Your order #1005 has shipped", text, look: "night" }));
+  }
 });

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { verifyPassword } from "@/lib/auth-hash";
+import { runAutomation } from "@/server/automations";
 import { placeOrder } from "@/server/orders";
 import {
   addPlatformAdmin,
@@ -11,6 +12,10 @@ import {
   deleteBusiness,
   listPlatformAdmins,
   removePlatformAdmin,
+  listDeletedBusinesses,
+  onlyDeletedBusinesses,
+  purgeDeletedBusinesses,
+  restoreBusiness,
   createSetupLink,
   extendTrial,
   findSetupToken,
@@ -82,8 +87,32 @@ describe("platform admin", () => {
     const other = await adminCreateBusiness({ businessName: "Stay Cafe", locationName: "Main", ownerName: "Sam", email: email(), trialDays: 14 });
     await db.insert(schema.memberships).values({ userId: other.user.id, orgId: b.org.id, role: "manager" });
 
-    await expect(deleteBusiness(b.org.id, "Gone", "boss@example.com")).rejects.toThrow(/Type the business name/);
-    expect(await deleteBusiness(b.org.id, "  gone cafe ", "boss@example.com")).toMatchObject({ name: "Gone Cafe", deletedUsers: 1 });
+    await expect(deleteBusiness(b.org.id, "Gone", "boss@example.com")).rejects.toThrow(/Type DELETE/);
+    expect(await deleteBusiness(b.org.id, "  gone cafe ", "boss@example.com")).toEqual({ name: "Gone Cafe" });
+    // Off right away, but nothing is lost yet.
+    expect(await listBusinesses(b.org.id)).toEqual([]);
+    expect(await orgHasAccess(b.org.id)).toBe(false);
+    expect(await onlyDeletedBusinesses(b.user.id)).toBe(true);
+    expect(await onlyDeletedBusinesses(other.user.id)).toBe(false);
+    expect((await listDeletedBusinesses()).find((d) => d.id === b.org.id)).toMatchObject({ name: "Gone Cafe", customers: 1, deletedBy: "boss@example.com" });
+    expect(await runAutomation(b.org.id, "win_back", { force: true })).toBe(0);
+    await expect(deleteBusiness(b.org.id, "delete", "boss@example.com")).rejects.toThrow(/no longer exists/);
+
+    expect(await restoreBusiness(b.org.id)).toEqual({ name: "Gone Cafe" });
+    expect(await orgHasAccess(b.org.id)).toBe(true);
+    expect(await onlyDeletedBusinesses(b.user.id)).toBe(false);
+    expect((await listBusinesses(b.org.id))[0]).toMatchObject({ customers: 1, ownerEmail: b.user.email });
+    await expect(restoreBusiness(b.org.id)).rejects.toThrow(/can't be restored/);
+
+    // Kept for the whole month, then erased.
+    await deleteBusiness(b.org.id, "delete", "boss@example.com");
+    const age = (ago: string) => db.update(schema.organizations).set({ deletedAt: sql`now() - ${ago}::interval` }).where(eq(schema.organizations.id, b.org.id));
+    await age("1 month -1 hour");
+    await purgeDeletedBusinesses();
+    expect(await db.select().from(schema.customers).where(eq(schema.customers.orgId, b.org.id))).toHaveLength(1);
+    await age("1 month 1 hour");
+    await expect(restoreBusiness(b.org.id)).rejects.toThrow(/can't be restored/);
+    await purgeDeletedBusinesses();
     expect(await db.select().from(schema.organizations).where(eq(schema.organizations.id, b.org.id))).toHaveLength(0);
     expect(await db.select().from(schema.customers).where(eq(schema.customers.orgId, b.org.id))).toHaveLength(0);
     expect(await db.select().from(schema.users).where(eq(schema.users.id, b.user.id))).toHaveLength(0);
@@ -110,7 +139,7 @@ describe("platform admin", () => {
     await db.update(schema.organizations).set({ stripeSubscriptionId: "sub_123", subscriptionStatus: "active" }).where(eq(schema.organizations.id, p.org.id));
     await expect(deleteBusiness(p.org.id, "Paying Cafe", "boss@example.com")).rejects.toThrow(/paid plan/);
     await db.update(schema.organizations).set({ subscriptionStatus: "canceled" }).where(eq(schema.organizations.id, p.org.id));
-    expect((await deleteBusiness(p.org.id, "Paying Cafe", "boss@example.com")).name).toBe("Paying Cafe");
+    expect((await deleteBusiness(p.org.id, "delete", "boss@example.com")).name).toBe("Paying Cafe");
   });
 
   it("makes an existing business owner an admin without a new login", async () => {
@@ -131,14 +160,14 @@ describe("platform admin", () => {
     expect(row.daysLeft).toBe(30);
     expect(row.ownerEmail).toBe(e);
 
-    expect((await findSetupToken(r.token))?.email).toBe(e);
-    await expect(redeemSetupToken(r.token, "short")).rejects.toThrow(/8 characters/);
-    const userId = await redeemSetupToken(r.token, "a-good-password");
+    expect((await findSetupToken(r.token!))?.email).toBe(e);
+    await expect(redeemSetupToken(r.token!, "short")).rejects.toThrow(/8 characters/);
+    const userId = await redeemSetupToken(r.token!, "a-good-password");
     const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
     expect(await verifyPassword("a-good-password", u.passwordHash)).toBe(true);
     // A link works once.
-    expect(await findSetupToken(r.token)).toBeNull();
-    await expect(redeemSetupToken(r.token, "another-password")).rejects.toThrow(/expired or was already used/);
+    expect(await findSetupToken(r.token!)).toBeNull();
+    await expect(redeemSetupToken(r.token!, "another-password")).rejects.toThrow(/expired or was already used/);
   });
 
   it("rejects expired setup links", async () => {
@@ -183,11 +212,12 @@ describe("platform admin", () => {
     await expect(extendTrial(r.org.id, 0)).rejects.toThrow();
   });
 
-  it("refuses a second account with the same email", async () => {
+  it("gives a second business to the same login instead of making another account", async () => {
     const e = email();
     await adminCreateBusiness({ businessName: "One", locationName: "Main", ownerName: "A", email: e, trialDays: 7 });
-    await expect(adminCreateBusiness({ businessName: "Two", locationName: "Main", ownerName: "B", email: e, trialDays: 7 })).rejects.toThrow(
-      /already exists/,
-    );
+    // Same email: the business is added to that login, so there's no setup link to send.
+    const two = await adminCreateBusiness({ businessName: "Two", locationName: "Main", ownerName: "B", email: e, trialDays: 14 });
+    expect(two.token).toBeNull();
+    expect(two.user.name).toBe("A");
   });
 });

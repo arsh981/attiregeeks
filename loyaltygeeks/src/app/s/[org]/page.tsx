@@ -4,12 +4,15 @@ import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Icon } from "@/components/icons";
 import { StoreHero } from "@/components/store-hero";
+import { getStoreLook } from "@/server/store-look";
 import { currencySymbol } from "@/lib/loyalty";
+import { findOrg, redirectToCurrent } from "@/server/store-links";
 
-export default async function StorePicker({ params }: PageProps<"/s/[org]">) {
+export default async function StorePicker({ params, searchParams }: PageProps<"/s/[org]">) {
   const { org: slug } = await params;
-  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.slug, slug));
+  const org = await findOrg(slug);
   if (!org) notFound();
+  if (org.slug !== slug) redirectToCurrent(`/s/${org.slug}`, await searchParams);
   const locations = await db
     .select()
     .from(schema.locations)
@@ -19,6 +22,7 @@ export default async function StorePicker({ params }: PageProps<"/s/[org]">) {
   return (
     <>
       <StoreHero
+        look={await getStoreLook(org.id)}
         name={org.name}
         subtitle={<>Order ahead for pickup and earn {org.pointsPerDollar} points for every {currencySymbol(org.currency)}1.</>}
       />

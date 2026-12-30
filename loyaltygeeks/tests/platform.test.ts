@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -8,6 +8,9 @@ import { countSegment } from "@/server/segments";
 import { runAutomation, ensureAutomations, runAllAutomations } from "@/server/automations";
 import { createBusiness } from "@/server/onboarding";
 import { sendReviewRequest, draftReplyForReview } from "@/server/reviews";
+import { setTransportForTests } from "@/server/messaging";
+import { cronKey } from "@/lib/cron-key";
+import { POST as cronPost } from "@/app/api/cron/automations/route";
 
 let org: typeof schema.organizations.$inferSelect;
 let locA: typeof schema.locations.$inferSelect;
@@ -207,6 +210,61 @@ describe("CRM", () => {
 });
 
 describe("automations", () => {
+  const ok = async () => ({ ok: true as const, providerId: randomUUID() });
+  beforeEach(() => setTransportForTests({ email: ok, sms: ok }));
+  afterEach(() => setTransportForTests(null));
+
+  const turnOn = async (type: "win_back" | "review_request") => {
+    await ensureAutomations(org.id);
+    await db.update(schema.automations).set({ enabled: true }).where(and(eq(schema.automations.orgId, org.id), eq(schema.automations.type, type)));
+  };
+
+  it("the daily run skips people who lapsed long ago; Run now includes them", async () => {
+    await turnOn("win_back");
+    const ago = (d: number) => new Date(Date.now() - d * 86400_000);
+    await db.insert(schema.customers).values([
+      { orgId: org.id, name: "Just lapsed", email: "a@x.test", marketingOptIn: true, lastVisitAt: ago(31) },
+      { orgId: org.id, name: "Long gone", email: "b@x.test", marketingOptIn: true, lastVisitAt: ago(200) },
+    ]);
+    expect(await runAutomation(org.id, "win_back", { daily: true })).toBe(1);
+    expect(await runAutomation(org.id, "win_back", { force: true })).toBe(1);
+  });
+
+  it("gives no bonus points to someone it can't message", async () => {
+    setTransportForTests({ email: ok }); // texting not set up
+    await ensureAutomations(org.id);
+    const [c] = await db
+      .insert(schema.customers)
+      .values({ orgId: org.id, phone: "+15550009", marketingOptIn: true, lastVisitAt: new Date(Date.now() - 40 * 86400_000) })
+      .returning();
+    expect(await runAutomation(org.id, "win_back", { force: true })).toBe(0);
+    expect((await getCustomer(c.id)).pointsBalance).toBe(0);
+  });
+
+  it("asks a customer for one review across several orders, by email when texting is off", async () => {
+    setTransportForTests({ email: ok });
+    await turnOn("review_request");
+    const [c] = await db.insert(schema.customers).values({ orgId: org.id, phone: "+15550010", email: "r@x.test", marketingOptIn: true }).returning();
+    await db.insert(schema.orders).values(
+      [3, 5, 24 * 5].map((h) => ({
+        orgId: org.id, locationId: locA.id, customerId: c.id, channel: "in_store" as const, status: "completed" as const,
+        subtotalCents: 500, taxCents: 0, totalCents: 500, createdAt: new Date(Date.now() - h * 3600_000),
+      })),
+    );
+    expect(await runAutomation(org.id, "review_request", { daily: true })).toBe(1);
+    expect(await runAutomation(org.id, "review_request", { daily: true })).toBe(0);
+    const msgs = await db.select().from(schema.messages).where(eq(schema.messages.customerId, c.id));
+    expect(msgs.map((m) => [m.channel, m.status])).toEqual([["email", "sent"]]);
+  });
+
+  it("only the Worker's timer key can start the daily run", async () => {
+    const call = (key: string) => cronPost(new Request("http://x/api/cron/automations", { method: "POST", headers: { authorization: `Bearer ${key}` } }));
+    expect((await call("undefined")).status).toBe(401);
+    expect((await call(cronKey({ DATABASE_URL: "other" })!)).status).toBe(401);
+    expect(cronKey({})).toBeNull();
+    expect((await call(cronKey({ DATABASE_URL: process.env.DATABASE_URL })!)).status).toBe(200);
+  });
+
   it("win-back sends once per lapse with bonus points, only to opted-in customers", async () => {
     await ensureAutomations(org.id);
     const old = new Date(Date.now() - 40 * 86400_000);

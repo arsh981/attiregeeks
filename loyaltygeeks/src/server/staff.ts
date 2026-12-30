@@ -3,12 +3,15 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, schema, type Tx } from "@/db";
-import { formatMoney, tierFor, withTierBonus } from "@/lib/loyalty";
+import { isBirthday, localDate } from "@/lib/features";
+import { formatMoney, withBonusPct } from "@/lib/loyalty";
 import { normalizeGiftCode } from "@/lib/scan";
 import { applyPoints, recordVisit } from "./customers";
 import { inStoreSaleTx, redeemTx } from "./orders";
-import { sendReviewRequest } from "./reviews";
-import { deliveryConfigured } from "./messaging";
+import { claimOfferTx, sellVipTx, spendStampsTx } from "./extras";
+import { birthdayRef, BUSINESS_TZ, earnBonusPct, getFeatures } from "./features";
+import { REVIEW_COOLDOWN_DAYS, sendReviewRequest } from "./reviews";
+import { deliveryConfigured, reachableBy } from "./messaging";
 
 /** Who is acting, for which business and at which location. */
 export type Actor = { orgId: string; userId: string | null; locationId: string; /** Business currency, for messages. */ currency?: string };
@@ -33,12 +36,14 @@ export const ACTION_LABELS: Record<StaffAction, string> = {
   credit_add: "Store credit added",
   credit_spend: "Store credit spent",
   review_request: "Review request",
+  offer_use: "Offer used",
+  stamp_redeem: "Stamp card reward",
+  vip_sell: "VIP membership sold",
 };
 
 /** Largest single amount staff can enter at the till: catches typos like 12500 for 125.00. */
 export const MAX_TILL_CENTS = 5_000_00;
 /** One review request per customer in this many days. */
-export const REVIEW_COOLDOWN_DAYS = 30;
 /** Receipt photos are downscaled on the phone; this caps the base64 payload (~450 KB image). */
 const MAX_RECEIPT_CHARS = 600_000;
 
@@ -155,7 +160,7 @@ export async function staffPurchase(
     const org = await loadOrg(tx, actor.orgId);
     if (org.requireReceiptPhoto && !receipt) throw new Error("Take a photo of the receipt first");
     const id = await begin(tx, actor, "purchase", { customerId: input.customerId, meta: input });
-    const r = await inStoreSaleTx(tx, { orgId: actor.orgId, locationId: actor.locationId, amountCents, customer: { id: input.customerId } });
+    const r = await inStoreSaleTx(tx, { orgId: actor.orgId, locationId: actor.locationId, amountCents, customer: { id: input.customerId }, at: happenedAt(input.at) });
     await finish(tx, id, { points: r.points, amountCents, orderId: r.order.id }, receipt, actor.orgId);
     return { points: r.points, amountCents };
   });
@@ -187,7 +192,7 @@ export async function staffVisit(actor: Actor, input: { customerId: string; rece
       }
     }
     const id = await begin(tx, actor, "visit", { customerId: c.id, meta: input });
-    const points = withTierBonus(org.visitPoints, tierFor(c.lifetimePoints, org.tiers).tier);
+    const points = withBonusPct(org.visitPoints, await earnBonusPct(tx, org, c, happenedAt(input.at)));
     await applyPoints(tx, { orgId: org.id, customerId: c.id, points, type: "earn", locationId: actor.locationId, note: "Visit check-in" });
     await recordVisit(tx, c.id, 0);
     await finish(tx, id, { points }, receipt, actor.orgId);
@@ -201,6 +206,55 @@ export async function staffRedeem(actor: Actor, input: { customerId: string; rew
     const r = await redeemTx(tx, { orgId: actor.orgId, locationId: actor.locationId, customerId: input.customerId, rewardId: input.rewardId });
     await finish(tx, id, { points: -r.cost, note: r.note });
     return r;
+  });
+}
+
+// ---------- Optional features (see features.ts) ----------
+
+/** Mark a customer's offer as used. Staff take the discount off at their own till. */
+export async function staffUseOffer(actor: Actor, input: { customerId: string; offerId: string }) {
+  return db.transaction(async (tx) => {
+    const id = await begin(tx, actor, "offer_use", { customerId: input.customerId });
+    const note = await claimOfferTx(tx, actor.orgId, input.customerId, input.offerId);
+    await finish(tx, id, { note });
+    return note;
+  });
+}
+
+/** Use the birthday discount: only on the day, once a year. Staff take it off at their own till. */
+export async function staffUseBirthday(actor: Actor, input: { customerId: string }, now = new Date()) {
+  const r = await run(async (tx) => {
+    const { birthday } = await getFeatures(actor.orgId, tx);
+    if (!birthday.enabled) throw new Error("The birthday discount is turned off");
+    const c = await loadCustomer(tx, actor.orgId, input.customerId);
+    const today = localDate(now, BUSINESS_TZ);
+    if (!isBirthday(c.birthday, today)) throw new Error("It isn't this customer's birthday today");
+    const id = await begin(tx, actor, "offer_use", { customerId: c.id, meta: { clientRef: birthdayRef(c.id, today) } });
+    const { percent } = birthday.config;
+    await finish(tx, id, { note: `Birthday: ${percent}% off` });
+    return { percent };
+  });
+  if (isDuplicate(r)) throw new Error("This customer already used their birthday discount this year");
+  return r.percent;
+}
+
+/** Hand over the free item for a full stamp card. */
+export async function staffUseStamps(actor: Actor, input: { customerId: string }) {
+  return db.transaction(async (tx) => {
+    const id = await begin(tx, actor, "stamp_redeem", { customerId: input.customerId });
+    const note = await spendStampsTx(tx, actor.orgId, input.customerId);
+    await finish(tx, id, { note });
+    return note;
+  });
+}
+
+/** Start or renew a VIP membership, after taking payment at the till. */
+export async function staffSellVip(actor: Actor, input: { customerId: string }) {
+  return db.transaction(async (tx) => {
+    const id = await begin(tx, actor, "vip_sell", { customerId: input.customerId });
+    const vip = await sellVipTx(tx, actor.orgId, input.customerId);
+    await finish(tx, id, { amountCents: vip.priceCents, note: `${vip.name}, ${vip.days} days` });
+    return vip;
   });
 }
 
@@ -340,7 +394,7 @@ export async function reviewAskStatus(orgId: string, customerId: string) {
     .orderBy(desc(schema.reviewRequests.createdAt))
     .limit(1);
   if (recent) return { ok: false as const, reason: recent.days < 1 ? "Asked today" : `Asked ${recent.days} days ago` };
-  return { ok: true as const, channel: c.phone ? ("text" as const) : ("email" as const) };
+  return { ok: true as const, channel: (reachableBy(c, "sms") ?? (c.phone ? "sms" : "email")) === "sms" ? ("text" as const) : ("email" as const) };
 }
 
 export async function staffReviewRequest(actor: Actor, input: { customerId: string }) {

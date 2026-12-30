@@ -59,8 +59,8 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
             <Field label="Email">
               <Input name="email" type="email" required />
             </Field>
-            <Field label="Temporary password" hint="At least 8 characters. Share it with them privately.">
-              <Input name="password" type="text" required minLength={8} />
+            <Field label="Temporary password" hint="At least 8 characters. Leave empty if they already use LoyaltyGeeks: they keep their own password.">
+              <Input name="password" type="text" minLength={8} />
             </Field>
             <Field label="Role">
               <Select name="role" defaultValue="staff">

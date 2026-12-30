@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { GiftCardArt } from "@/components/gift-card";
 import { normalizeGiftCode } from "@/lib/scan";
@@ -13,7 +13,7 @@ async function PublicGiftCard({ params }: PageProps<"/g/[code]">) {
     .select({ card: schema.giftCards, business: schema.organizations.name, currency: schema.organizations.currency })
     .from(schema.giftCards)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.giftCards.orgId))
-    .where(and(eq(schema.giftCards.code, code)))
+    .where(and(eq(schema.giftCards.code, code), isNull(schema.organizations.deletedAt)))
     .limit(2);
   // Codes are unique per business; if two businesses ever share one, show neither.
   if (rows.length !== 1) notFound();

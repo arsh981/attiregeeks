@@ -1,17 +1,25 @@
 import Link from "next/link";
+import QRCode from "qrcode";
 import { requireAuth } from "@/lib/auth";
 import { flashFrom } from "@/lib/forms";
 import { getLocations } from "@/server/queries";
+import { appUrl } from "@/server/messaging";
 import { activityByLocation } from "@/server/staff";
+import { DAYS, isOpen, TIME_ZONES } from "@/lib/hours";
 import { formatMoney } from "@/lib/loyalty";
-import { Badge, Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
-import { saveLocation } from "../actions";
+import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
+import { saveHours, saveLocation } from "../actions";
+import { QrDownload } from "./qr-download";
 
 export default async function LocationsPage({ searchParams }: PageProps<"/dashboard/locations">) {
   const auth = await requireAuth();
   const flash = flashFrom(await searchParams);
   const [locations, stats] = await Promise.all([getLocations(auth), activityByLocation({ orgId: auth.org.id, days: 30 })]);
   const statFor = (id: string) => stats.find((s) => s.locationId === id);
+  const joinUrl = (slug: string) => appUrl(`/s/${auth.org.slug}/join?store=${encodeURIComponent(slug)}`);
+  const joinQr = new Map(
+    await Promise.all(locations.map(async (l) => [l.id, await QRCode.toString(joinUrl(l.slug), { type: "svg", margin: 0, color: { dark: "#1e1b4b", light: "#ffffff" } })] as const)),
+  );
   const isOwner = auth.role === "owner";
 
   return (
@@ -31,6 +39,7 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                   {l.name}
                   {l.isFranchise && <Badge tone="brand">Franchise</Badge>}
                   <Badge tone={l.acceptingOrders ? "green" : "red"}>{l.acceptingOrders ? "Taking orders" : "Paused"}</Badge>
+                  {l.acceptingOrders && !isOpen(l.hours, l.timeZone) && <Badge tone="amber">Closed now</Badge>}
                 </span>
               }
               actions={
@@ -63,6 +72,9 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                 <Field label="Address">
                   <Input name="address" defaultValue={l.address ?? ""} disabled={!isOwner} />
                 </Field>
+                <Field label="Location name in your links" hint="Follows the name unless you type your own. Old links and printed QR codes keep working.">
+                  <Input name="link" defaultValue={l.slug} maxLength={48} disabled={!isOwner} />
+                </Field>
                 <Field label="Google review link" hint="Leave blank to use the business-wide link.">
                   <Input name="googleReviewUrl" defaultValue={l.googleReviewUrl ?? ""} disabled={!isOwner} />
                 </Field>
@@ -78,6 +90,49 @@ export default async function LocationsPage({ searchParams }: PageProps<"/dashbo
                   </div>
                 )}
               </form>
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <Field label="Ordering link for this store">
+                  <Input readOnly value={appUrl(`/s/${auth.org.slug}/${l.slug}`)} className="font-mono text-xs" />
+                </Field>
+              </div>
+              <div className="mt-4 flex flex-col items-start gap-4 border-t border-slate-100 pt-4 sm:flex-row">
+                <div className="w-28 shrink-0 rounded-xl bg-white p-2 ring-1 ring-slate-200" dangerouslySetInnerHTML={{ __html: joinQr.get(l.id)! }} />
+                <div className="w-full min-w-0 space-y-2">
+                  <h3 className="text-sm font-medium text-slate-900">Sign-up link for this store</h3>
+                  <p className="text-xs text-slate-500">
+                    New members who use it are counted for {l.name} in the monthly report. Their card and points work at every location.
+                  </p>
+                  <Input readOnly value={joinUrl(l.slug)} className="font-mono text-xs" aria-label={`Sign-up link for ${l.name}`} />
+                  <QrDownload url={joinUrl(l.slug)} fileName={`sign-up-${l.slug}.png`} />
+                </div>
+              </div>
+              {isOwner && (
+                <details className="mt-4 border-t border-slate-100 pt-4">
+                  <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                    Opening hours for online orders{!l.hours && <span className="font-normal text-slate-500"> (not set, so always open)</span>}
+                  </summary>
+                  <form action={saveHours} className="mt-3 space-y-2">
+                    <input type="hidden" name="id" value={l.id} />
+                    {DAYS.map((day, i) => (
+                      <div key={day} className="grid grid-cols-[6rem_1fr_1fr] items-center gap-2 text-sm">
+                        <span>{day}</span>
+                        <Input type="time" name={`open${i}`} aria-label={`${day} opens`} defaultValue={l.hours?.[i]?.open ?? ""} />
+                        <Input type="time" name={`close${i}`} aria-label={`${day} closes`} defaultValue={l.hours?.[i]?.close ?? ""} />
+                      </div>
+                    ))}
+                    <Field label="Time zone" hint="Leave a day blank when you're closed. Leave every day blank to always take orders.">
+                      <Select name="timeZone" defaultValue={l.timeZone}>
+                        {TIME_ZONES.map(([z, label]) => (
+                          <option key={z} value={z}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Button variant="secondary">Save hours</Button>
+                  </form>
+                </details>
+              )}
             </Card>
           ))}
         </div>

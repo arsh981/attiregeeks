@@ -7,12 +7,17 @@ import {
   timestamp,
   date,
   jsonb,
+  doublePrecision,
   uuid,
   uniqueIndex,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
+import type { DeliverySettings, DropoffAddress } from "@/lib/delivery";
+import type { WeekHours } from "@/lib/hours";
 import type { Tier } from "@/lib/loyalty";
+import type { ItemOption } from "@/lib/menu-options";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -35,6 +40,7 @@ export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "fa
 export const paymentMethodEnum = pgEnum("payment_method", ["pay_at_pickup", "card"]);
 export const planEnum = pgEnum("plan", ["trial", "active"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded", "failed"]);
+export const fulfillmentEnum = pgEnum("fulfillment", ["pickup", "delivery"]);
 export const staffActionEnum = pgEnum("staff_action", [
   "purchase",
   "visit",
@@ -44,6 +50,9 @@ export const staffActionEnum = pgEnum("staff_action", [
   "credit_add",
   "credit_spend",
   "review_request",
+  "offer_use",
+  "stamp_redeem",
+  "vip_sell",
 ]);
 
 /** A business (brand). A franchise is one organization with many locations. */
@@ -68,7 +77,8 @@ export const organizations = pgTable("organizations", {
   // Reviews
   googleReviewUrl: text("google_review_url"),
   brandVoice: text("brand_voice").notNull().default("Warm, friendly and brief."),
-  // Payments (Stripe Connect, direct charges on the business's own account)
+  // Payments
+  // Old account for the whole business, only for payments taken with it. Each location has its own now.
   stripeAccountId: text("stripe_account_id"),
   stripeCardPaymentsActive: boolean("stripe_card_payments_active").notNull().default(false),
   allowPayAtPickup: boolean("allow_pay_at_pickup").notNull().default(true),
@@ -77,12 +87,17 @@ export const organizations = pgTable("organizations", {
   plan: planEnum("plan").notNull().default("trial"),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  // Deleted from /admin: off everywhere, restorable for a month, then erased (see server/platform.ts).
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedBy: text("deleted_by"),
   // LoyaltyGeeks plan billing (subscription on the platform's own Stripe account)
   stripeCustomerId: text("stripe_customer_id"),
   stripeSubscriptionId: text("stripe_subscription_id"),
   billingPlan: text("billing_plan"), // starter | growth | pro
   subscriptionStatus: text("subscription_status"), // Stripe status: active, trialing, past_due, canceled...
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  // Signed up by installing the LoyaltyGeeks app from Clover: free, no plan billing (Clover's App Market rules).
+  freeViaClover: boolean("free_via_clover").notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -98,9 +113,44 @@ export const locations = pgTable(
     googleReviewUrl: text("google_review_url"), // overrides org-level link
     acceptingOrders: boolean("accepting_orders").notNull().default(true),
     isFranchise: boolean("is_franchise").notNull().default(false),
+    // Card payments go straight to this location's own Stripe account (Connect, direct charges): stores can have different owners.
+    stripeAccountId: text("stripe_account_id"),
+    stripeCardPaymentsActive: boolean("stripe_card_payments_active").notNull().default(false),
+    // Online ordering: opening hours in the location's own time zone (null = always open), and delivery (null = off).
+    hours: jsonb("hours").$type<WeekHours>(),
+    timeZone: text("time_zone").notNull().default("America/Vancouver"),
+    delivery: jsonb("delivery").$type<DeliverySettings>(),
+    // Put new online orders on this location's Clover too. Kept here, not on the connection, so reconnecting Clover doesn't lose it.
+    ordersToClover: boolean("orders_to_clover").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("locations_org_slug").on(t.orgId, t.slug)],
+);
+
+/**
+ * Link names a business used before. They still open its pages and are never given to another
+ * business, so the row stays (without the business) after the business is erased.
+ */
+export const orgOldLinks = pgTable(
+  "org_old_links",
+  {
+    slug: text("slug").primaryKey(),
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("org_old_links_org").on(t.orgId)],
+);
+
+/** The same for a location's link name, within its business. */
+export const locationOldLinks = pgTable(
+  "location_old_links",
+  {
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    locationId: uuid("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.slug] })],
 );
 
 export const users = pgTable("users", {
@@ -165,8 +215,23 @@ export const menuItems = pgTable("menu_items", {
   name: text("name").notNull(),
   description: text("description"),
   priceCents: integer("price_cents").notNull(),
+  // Sizes, extras and other choices the customer makes (see lib/menu-options.ts).
+  options: jsonb("options").$type<ItemOption[]>().notNull().default([]),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
+});
+
+/**
+ * One photo per menu item, shrunk in the browser to two JPEGs (base64): a small square for the
+ * ordering page's list and a bigger one for when a customer taps it (see lib/menu-photo.ts).
+ * Its own table, so reading the menu never loads image data.
+ */
+export const menuPhotos = pgTable("menu_photos", {
+  itemId: uuid("item_id").primaryKey().references(() => menuItems.id, { onDelete: "cascade" }),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  small: text("small").notNull(),
+  large: text("large").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** One CRM contact per person per organization, shared across locations. */
@@ -216,13 +281,19 @@ export const orders = pgTable(
     subtotalCents: integer("subtotal_cents").notNull(),
     discountCents: integer("discount_cents").notNull().default(0),
     taxCents: integer("tax_cents").notNull().default(0),
+    // Delivery orders only. Both are part of the total; the tip goes to the driver in full.
+    deliveryFeeCents: integer("delivery_fee_cents").notNull().default(0),
+    tipCents: integer("tip_cents").notNull().default(0),
     totalCents: integer("total_cents").notNull(),
+    fulfillment: fulfillmentEnum("fulfillment").notNull().default("pickup"),
     pointsEarned: integer("points_earned").notNull().default(0),
     pointsRedeemed: integer("points_redeemed").notNull().default(0),
     pickupName: text("pickup_name"),
     notes: text("notes"),
     paymentMethod: paymentMethodEnum("payment_method").notNull().default("pay_at_pickup"),
     paymentStatus: paymentStatusEnum("payment_status").notNull().default("unpaid"),
+    // The account that took (or is taking) this payment; refunds go back through it. Null on orders from before locations had their own.
+    stripeAccountId: text("stripe_account_id"),
     stripeCheckoutSessionId: text("stripe_checkout_session_id"),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     createdAt: createdAt(),
@@ -235,9 +306,46 @@ export const orderItems = pgTable("order_items", {
   orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
   menuItemId: uuid("menu_item_id").references(() => menuItems.id, { onDelete: "set null" }),
   name: text("name").notNull(),
+  choices: text("choices"), // "Large, Extra cheese"
   unitPriceCents: integer("unit_price_cents").notNull(),
   quantity: integer("quantity").notNull(),
 });
+
+/** The drop-off of a delivery order. Status values are in lib/delivery.ts. */
+export const deliveries = pgTable("deliveries", {
+  orderId: uuid("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("waiting"),
+  courier: text("courier"), // uber | doordash | own, once booked
+  address: jsonb("address").$type<DropoffAddress>().notNull(),
+  contactName: text("contact_name").notNull(),
+  contactPhone: text("contact_phone").notNull(),
+  // Our reference at the courier is the order id plus this number. It goes up when a cancelled booking is replaced.
+  attempt: integer("attempt").notNull().default(1),
+  externalId: text("external_id"), // the courier's own id
+  costCents: integer("cost_cents"), // what the courier charges the business
+  trackingUrl: text("tracking_url"),
+  driverName: text("driver_name"),
+  driverPhone: text("driver_phone"),
+  error: text("error"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One location's own Uber Direct or DoorDash Drive account. Stores can have different owners, so accounts are never shared. */
+export const courierConnections = pgTable(
+  "courier_connections",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+    courier: text("courier").notNull(), // uber | doordash
+    keys: text("keys").notNull(), // encrypted JSON
+    test: boolean("test").notNull().default(false), // test keys: no real driver comes
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("courier_connections_location_courier").on(t.locationId, t.courier)],
+);
 
 export const pointsTransactions = pgTable("points_transactions", {
   id: id(),
@@ -247,6 +355,9 @@ export const pointsTransactions = pgTable("points_transactions", {
   orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
   type: pointsTypeEnum("type").notNull(),
   points: integer("points").notNull(), // negative for redeem
+  // What these points were worth in cents when given or used, same sign as points (fractions kept).
+  // Fixed at the time, so later rule changes don't alter past rewards fund reports. Null on older rows.
+  valueCents: doublePrecision("value_cents"),
   note: text("note"),
   createdAt: createdAt(),
 });
@@ -470,6 +581,22 @@ export const cloverOrders = pgTable(
   (t) => [uniqueIndex("clover_orders_merchant_order").on(t.merchantId, t.cloverOrderId)],
 );
 
+/** An online order we put on a location's Clover. Its payments there never earn points or count as another sale. */
+export const cloverSentOrders = pgTable(
+  "clover_sent_orders",
+  {
+    orderId: uuid("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+    merchantId: text("merchant_id").notNull(),
+    cloverOrderId: text("clover_order_id"),
+    // sending | sent | failed (not on Clover) | unsure (no answer, may be on Clover) | removed
+    status: text("status").notNull().default("sending"),
+    printed: boolean("printed").notNull().default(false), // Clover accepted the print request
+    error: text("error"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("clover_sent_orders_clover").on(t.merchantId, t.cloverOrderId)],
+);
+
 /** A business's wallet card look: colors (hex) and when it last changed (cache-busts images). */
 export const cardDesigns = pgTable("card_designs", {
   orgId: uuid("org_id")
@@ -496,3 +623,156 @@ export const cardImages = pgTable(
   },
   (t) => [uniqueIndex("card_images_org_name").on(t.orgId, t.name)],
 );
+
+/**
+ * Optional loyalty features (see lib/features.ts). No row = off. Each business switches
+ * them on and off from Dashboard > Features; config holds that feature's settings.
+ */
+export const loyaltyFeatures = pgTable(
+  "loyalty_features",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("loyalty_features_org_key").on(t.orgId, t.key)],
+);
+
+/** A deal sent to a group of customers. Each of them can use it once until it ends. */
+export const offers = pgTable(
+  "offers",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    /** Who it went to, in words, as it was when sent. */
+    audience: text("audience").notNull(),
+    /** Also sent by these, on top of showing on the customer's card. */
+    viaSms: boolean("via_sms").notNull().default(false),
+    viaEmail: boolean("via_email").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("offers_org").on(t.orgId, t.createdAt)],
+);
+
+export const offerRecipients = pgTable(
+  "offer_recipients",
+  {
+    id: id(),
+    offerId: uuid("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    /** When its messages and wallet update went out. Null = still to send. */
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("offer_recipients_offer_customer").on(t.offerId, t.customerId), index("offer_recipients_customer").on(t.customerId)],
+);
+
+/** Someone who joined through a friend's link. Both get points after the friend's first purchase. */
+export const referrals = pgTable(
+  "referrals",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    referrerId: uuid("referrer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    friendId: uuid("friend_id").notNull().unique().references(() => customers.id, { onDelete: "cascade" }),
+    /** The purchase that paid out, and what each side got (taken back if it's cancelled). */
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    referrerPoints: integer("referrer_points").notNull().default(0),
+    friendPoints: integer("friend_points").notNull().default(0),
+    rewardedAt: timestamp("rewarded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("referrals_referrer").on(t.referrerId)],
+);
+
+export const challenges = pgTable(
+  "challenges",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** visits = purchase days this month, spend = cents this month, streak = weeks in a row. */
+    kind: text("kind").$type<"visits" | "spend" | "streak">().notNull(),
+    target: integer("target").notNull(),
+    bonusPoints: integer("bonus_points").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("challenges_org").on(t.orgId)],
+);
+
+export const challengeCompletions = pgTable(
+  "challenge_completions",
+  {
+    id: id(),
+    challengeId: uuid("challenge_id").notNull().references(() => challenges.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    /** The month (2026-12-01) or, for streaks, the week it was completed in, so it pays once. */
+    period: date("period").notNull(),
+    points: integer("points").notNull(),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("challenge_completions_once").on(t.challengeId, t.customerId, t.period), index("challenge_completions_order").on(t.orderId)],
+);
+
+/** Stamps used up on a free item. Stamps earned are counted from purchases, so refunds correct themselves. */
+export const stampRedemptions = pgTable(
+  "stamp_redemptions",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    stamps: integer("stamps").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stamp_redemptions_customer").on(t.customerId)],
+);
+
+/** Paid VIP membership. Active while expiresAt is in the future. */
+export const vipMembers = pgTable("vip_members", {
+  customerId: uuid("customer_id")
+    .primaryKey()
+    .references(() => customers.id, { onDelete: "cascade" }),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+/** Plan limit warnings already sent, one per limit and period (key like "resend-daily:2026-12-28"). */
+export const usageAlerts = pgTable("usage_alerts", {
+  key: text("key").primaryKey(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Browsers that asked for a notification on every new online order. A row belongs to a sign-in, so
+ * logging out (or a sign-in running out) stops the notifications on that device.
+ */
+export const orderPushSubscriptions = pgTable(
+  "order_push_subscriptions",
+  {
+    id: id(),
+    endpoint: text("endpoint").notNull().unique(),
+    sessionId: text("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    /** null = every location this person can see */
+    locationId: uuid("location_id").references(() => locations.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_push_subscriptions_org").on(t.orgId)],
+);
+
+/** The key pair that identifies LoyaltyGeeks to browsers' push services. One row, made on first use. */
+export const pushKeys = pgTable("push_keys", {
+  id: integer("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateJwk: jsonb("private_jwk").$type<JsonWebKey>().notNull(),
+});

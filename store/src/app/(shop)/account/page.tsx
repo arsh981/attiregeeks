@@ -22,19 +22,19 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     <div className="mx-auto w-full max-w-[1200px] px-4 py-12 md:px-12">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-black">Account</h1>
-          <p className="mt-1 text-white/70">{customer.name ? `${customer.name} · ${customer.email}` : customer.email}</p>
+          <h1 className="shop-heading text-4xl">Account</h1>
+          <p className="mt-1 text-mute">{customer.name ? `${customer.name} · ${customer.email}` : customer.email}</p>
         </div>
         <form action={signOutAction}>
-          <button className="btn-outline-neon px-5 py-2">Log out</button>
+          <button className="btn-shop-outline px-5 py-2">Log out</button>
         </form>
       </div>
 
-      {welcome && <p className="mb-6 rounded-lg border border-[var(--shop-line)] bg-white/5 p-4">Welcome to AttireGeeks! Your account is ready.</p>}
-      {reset && <p className="mb-6 rounded-lg border border-[var(--shop-line)] bg-white/5 p-4">Your new password is saved.</p>}
+      {welcome && <p className="mb-6 rounded-lg border border-line bg-tile p-4">Welcome to AttireGeeks! Your account is ready.</p>}
+      {reset && <p className="mb-6 rounded-lg border border-line bg-tile p-4">Your new password is saved.</p>}
       {!customer.emailVerifiedAt && (
-        <div className="panel-neon mb-8 p-5">
-          <p className="mb-3 text-white/85">
+        <div className="shop-panel mb-8 p-5">
+          <p className="mb-3 text-bark">
             Confirm your email to see orders you placed before you had an account. We sent a link to <strong>{customer.email}</strong>.
           </p>
           <div className="max-w-xs">
@@ -45,30 +45,30 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         </div>
       )}
 
-      <form action={remindersAction} className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--shop-line)] bg-white/5 p-4 text-sm">
-        <span className="text-white/80">
+      <form action={remindersAction} className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-tile p-4 text-sm">
+        <span className="text-bark">
           {customer.marketingOptIn
             ? "You get new drops, offers and cart reminders by email."
             : "Want new drops, offers and a reminder if you leave something in your cart?"}
         </span>
         <input type="hidden" name="on" value={customer.marketingOptIn ? "0" : "1"} />
-        <button className="btn-outline-neon px-4 py-2">{customer.marketingOptIn ? "Stop these emails" : "Yes, email me"}</button>
+        <button className="btn-shop-outline px-4 py-2">{customer.marketingOptIn ? "Stop these emails" : "Yes, email me"}</button>
       </form>
 
       <div className="grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section>
-          <h2 className="mb-4 text-xl font-bold">Order history</h2>
+          <h2 className="mb-4 text-xl font-medium">Order history</h2>
           {orders.length === 0 ? (
-            <p className="text-white/70">
+            <p className="text-mute">
               You haven&apos;t placed any orders yet.{" "}
-              <Link href="/collections/all" className="text-neon-sky underline">
+              <Link href="/collections/all" className="text-bark underline">
                 Start shopping
               </Link>
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/15 text-white/60">
+                <thead className="border-b border-line text-mute">
                   <tr>
                     <th className="py-2 pr-4 font-medium">Order</th>
                     <th className="py-2 pr-4 font-medium">Date</th>
@@ -78,9 +78,9 @@ export default async function Account({ searchParams }: { searchParams: Promise<
                 </thead>
                 <tbody>
                   {orders.map((o) => (
-                    <tr key={o.number} className="border-b border-white/10">
+                    <tr key={o.number} className="border-b border-line">
                       <td className="py-3 pr-4">
-                        <Link href={`/orders/${o.token}`} className="font-semibold text-neon-sky underline underline-offset-4">
+                        <Link href={`/orders/${o.token}`} className="font-semibold text-bark underline underline-offset-4">
                           #{o.number}
                         </Link>
                       </td>
@@ -96,15 +96,15 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         </section>
 
         <section>
-          <h2 className="mb-4 text-xl font-bold">Addresses</h2>
+          <h2 className="mb-4 text-xl font-medium">Addresses</h2>
           {addresses.length === 0 ? (
-            <p className="text-white/70">Your shipping address is saved at checkout and shows here after your first order.</p>
+            <p className="text-mute">Your shipping address is saved at checkout and shows here after your first order.</p>
           ) : (
             <ul className="space-y-4">
               {addresses.map((a, i) => (
-                <li key={i} className="panel-neon p-4 text-sm leading-6 text-white/85">
-                  {i === 0 && <div className="mb-1 text-xs font-bold tracking-widest text-neon-sky uppercase">Most recent</div>}
-                  {a.name && <div className="font-semibold text-white">{a.name}</div>}
+                <li key={i} className="shop-panel p-4 text-sm leading-6 text-bark">
+                  {i === 0 && <div className="shop-label mb-1">Most recent</div>}
+                  {a.name && <div className="font-semibold text-bark">{a.name}</div>}
                   <div>{a.line1}</div>
                   {a.line2 && <div>{a.line2}</div>}
                   <div>{[a.city, a.state, a.postalCode].filter(Boolean).join(", ")}</div>
@@ -113,7 +113,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
               ))}
             </ul>
           )}
-          <p className="mt-4 text-xs text-white/55">Checkout remembers your last address while you&apos;re logged in.</p>
+          <p className="mt-4 text-xs text-mute">Checkout remembers your last address while you&apos;re logged in.</p>
         </section>
       </div>
     </div>

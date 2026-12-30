@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   if (!(await isAdmin())) return new Response("Not signed in", { status: 401 });
   const f = parseOrderFilters(Object.fromEntries(req.nextUrl.searchParams));
   const { orders, fulfillments } = await searchOrders(f, 5000);
-  const head = ["Order", "Paid at", "Status", "Email", "Name", "City", "Region", "Country", "Currency", "Subtotal", "Shipping", "Total", "Customer paid", "Fulfilment", "Tracking"];
+  const head = ["Order", "Paid at", "Status", "Email", "Name", "City", "Region", "Country", "Currency", "Subtotal", "Discount", "Discount code", "Shipping", "Total", "Customer paid", "Fulfilment", "Tracking"];
   const lines = orders.map((o) => {
     const fs = fulfillments.filter((x) => x.orderNumber === o.number);
     return [
@@ -21,6 +21,8 @@ export async function GET(req: NextRequest) {
       o.shippingAddress?.country ?? o.shippingCountry,
       o.currency.toUpperCase(),
       (o.subtotalCents / 100).toFixed(2),
+      (o.discountCents / 100).toFixed(2),
+      o.discountCode ?? "",
       (o.shippingCents / 100).toFixed(2),
       (o.totalCents / 100).toFixed(2),
       o.paidAmount && o.paidCurrency ? `${(o.paidAmount / 100).toFixed(2)} ${o.paidCurrency.toUpperCase()}` : "",

@@ -29,22 +29,52 @@ export function segmentWhere(orgId: string, rules: SegmentRules): SQL {
   return and(...parts)!;
 }
 
+function listWhere(orgId: string, rules: SegmentRules = {}, q?: string) {
+  const filters = [segmentWhere(orgId, rules)];
+  if (q) {
+    const like = `%${q.trim()}%`;
+    filters.push(or(ilike(c.name, like), ilike(c.email, like), ilike(c.phone, like))!);
+  }
+  return and(...filters);
+}
+
 export async function listCustomers(
   orgId: string,
   opts: { rules?: SegmentRules; q?: string; limit?: number; offset?: number } = {},
 ) {
-  const filters = [segmentWhere(orgId, opts.rules ?? {})];
-  if (opts.q) {
-    const like = `%${opts.q.trim()}%`;
-    filters.push(or(ilike(c.name, like), ilike(c.email, like), ilike(c.phone, like))!);
-  }
   return db
     .select()
     .from(c)
-    .where(and(...filters))
+    .where(listWhere(orgId, opts.rules, opts.q))
     .orderBy(desc(c.lastVisitAt), desc(c.createdAt))
     .limit(opts.limit ?? 100)
     .offset(opts.offset ?? 0);
+}
+
+/** Every matching customer, for the spreadsheet download. */
+export async function exportCustomers(orgId: string, opts: { rules?: SegmentRules; q?: string } = {}) {
+  return db
+    .select({
+      name: c.name,
+      phone: c.phone,
+      email: c.email,
+      birthday: c.birthday,
+      pointsBalance: c.pointsBalance,
+      lifetimePoints: c.lifetimePoints,
+      visitCount: c.visitCount,
+      totalSpentCents: c.totalSpentCents,
+      creditCents: c.creditCents,
+      lastVisitAt: c.lastVisitAt,
+      marketingOptIn: c.marketingOptIn,
+      unsubscribedAt: c.unsubscribedAt,
+      tags: c.tags,
+      homeStore: schema.locations.name,
+      createdAt: c.createdAt,
+    })
+    .from(c)
+    .leftJoin(schema.locations, eq(schema.locations.id, c.homeLocationId))
+    .where(listWhere(orgId, opts.rules, opts.q))
+    .orderBy(sql`${c.lastVisitAt} desc nulls last`, desc(c.createdAt));
 }
 
 export async function countSegment(orgId: string, rules: SegmentRules) {

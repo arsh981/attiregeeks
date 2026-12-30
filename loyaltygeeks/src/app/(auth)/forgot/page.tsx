@@ -28,8 +28,8 @@ async function Body({ searchParams }: { searchParams: PageProps<"/forgot">["sear
 export default function ForgotPage({ searchParams }: PageProps<"/forgot">) {
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Forgot your password?</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">Enter the email you log in with and we&apos;ll send you a link to choose a new one.</p>
+      <h1 className="text-4xl leading-tight">Forgot your password?</h1>
+      <p className="mt-2 mb-7 text-sm text-slate-500">Enter the email you log in with and we&apos;ll send you a link to choose a new one.</p>
       <Suspense>
         <Body searchParams={searchParams} />
       </Suspense>

@@ -1,18 +1,26 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireAuth, assertLocationAccess, hashPassword } from "@/lib/auth";
+import { requireAuth, assertLocationAccess } from "@/lib/auth";
 import { back, bool, cents, errMsg, int, optStr, str } from "@/lib/forms";
-import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS, slugify } from "@/lib/loyalty";
+import { cleanRewardLevels, cleanTiers, isCurrency, MAX_REWARD_LEVELS } from "@/lib/loyalty";
+import { parseOptions } from "@/lib/menu-options";
+import type { MenuPhoto } from "@/lib/menu-photo";
+import { cleanHours, DAYS, TIME_ZONES } from "@/lib/hours";
+import { bookDriver, cancelDriver, markOutForDelivery } from "@/server/deliveries";
+import { cancelOnClover, sendOrderToClover } from "@/server/clover-orders";
+import { addMember } from "@/server/team";
 import { recordInStoreSale, redeemRewardInStore, setOrderStatus, type OrderStatus } from "@/server/orders";
 import { applyPoints, saveRewardLevels, upsertCustomer } from "@/server/customers";
 import { draftReplyForReview, sendReviewRequest } from "@/server/reviews";
-import { refreshStripeStatus, refundOrder, startStripeOnboarding } from "@/server/payments";
+import { refundOrder } from "@/server/payments";
 import { deliver, deliveryConfigured, sendMessage } from "@/server/messaging";
 import { cardUrl, refreshAppleCardsForOrg, updateGoogleClass } from "@/server/wallet";
-import { CARD_IMAGE_SPECS, saveCardDesign, type CardImageName } from "@/server/card-design";
+import { CARD_IMAGE_SPECS, removeStoreLogo, saveCardDesign, saveStoreLogo, type CardImageName } from "@/server/card-design";
+import { cleanPhoto, removeMenuPhoto, saveMenuPhoto } from "@/server/menu-photos";
+import { newLocationLink, renameLocation, renameOrg } from "@/server/store-links";
 import { syncSubscriptionQuantity } from "@/server/billing";
 import { runAutomation, AUTOMATION_DEFAULTS, type AutomationType } from "@/server/automations";
 import type { SegmentRules } from "@/db/schema";
@@ -23,6 +31,8 @@ export async function updateOrderStatus(fd: FormData) {
   const auth = await requireAuth();
   const status = str(fd, "status") as OrderStatus;
   let refunded = false;
+  let driver: string | null = null;
+  let clover: string | null = null;
   try {
     const [o] = await db
       .select({ locationId: schema.orders.locationId })
@@ -31,11 +41,59 @@ export async function updateOrderStatus(fd: FormData) {
     if (!o) throw new Error("Order not found");
     assertLocationAccess(auth, o.locationId);
     await setOrderStatus(auth.org.id, str(fd, "orderId"), status);
+    // Food is being made, so get a driver on the way. Cancelling calls the driver off.
+    if (status === "preparing") driver = await bookDriver(auth.org.id, str(fd, "orderId"));
+    if (status === "cancelled") driver = await cancelDriver(auth.org.id, str(fd, "orderId"));
     if (status === "cancelled" && (await refundOrder(str(fd, "orderId")))) refunded = true;
+    if (status === "cancelled") clover = await cancelOnClover(str(fd, "orderId"));
   } catch (e) {
     back("/dashboard/orders", errMsg(e), "error");
   }
-  back("/dashboard/orders", refunded ? "Order cancelled and refunded to the customer's card" : `Order marked ${status}`);
+  const done = refunded ? "Order cancelled and refunded to the customer's card" : `Order marked ${status}`;
+  back("/dashboard/orders", [done, driver, clover].filter(Boolean).join(". "));
+}
+
+/** Send an online order to Clover (again), or print it there once more. */
+export async function sendToClover(fd: FormData) {
+  const auth = await requireAuth();
+  const orderId = str(fd, "orderId");
+  let msg: string | null = null;
+  try {
+    const [o] = await db
+      .select({ locationId: schema.orders.locationId })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.orgId, auth.org.id)));
+    if (!o) throw new Error("Order not found");
+    assertLocationAccess(auth, o.locationId);
+    msg = await sendOrderToClover(orderId, { staff: true });
+  } catch (e) {
+    back("/dashboard/orders", errMsg(e), "error");
+  }
+  back("/dashboard/orders", msg ?? "This order is already being sent to Clover");
+}
+
+/** Delivery buttons on an order: book a driver (again), deliver it ourselves, or say our driver has left. */
+export async function deliveryStep(fd: FormData) {
+  const auth = await requireAuth();
+  const orderId = str(fd, "orderId");
+  const step = str(fd, "step");
+  let msg: string | null = null;
+  try {
+    const [o] = await db
+      .select({ locationId: schema.orders.locationId })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.orgId, auth.org.id)));
+    if (!o) throw new Error("Order not found");
+    assertLocationAccess(auth, o.locationId);
+    if (step === "book" || step === "own") msg = await bookDriver(auth.org.id, orderId, step === "own");
+    else if (step === "left") {
+      await markOutForDelivery(auth.org.id, orderId);
+      msg = "The customer now sees the order is on its way";
+    }
+  } catch (e) {
+    back("/dashboard/orders", errMsg(e), "error");
+  }
+  back("/dashboard/orders", msg ?? "A driver is already booked for this order");
 }
 
 export async function inStoreSale(fd: FormData) {
@@ -65,6 +123,15 @@ export async function saveMenuItem(fd: FormData) {
   const id = optStr(fd, "id");
   const price = cents(fd, "price");
   if (!str(fd, "name") || price == null || price < 0) back("/dashboard/menu", "Name and a valid price are required", "error");
+  let options;
+  let photo: MenuPhoto | null = null;
+  try {
+    options = parseOptions(str(fd, "options"));
+    // Only the "Add item" form sends a photo; on saved items it's uploaded by itself.
+    if (!id && str(fd, "photoSmall")) photo = cleanPhoto({ small: str(fd, "photoSmall"), large: str(fd, "photoLarge") });
+  } catch (e) {
+    back("/dashboard/menu", errMsg(e), "error");
+  }
   let categoryId = optStr(fd, "categoryId");
   const newCat = optStr(fd, "newCategory");
   if (newCat) {
@@ -76,6 +143,7 @@ export async function saveMenuItem(fd: FormData) {
     description: optStr(fd, "description"),
     priceCents: price!,
     categoryId,
+    options,
     active: id ? bool(fd, "active") : true,
   };
   if (id) {
@@ -84,9 +152,38 @@ export async function saveMenuItem(fd: FormData) {
       .set(values)
       .where(and(eq(schema.menuItems.id, id), eq(schema.menuItems.orgId, auth.org.id)));
   } else {
-    await db.insert(schema.menuItems).values({ ...values, orgId: auth.org.id });
+    await db.transaction(async (tx) => {
+      const [item] = await tx.insert(schema.menuItems).values({ ...values, orgId: auth.org.id }).returning({ id: schema.menuItems.id });
+      if (photo) await tx.insert(schema.menuPhotos).values({ itemId: item.id, orgId: auth.org.id, ...photo });
+    });
   }
   back("/dashboard/menu", id ? "Item updated" : "Item added");
+}
+
+/** Saves (or with null removes) an item's photo without leaving the page. Answers with an error message, if any. */
+export async function setMenuPhoto(itemId: string, photo: MenuPhoto | null): Promise<{ error?: string }> {
+  const auth = await requireAuth("manager");
+  try {
+    if (photo) await saveMenuPhoto(auth.org.id, itemId, photo);
+    else await removeMenuPhoto(auth.org.id, itemId);
+  } catch (e) {
+    return { error: errMsg(e) };
+  }
+  revalidatePath("/dashboard/menu");
+  return {};
+}
+
+/** Saves (or with null, removes) the logo at the top of the ordering page. */
+export async function setStoreLogo(png: string | null): Promise<{ error?: string }> {
+  const auth = await requireAuth("owner");
+  try {
+    if (png) await saveStoreLogo(auth.org.id, png);
+    else await removeStoreLogo(auth.org.id);
+  } catch (e) {
+    return { error: errMsg(e) };
+  }
+  revalidatePath("/dashboard/menu");
+  return {};
 }
 
 // ---------- Customers ----------
@@ -107,7 +204,7 @@ export async function addCustomer(fd: FormData) {
   } catch (e) {
     back("/dashboard/customers", errMsg(e), "error");
   }
-  redirect(`/dashboard/customers/${id}?msg=Saved`);
+  back(`/dashboard/customers/${id}`, "Saved");
 }
 
 export async function updateCustomer(fd: FormData) {
@@ -139,9 +236,10 @@ export async function adjustPoints(fd: FormData) {
   const id = str(fd, "id");
   const pts = int(fd, "points");
   try {
+    // Someone limited to one location gives points on that location's account, not the brand's.
     if (!pts) throw new Error("Enter a points amount (use a minus sign to remove)");
     await db.transaction((tx) =>
-      applyPoints(tx, { orgId: auth.org.id, customerId: id, points: pts, type: "adjust", note: optStr(fd, "note") ?? `By ${auth.user.name}` }),
+      applyPoints(tx, { orgId: auth.org.id, customerId: id, points: pts, type: "adjust", locationId: auth.locationScope, note: optStr(fd, "note") ?? `By ${auth.user.name}` }),
     );
   } catch (e) {
     back(`/dashboard/customers/${id}`, errMsg(e), "error");
@@ -348,7 +446,6 @@ export async function saveLocation(fd: FormData) {
   const name = str(fd, "name");
   if (!name) back("/dashboard/locations", "Location name is required", "error");
   const values = {
-    name,
     address: optStr(fd, "address"),
     phone: optStr(fd, "phone"),
     googleReviewUrl: optStr(fd, "googleReviewUrl"),
@@ -357,18 +454,45 @@ export async function saveLocation(fd: FormData) {
   };
   try {
     if (id) {
-      await db
-        .update(schema.locations)
-        .set(values)
-        .where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)));
+      await db.transaction(async (tx) => {
+        await renameLocation(tx, auth.org, id, name, optStr(fd, "link"));
+        await tx
+          .update(schema.locations)
+          .set(values)
+          .where(and(eq(schema.locations.id, id), eq(schema.locations.orgId, auth.org.id)));
+      });
     } else {
-      await db.insert(schema.locations).values({ ...values, orgId: auth.org.id, slug: slugify(name) });
+      await db.transaction(async (tx) => {
+        const slug = await newLocationLink(tx, auth.org, name);
+        const [same] = await tx
+          .select({ id: schema.locations.id })
+          .from(schema.locations)
+          .where(and(eq(schema.locations.orgId, auth.org.id), sql`lower(${schema.locations.name}) = lower(${name})`));
+        if (same) throw new Error("A location with that name already exists");
+        await tx.insert(schema.locations).values({ ...values, name, orgId: auth.org.id, slug });
+      });
       await syncSubscriptionQuantity(auth.org.id);
     }
   } catch (e) {
-    back("/dashboard/locations", /unique/i.test(errMsg(e)) ? "A location with that name already exists" : errMsg(e), "error");
+    back("/dashboard/locations", errMsg(e), "error");
   }
   back("/dashboard/locations", id ? "Location updated" : "Location added");
+}
+
+export async function saveHours(fd: FormData) {
+  const auth = await requireAuth("owner");
+  const timeZone = str(fd, "timeZone");
+  try {
+    if (!TIME_ZONES.some(([z]) => z === timeZone)) throw new Error("Pick a time zone");
+    const hours = cleanHours(DAYS.map((_, i) => ({ open: str(fd, `open${i}`), close: str(fd, `close${i}`) })));
+    await db
+      .update(schema.locations)
+      .set({ hours, timeZone })
+      .where(and(eq(schema.locations.id, str(fd, "id")), eq(schema.locations.orgId, auth.org.id)));
+  } catch (e) {
+    back("/dashboard/locations", errMsg(e), "error");
+  }
+  back("/dashboard/locations", "Opening hours saved");
 }
 
 // ---------- Team ----------
@@ -378,28 +502,19 @@ export async function addTeamMember(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
   const password = str(fd, "password");
   const role = str(fd, "role") as "owner" | "manager" | "staff";
+  let msg = "";
   try {
-    if (!email || password.length < 8) throw new Error("Email and a temporary password of 8+ characters are required");
     if (!["owner", "manager", "staff"].includes(role)) throw new Error("Pick a role");
     const locationId = optStr(fd, "locationId");
     if (locationId) assertLocationAccess(auth, locationId);
-    await db.transaction(async (tx) => {
-      let [user] = await tx.select().from(schema.users).where(eq(schema.users.email, email));
-      if (user) {
-        const [m] = await tx.select().from(schema.memberships).where(eq(schema.memberships.userId, user.id));
-        if (m) throw new Error("That person already belongs to a business");
-      } else {
-        [user] = await tx
-          .insert(schema.users)
-          .values({ email, name: str(fd, "name") || email, passwordHash: await hashPassword(password) })
-          .returning();
-      }
-      await tx.insert(schema.memberships).values({ userId: user.id, orgId: auth.org.id, role, locationId });
-    });
+    const { isNew } = await addMember({ orgId: auth.org.id, email, name: str(fd, "name"), password, role, locationId });
+    msg = isNew
+      ? `${email} added. Share the temporary password with them, and ask them to press Change password after logging in.`
+      : `${email} added. They already have a LoyaltyGeeks login, so they keep their own password and switch to ${auth.org.name} from their business menu.`;
   } catch (e) {
     back("/dashboard/team", errMsg(e), "error");
   }
-  back("/dashboard/team", `${email} added. Share the temporary password with them.`);
+  back("/dashboard/team", msg);
 }
 
 export async function removeTeamMember(fd: FormData) {
@@ -421,43 +536,27 @@ export async function saveSettings(fd: FormData) {
   if (!ppd || ppd < 0 || !Number.isFinite(tax) || tax < 0 || tax > 30) {
     back("/dashboard/settings", "Check the loyalty and tax numbers", "error");
   }
-  await db
-    .update(schema.organizations)
-    .set({
-      name: str(fd, "name") || auth.org.name,
-      pointsPerDollar: ppd!,
-      taxRateBps: Math.round(tax * 100),
-      currency: isCurrency(str(fd, "currency")) ? str(fd, "currency").toLowerCase() : auth.org.currency,
-      googleReviewUrl: optStr(fd, "googleReviewUrl"),
-      brandVoice: str(fd, "brandVoice") || auth.org.brandVoice,
-    })
-    .where(eq(schema.organizations.id, auth.org.id));
+  try {
+    await db.transaction(async (tx) => {
+      await renameOrg(tx, auth.org.id, str(fd, "name") || auth.org.name, optStr(fd, "link"));
+      await tx
+        .update(schema.organizations)
+        .set({
+          pointsPerDollar: ppd!,
+          taxRateBps: Math.round(tax * 100),
+          currency: isCurrency(str(fd, "currency")) ? str(fd, "currency").toLowerCase() : auth.org.currency,
+          googleReviewUrl: optStr(fd, "googleReviewUrl"),
+          brandVoice: str(fd, "brandVoice") || auth.org.brandVoice,
+        })
+        .where(eq(schema.organizations.id, auth.org.id));
+    });
+  } catch (e) {
+    back("/dashboard/settings", errMsg(e), "error");
+  }
   back("/dashboard/settings", "Settings saved");
 }
 
 // ---------- Payments ----------
-
-export async function connectStripe() {
-  const auth = await requireAuth("owner");
-  let url = "";
-  try {
-    url = await startStripeOnboarding(auth.org, auth.user.email);
-  } catch (e) {
-    back("/dashboard/settings", errMsg(e), "error");
-  }
-  redirect(url);
-}
-
-export async function checkStripe() {
-  const auth = await requireAuth("owner");
-  let active = false;
-  try {
-    active = await refreshStripeStatus(auth.org);
-  } catch (e) {
-    back("/dashboard/settings", errMsg(e), "error");
-  }
-  back("/dashboard/settings", active ? "Card payments are on" : "Stripe is still reviewing your account, or setup isn't finished");
-}
 
 export async function savePaymentSettings(fd: FormData) {
   const auth = await requireAuth("owner");
@@ -465,7 +564,7 @@ export async function savePaymentSettings(fd: FormData) {
     .update(schema.organizations)
     .set({ allowPayAtPickup: bool(fd, "allowPayAtPickup") })
     .where(eq(schema.organizations.id, auth.org.id));
-  back("/dashboard/settings", "Payment options saved");
+  back("/dashboard/payments", "Payment options saved");
 }
 
 // ---------- Messages ----------

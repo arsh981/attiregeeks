@@ -1,9 +1,9 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Resend } from "resend";
-import twilio from "twilio";
 import { schema, db } from "@/db";
+import { checkEmailQuota } from "./usage-limits";
 
 export type OutgoingMessage = {
   orgId: string;
@@ -34,13 +34,15 @@ function resendTransport(): Transport["email"] {
   if (!key) return undefined;
   const resend = new Resend(key);
   return async (m) => {
-    const { data, error } = await resend.emails.send({
+    const { data, error, headers } = await resend.emails.send({
       from: m.from,
       to: m.to,
       subject: m.subject,
       text: m.text,
       headers: m.headers,
     });
+    // Warns the admins at 85% of the email plan. A problem here must never fail the email itself.
+    await checkEmailQuota(headers, sendAccountEmail).catch((e) => console.error("[usage] email limit check failed:", e));
     if (error || !data) return { ok: false, error: error?.message ?? "Email provider error" };
     return { ok: true, providerId: data.id };
   };
@@ -52,15 +54,23 @@ function twilioTransport(): Transport["sms"] {
   const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
   const from = process.env.TWILIO_FROM_NUMBER;
   if (!sid || !token || (!messagingServiceSid && !from)) return undefined;
-  const client = twilio(sid, token);
+  // Plain API call: the twilio package adds megabytes to the Worker and slows its
+  // startup, which Cloudflare limits to 1 second.
   return async (m) => {
     try {
-      const msg = await client.messages.create({
-        to: m.to,
-        body: m.body,
-        ...(messagingServiceSid ? { messagingServiceSid } : { from: from! }),
+      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+        method: "POST",
+        headers: { authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` },
+        body: new URLSearchParams({
+          To: m.to,
+          Body: m.body,
+          ...(messagingServiceSid ? { MessagingServiceSid: messagingServiceSid } : { From: from! }),
+        }),
+        signal: AbortSignal.timeout(30_000),
       });
-      return { ok: true, providerId: msg.sid };
+      const data = (await res.json().catch(() => null)) as { sid?: string; message?: string } | null;
+      if (!res.ok || !data?.sid) return { ok: false, error: data?.message ?? `SMS provider error (${res.status})` };
+      return { ok: true, providerId: data.sid };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "SMS provider error" };
     }
@@ -90,10 +100,23 @@ export function deliveryConfigured() {
   return { email: !!t.email, sms: !!t.sms };
 }
 
+/** The channel that can really reach this customer now, or null. `prefer` wins when both work. */
+export function reachableBy(c: { email: string | null; phone: string | null }, prefer: "email" | "sms"): "email" | "sms" | null {
+  const can = deliveryConfigured();
+  const ok = { email: can.email && !!c.email, sms: can.sms && !!c.phone };
+  if (ok[prefer]) return prefer;
+  const other = prefer === "email" ? "sms" : "email";
+  return ok[other] ? other : null;
+}
+
 // ---------- Unsubscribe links ----------
 
 function secret() {
-  return process.env.UNSUBSCRIBE_SECRET ?? process.env.CRON_SECRET ?? "dev-unsubscribe-secret";
+  const s = process.env.UNSUBSCRIBE_SECRET ?? process.env.CRON_SECRET;
+  if (s) return s;
+  // Never fall back to a public constant when a real database is configured.
+  if (process.env.DATABASE_URL) return createHash("sha256").update(`lg-unsub:${process.env.DATABASE_URL}`).digest("hex");
+  return "dev-unsubscribe-secret";
 }
 export function unsubscribeToken(customerId: string) {
   return createHmac("sha256", secret()).update(`unsub:${customerId}`).digest("base64url").slice(0, 32);
