@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { letterSizes } from "@/lib/fit";
+import { pixelData, trackMeta } from "@/lib/meta-pixel";
 import { isColourOption, swatchFor } from "@/lib/storefront";
 import type { SizeGuide as Guide } from "@/lib/size-guide";
 import { FitFinder } from "./fit-finder";
@@ -174,6 +175,7 @@ export function AddToCart(props: {
             },
             quantity,
           );
+          trackMeta("AddToCart", pixelData([{ handle: props.handle, quantity, priceCents: variant.priceCents }], props.currency, props.title));
           setAdded(true);
         }}
         className="btn-shop w-full py-4"

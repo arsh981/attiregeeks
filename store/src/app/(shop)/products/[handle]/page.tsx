@@ -14,6 +14,7 @@ import { splitSizeGuide } from "@/lib/size-guide";
 import { isColourOption } from "@/lib/storefront";
 import { ProductView } from "@/components/product-view";
 import { Promises } from "@/components/promises";
+import { ViewContentEvent } from "@/components/view-content-event";
 import type { WardrobeItem } from "@/components/wardrobe";
 
 export async function generateMetadata({ params }: PageProps<"/products/[handle]">): Promise<Metadata> {
@@ -69,6 +70,12 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 md:px-12 md:py-10">
+      <ViewContentEvent
+        handle={product.handle}
+        title={product.title}
+        priceCents={(variants.find((v) => v.available) ?? variants[0])?.priceCents ?? 0}
+        currency={storeCurrency()}
+      />
       <ProductView
         handle={product.handle}
         title={product.title}
