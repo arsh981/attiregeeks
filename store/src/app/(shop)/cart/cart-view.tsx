@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useCart } from "@/components/cart";
 import { cartDiscountCents, CODE_KEY } from "@/lib/discount";
+import { pixelData, trackMeta } from "@/lib/meta-pixel";
 import { formatMoney } from "@/lib/money";
 import { STATES } from "@/lib/regions";
 import { checkCodeAction, checkoutAction } from "./actions";
@@ -15,6 +16,7 @@ export function CartView({ currency, countries }: { currency: string; countries:
   const [error, setError] = useState<string | null>(null);
   const [remindMe, setRemindMe] = useState(false);
   const [pending, start] = useTransition();
+  const reported = useRef(false);
   const subtotal = items.reduce((s, i) => s + i.priceCents * i.quantity, 0);
   const states = STATES[country];
   const [codeText, setCodeText] = useState("");
@@ -105,6 +107,9 @@ export function CartView({ currency, countries }: { currency: string; countries:
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
+          // Sent now, not after the wait, so leaving for Stripe can't cut it off. Once, even if checkout is tried again.
+          if (!reported.current) trackMeta("InitiateCheckout", pixelData(items, currency));
+          reported.current = true;
           start(async () => {
             const res = await checkoutAction({
               lines: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
